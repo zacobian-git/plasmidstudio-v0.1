@@ -13,7 +13,7 @@ machine that has not seen an update in two years.
 # modules: `from plasmid import align` would hand back a function, and
 # `plasmid.align.validate_clone` would raise AttributeError.  Import the
 # functions from their own module instead.
-from . import align, annotate, cloning, io_ab1, io_genbank, primers
+from . import align, annotate, cloning, io_ab1, io_fasta, io_genbank, orfs, primers
 from .align import Alignment, CloneReport, Difference, ReadResult, validate_clone
 from .annotate import KnownFeature, find_known, load_library_from_genbank
 from .cloning import (
@@ -28,7 +28,17 @@ from .digest import Fragment, Site, digest, find_sites, non_cutters, unique_cutt
 from .enzymes import ENZYMES, VALIDATED_AGAINST, Enzyme, common_set
 from .features import Feature, Record
 from .io_ab1 import Ab1Error, Trace, read_ab1, read_ab1_bytes
+from .io_fasta import (
+    FastaError,
+    looks_like_fasta,
+    read_fasta,
+    read_fasta_file,
+    read_fasta_records,
+    write_fasta,
+    write_fasta_file,
+)
 from .io_genbank import read_genbank, read_genbank_file, write_genbank, write_genbank_file
+from .orfs import Orf, find_orfs, longest_orf, orfs_as_features
 from .primers import Conditions, Primer, PrimerPair, design_primers, pcr, tm
 from .seq import DnaSeq, reverse_complement, translate
 
@@ -41,9 +51,11 @@ __all__ = [
     "CloneReport",
     "Conditions",
     "Difference",
+    "FastaError",
     "DnaSeq",
     "End",
     "KnownFeature",
+    "Orf",
     "Primer",
     "PrimerPair",
     "ReadResult",
@@ -54,16 +66,25 @@ __all__ = [
     "cloning",        # the module
     "design_primers",
     "find_known",
+    "find_orfs",
     "gibson",
     "golden_gate",
     "ligate",
     "load_library_from_genbank",
+    "longest_orf",
+    "looks_like_fasta",
+    "orfs_as_features",
     "pcr",
     "io_ab1",         # the module
+    "io_fasta",       # the module
     "io_genbank",     # the module
+    "orfs",           # the module
     "primers",        # the module
     "read_ab1",
     "read_ab1_bytes",
+    "read_fasta",
+    "read_fasta_file",
+    "read_fasta_records",
     "restriction_fragments",
     "tm",
     "validate_clone",
@@ -82,6 +103,8 @@ __all__ = [
     "reverse_complement",
     "translate",
     "unique_cutters",
+    "write_fasta",
+    "write_fasta_file",
     "write_genbank",
     "write_genbank_file",
 ]

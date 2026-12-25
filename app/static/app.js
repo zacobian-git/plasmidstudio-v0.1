@@ -172,6 +172,9 @@ function adoptRecord(record) {
   $('primer-end').max = record.length;
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   $('primer-results').innerHTML = '';
+  // ORFs belong to the molecule that was open, not to this one.
+  $('orf-results').innerHTML = '<p class="muted">Not searched yet.</p>';
+  state.orfQuery = null;
   renderSummary();
   renderFeatureList();
   syncMenuState();
@@ -325,10 +328,17 @@ async function renderSequence() {
 
 function renderSummary() {
   const r = state.record;
+  // A FASTA says nothing about topology, and linear vs circular changes
+  // every fragment in the digest below, so where the answer came from is
+  // part of the answer.
+  const source = (r.metadata || {}).topology_source || '';
+  const assumed = source.startsWith('assumed')
+    ? ' <span class="muted">(assumed; FASTA records no topology)</span>'
+    : '';
   $('summary').innerHTML = `
     <dl>
       <dt>Length</dt><dd>${bp(r.length)} bp</dd>
-      <dt>Topology</dt><dd>${r.circular ? 'circular' : 'linear'}</dd>
+      <dt>Topology</dt><dd>${r.circular ? 'circular' : 'linear'}${assumed}</dd>
       <dt>GC content</dt><dd>${(r.gc_fraction * 100).toFixed(1)}%</dd>
       <dt>Features</dt><dd>${r.features.length}</dd>
     </dl>`;
@@ -839,7 +849,8 @@ function syncMenuState() {
   const open = state.record !== null;
   const picked = state.selectedFeature !== null;
   const enable = {
-    'btn-export': open, 'btn-traces': open, 'btn-close': open,
+    'btn-export': open, 'btn-export-fasta': open, 'btn-orfs': open,
+    'btn-traces': open, 'btn-close': open,
     'btn-annotate': open, 'btn-design': open,
     'mi-copy-seq': open, 'mi-copy-rc': open,
     'mi-copy-feature': picked, 'mi-feature-seq': picked, 'mi-deselect': picked,
@@ -1022,6 +1033,93 @@ async function autoAnnotate() {
   }
 }
 
+/* ── open reading frames ──────────────────────────────────────── */
+
+function orfQueryFromForm() {
+  return {
+    min_aa: Math.max(1, Number($('orf-min-aa').value) || 50),
+    alt_starts: $('orf-alt-starts').checked,
+  };
+}
+
+async function findOrfs() {
+  const query = orfQueryFromForm();
+  const holder = $('orf-results');
+  holder.innerHTML = '<p class="muted">Searching…</p>';
+  try {
+    const data = await getJSON(
+      `/api/orfs?min_aa=${query.min_aa}&alt_starts=${query.alt_starts ? 1 : 0}`);
+    // Remember what was asked, because keeping an ORF identifies it by its
+    // place in the list this query produced.
+    state.orfQuery = query;
+    renderOrfs(data);
+  } catch (err) {
+    holder.innerHTML = '';
+    toast(err.message);
+  }
+}
+
+function renderOrfs(data) {
+  const holder = $('orf-results');
+  if (!data.orfs.length) {
+    // "None this long" is not "no coding sequence here", and the panel has
+    // to say which of the two it means.
+    holder.innerHTML = `<p class="muted">No open reading frame of
+      ${data.min_aa} aa or more${data.both_strands ? ' on either strand' : ''}.
+      Try a lower threshold.</p>`;
+    return;
+  }
+
+  const rows = data.orfs.map((orf, index) => {
+    const strand = orf.strand > 0 ? '+' : '−';
+    const wrap = orf.wraps_origin ? ' · crosses the origin' : '';
+    const partial = orf.has_stop
+      ? ''
+      : ' · <span class="warn-inline">no stop in frame</span>';
+    const nested = orf.in_frame_starts > 1
+      ? ` · ${orf.in_frame_starts} starts in frame` : '';
+    return `
+      <div class="orf-row">
+        <div><strong>${orf.aa_length} aa</strong>
+          <span class="muted">${bp(orf.display_start)}..${bp(orf.display_end)}${strand}
+          · ${orf.start_codon}${nested}${wrap}</span>${partial}</div>
+        <button class="btn ghost small" data-keep-orf="${index}">Keep</button>
+      </div>`;
+  }).join('');
+
+  const more = data.truncated > 0
+    ? `<p class="muted">${data.truncated} shorter one${data.truncated === 1 ? '' : 's'}
+       not shown.</p>`
+    : '';
+  holder.innerHTML = rows + more;
+
+  for (const button of holder.querySelectorAll('[data-keep-orf]')) {
+    button.addEventListener('click',
+      () => keepOrf(Number(button.dataset.keepOrf)));
+  }
+}
+
+async function keepOrf(index) {
+  if (!state.orfQuery) return;
+  try {
+    const data = await postJSON('/api/orfs/keep', {
+      indexes: [index],
+      min_aa: state.orfQuery.min_aa,
+      alt_starts: state.orfQuery.alt_starts,
+    });
+    adoptRecord(data.record);
+    // Adopting the record clears this panel, and somebody keeping one ORF
+    // usually means to keep two: run the same search again so the list is
+    // still there, now with the kept one drawn on the map behind it.
+    await findOrfs();
+    // An ORF is a prediction; the feature it becomes says so in its note,
+    // and the user should know that is what landed in their file.
+    toast('Kept as a CDS feature, noted as predicted.');
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
 /* ── primer design ────────────────────────────────────────────── */
 
 async function designPrimers() {
@@ -1185,16 +1283,22 @@ function init() {
     catch (err) { toast(err.message); }
   });
 
-  $('btn-export').addEventListener('click', () => {
-    // Downloading from the local server keeps the file on this machine.
+  // Downloading from the local server keeps the file on this machine.
+  function download(route, extension) {
     const a = document.createElement('a');
-    a.href = '/api/export/genbank';
-    a.download = `${state.record.name}.gb`;
+    a.href = route;
+    a.download = `${state.record.name}.${extension}`;
     a.click();
-  });
+  }
+
+  $('btn-export').addEventListener('click',
+    () => download('/api/export/genbank', 'gb'));
+  $('btn-export-fasta').addEventListener('click',
+    () => download('/api/export/fasta', 'fasta'));
 
   $('btn-annotate').addEventListener('click', autoAnnotate);
   $('btn-design').addEventListener('click', designPrimers);
+  $('btn-orfs').addEventListener('click', findOrfs);
 
   $('btn-traces').addEventListener('click', () => $('trace-input').click());
   $('trace-input').addEventListener('change', (e) => {

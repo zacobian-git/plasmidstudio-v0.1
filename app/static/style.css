@@ -384,6 +384,21 @@ table.data td.num { text-align: right; }
 .primer-pair .warn { color: var(--warn-text); font-size: 10.5px; margin-top: 2px; }
 .primer-pair .row + .row { margin-top: 5px; }
 
+/* ── open reading frames ──────────────────────────────────────── */
+
+.orf-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 7px;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+.orf-row .muted { font-size: 11px; }
+/* A prediction with no stop in frame is still worth showing, but it must
+   not look like a finished gene. */
+.warn-inline { color: var(--warn-text); font-size: 11px; }
+
 /* ── clone check ──────────────────────────────────────────────── */
 
 .clone {

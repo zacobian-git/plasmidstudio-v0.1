@@ -28,7 +28,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from plasmid import Record, read_genbank, write_genbank
+from plasmid import (
+    Record,
+    looks_like_fasta,
+    read_fasta,
+    read_genbank,
+    write_fasta,
+    write_genbank,
+)
 
 from . import api
 
@@ -158,6 +165,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(
                     HTTPStatus.OK, text.encode("utf-8"), "chemical/seq-na-genbank"
                 )
+            if route == "/api/export/fasta":
+                text = write_fasta(SESSION.require())
+                return self._send(
+                    HTTPStatus.OK, text.encode("utf-8"), "chemical/seq-na-fasta"
+                )
             if route == "/api/primers/design":
                 return self._json(api.design_json(
                     SESSION.require(),
@@ -172,6 +184,13 @@ class Handler(BaseHTTPRequestHandler):
                     SESSION.require(),
                     query.get("forward", [""])[0],
                     query.get("reverse", [""])[0],
+                ))
+            if route == "/api/orfs":
+                return self._json(api.orfs_json(
+                    SESSION.require(),
+                    min_aa=int(query.get("min_aa", ["50"])[0]),
+                    alternative_starts=query.get("alt_starts", ["0"])[0] == "1",
+                    both_strands=query.get("both_strands", ["1"])[0] == "1",
                 ))
             if route == "/api/fragments":
                 return self._json(
@@ -202,7 +221,10 @@ class Handler(BaseHTTPRequestHandler):
                 name = payload.get("name", "uploaded")
                 if not text.strip():
                     return self._error("the file is empty")
-                record = read_genbank(text)
+                # The format is decided by what the file contains, not by its
+                # name: a GenBank record saved as .txt is ordinary, and so is
+                # a FASTA with no extension at all.
+                record = (read_fasta if looks_like_fasta(text) else read_genbank)(text)
                 SESSION.set(record, name)
                 return self._json(api.record_json(record))
             if route == "/api/close":
@@ -213,6 +235,22 @@ class Handler(BaseHTTPRequestHandler):
                 payload = json.loads(raw)
                 return self._json(api.annotate_json(
                     SESSION.require(), bool(payload.get("replace", True))
+                ))
+
+            if route == "/api/orfs/keep":
+                raw = self._read_body().decode("utf-8", errors="replace") or "{}"
+                payload = json.loads(raw)
+                wanted = payload.get("indexes", [])
+                if not isinstance(wanted, list) or not all(
+                    isinstance(i, int) for i in wanted
+                ):
+                    return self._error("indexes must be a list of integers")
+                return self._json(api.keep_orfs_json(
+                    SESSION.require(),
+                    wanted,
+                    min_aa=int(payload.get("min_aa", 50)),
+                    alternative_starts=bool(payload.get("alt_starts", False)),
+                    both_strands=bool(payload.get("both_strands", True)),
                 ))
 
             if route == "/api/validate":

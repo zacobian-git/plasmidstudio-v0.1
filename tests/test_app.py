@@ -335,6 +335,95 @@ class TestServerRoutes(unittest.TestCase):
         self.assertEqual(data["circular"], original["circular"])
         self.assertEqual(len(data["features"]), len(original["features"]))
 
+    def test_a_fasta_file_is_opened_without_being_named_one(self):
+        """The format is sniffed from the content, not from the extension."""
+        text = ">insert-7 from the synthesis vendor\n" + "ACGTACGTAA" * 12 + "\n"
+        payload = json.dumps({"text": text, "name": "whatever.txt"}).encode()
+        request = urllib.request.Request(
+            self.url("/api/open"), data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                data = json.load(response)
+            self.assertEqual(data["name"], "insert-7")
+            self.assertEqual(data["length"], 120)
+            self.assertFalse(data["circular"])
+            self.assertIn("assumed", data["metadata"]["topology_source"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_a_multi_fasta_is_refused_with_a_usable_message(self):
+        text = ">a\nACGTACGT\n>b\nACGTACGT\n"
+        payload = json.dumps({"text": text, "name": "pool.fasta"}).encode()
+        request = urllib.request.Request(
+            self.url("/api/open"), data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=10)
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("2 sequences", json.loads(caught.exception.read())["error"])
+
+    def test_orf_routes_find_and_keep(self):
+        """The two halves of the panel, over real HTTP."""
+        status, body = self.get("/api/orfs?min_aa=50")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["min_aa"], 50)
+        self.assertEqual(data["start_codons"], ["ATG"])
+        self.assertTrue(data["orfs"], "the demo construct has coding sequence")
+        first = data["orfs"][0]
+        self.assertGreaterEqual(first["aa_length"], 50)
+        self.assertIn(first["strand"], (1, -1))
+
+        before = len(json.loads(self.get("/api/record")[1])["features"])
+        try:
+            status, body = self.post("/api/orfs/keep",
+                                     {"indexes": [0], "min_aa": 50})
+            self.assertEqual(status, 200)
+            kept = json.loads(body)
+            self.assertEqual(kept["added"], 1)
+            self.assertEqual(len(kept["record"]["features"]), before + 1)
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_keeping_an_orf_that_is_not_in_the_list_is_refused(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/api/orfs/keep", {"indexes": [9999], "min_aa": 50})
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("no such ORF", json.loads(caught.exception.read())["error"])
+
+    def test_keeping_rejects_anything_but_integers(self):
+        """The index selects a freshly computed ORF, so it must be an index."""
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/api/orfs/keep", {"indexes": ["0; drop"], "min_aa": 50})
+        self.assertEqual(caught.exception.code, 400)
+
+    def test_fasta_export_round_trips_the_sequence(self):
+        status, exported = self.get("/api/export/fasta")
+        self.assertEqual(status, 200)
+        self.assertTrue(exported.startswith(b">"))
+
+        payload = json.dumps(
+            {"text": exported.decode("utf-8"), "name": "round-trip.fasta"}
+        ).encode()
+        request = urllib.request.Request(
+            self.url("/api/open"), data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                data = json.load(response)
+            original = api.record_json(build_demo.build())
+            self.assertEqual(data["length"], original["length"])
+            # FASTA carries no features, but it must not silently linearise
+            # a plasmid on the way out and back.
+            self.assertEqual(data["circular"], original["circular"])
+            self.assertEqual(data["features"], [])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -511,3 +511,100 @@ def validate_json(record: Record, reads: list[tuple[str, bytes]]) -> dict[str, A
             for result in report.results
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# Open reading frames
+# ---------------------------------------------------------------------------
+
+
+#: The cap on how many ORFs one request will return.  A low threshold on a
+#: long molecule can match hundreds, and a list that long is not read -- it
+#: is scrolled past.  The count of what was left out is reported with it.
+ORF_LIMIT = 60
+
+
+def orfs_json(
+    record: Record,
+    min_aa: int = 50,
+    alternative_starts: bool = False,
+    both_strands: bool = True,
+    limit: int = ORF_LIMIT,
+) -> dict[str, Any]:
+    """Open reading frames, longest first, as the panel shows them.
+
+    The payload says what was asked for as well as what was found: an empty
+    list means "none at least this long", which is a different statement
+    from "no coding sequence here", and the panel has to be able to tell
+    the user which one it is.
+    """
+    from plasmid.orfs import DEFAULT_START_CODONS, find_orfs
+
+    starts = ("ATG", "GTG", "TTG") if alternative_starts else DEFAULT_START_CODONS
+    found = find_orfs(record, min_aa=min_aa, start_codons=starts,
+                      both_strands=both_strands)
+    shown = found[:max(limit, 0)]
+    return {
+        "min_aa": min_aa,
+        "start_codons": list(starts),
+        "both_strands": both_strands,
+        "total": len(found),
+        "shown": len(shown),
+        "truncated": len(found) - len(shown),
+        "orfs": [
+            {
+                "start": orf.start,
+                "end": orf.end,
+                "display_start": orf.start + 1,
+                "display_end": orf.end,
+                "strand": orf.strand,
+                "length": orf.length,
+                "aa_length": orf.aa_length,
+                "start_codon": orf.start_codon,
+                "stop_codon": orf.stop_codon,
+                "has_stop": orf.has_stop,
+                "frame": orf.frame,
+                "in_frame_starts": orf.in_frame_starts,
+                "wraps_origin": orf.wraps_origin,
+                "label": orf.label(),
+                "protein": orf.protein(record.seq),
+            }
+            for orf in shown
+        ],
+    }
+
+
+def keep_orfs_json(
+    record: Record,
+    wanted: list[int],
+    min_aa: int = 50,
+    alternative_starts: bool = False,
+    both_strands: bool = True,
+) -> dict[str, Any]:
+    """Add the chosen ORFs to the record as features.
+
+    The ORFs are found again here from the same parameters rather than
+    being sent back by the browser: coordinates that have made a round trip
+    through a client are coordinates that can arrive altered, and these
+    become annotations in a file somebody will trust.  ``wanted`` indexes
+    into that freshly computed list, so an empty list adds nothing.
+    """
+    from plasmid.orfs import DEFAULT_START_CODONS, find_orfs, orfs_as_features
+
+    starts = ("ATG", "GTG", "TTG") if alternative_starts else DEFAULT_START_CODONS
+    found = find_orfs(record, min_aa=min_aa, start_codons=starts,
+                      both_strands=both_strands)
+
+    chosen = []
+    for index in wanted:
+        if not 0 <= index < len(found):
+            raise ValueError(f"no such ORF: {index}")
+        chosen.append(found[index])
+
+    added = orfs_as_features(chosen, record.seq)
+    for feature in added:
+        record.add(feature)
+    return {
+        "added": len(added),
+        "record": record_json(record),
+    }
