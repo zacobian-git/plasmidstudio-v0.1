@@ -365,6 +365,89 @@ class TestServerRoutes(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
         self.assertIn("2 sequences", json.loads(caught.exception.read())["error"])
 
+    def test_edit_route_applies_and_reports_the_damage(self):
+        try:
+            before = json.loads(self.get("/api/record")[1])
+            # Base 900 is inside the VH domain CDS of the demo construct,
+            # so a five-base insertion there shifts its reading frame.
+            status, body = self.post("/api/edit", {
+                "op": "insert", "at": 900, "bases": "ACGTA",
+            })
+            self.assertEqual(status, 200)
+            data = json.loads(body)
+            self.assertEqual(data["record"]["length"], before["length"] + 5)
+            self.assertTrue(data["can_undo"])
+            self.assertTrue(any("reading frame" in w for w in data["warnings"]),
+                            data["warnings"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_undo_restores_the_previous_record(self):
+        try:
+            before = json.loads(self.get("/api/record")[1])["length"]
+            self.post("/api/edit", {"op": "delete", "start": 0, "end": 100})
+            shortened = json.loads(self.get("/api/record")[1])["length"]
+            self.assertEqual(shortened, before - 100)
+
+            status, body = self.post("/api/undo", {})
+            self.assertEqual(status, 200)
+            data = json.loads(body)
+            self.assertEqual(data["record"]["length"], before)
+            self.assertFalse(data["can_undo"], "the stack is empty again")
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_undo_with_nothing_to_undo_is_a_404_not_a_crash(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/api/undo", {})
+        self.assertEqual(caught.exception.code, 404)
+        self.assertIn("nothing to undo",
+                      json.loads(caught.exception.read())["error"])
+
+    def test_opening_a_file_drops_the_undo_history(self):
+        """Undoing from this molecule back into the last one would surprise."""
+        try:
+            self.post("/api/edit", {"op": "delete", "start": 0, "end": 10})
+            self.post("/api/open", {
+                "text": ">fresh\n" + "ACGTACGTAA" * 10 + "\n", "name": "fresh.fa",
+            })
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post("/api/undo", {})
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_an_unknown_edit_is_refused_without_reaching_anything(self):
+        for payload in ({"op": "__import__"}, {"op": "rotated"}, {"op": ""}):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post("/api/edit", payload)
+            self.assertEqual(caught.exception.code, 400)
+            self.assertIn("no such edit",
+                          json.loads(caught.exception.read())["error"])
+
+    def test_a_parameter_that_is_not_a_number_is_a_400_not_a_500(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/api/edit", {"op": "insert", "at": "nope", "bases": "A"})
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("whole number",
+                      json.loads(caught.exception.read())["error"])
+
+    def test_deleting_a_whole_circle_is_refused_as_an_empty_span(self):
+        """0..n on a circle is the engine's empty span, not the whole thing.
+
+        It is the same rule DnaSeq.subseq follows, and the refusal matters
+        either way: neither reading is a deletion anyone can act on.
+        """
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post("/api/edit",
+                          {"op": "delete", "start": 0, "end": 5500})
+            self.assertEqual(caught.exception.code, 400)
+            self.assertIn("nothing would be deleted",
+                          json.loads(caught.exception.read())["error"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
     def test_orf_routes_find_and_keep(self):
         """The two halves of the panel, over real HTTP."""
         status, body = self.get("/api/orfs?min_aa=50")

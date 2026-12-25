@@ -608,3 +608,69 @@ def keep_orfs_json(
         "added": len(added),
         "record": record_json(record),
     }
+
+
+# ---------------------------------------------------------------------------
+# Editing
+# ---------------------------------------------------------------------------
+
+
+#: The operations the UI may ask for, and the arguments each one needs.
+EDIT_OPERATIONS: dict[str, tuple[str, ...]] = {
+    "insert": ("at", "bases"),
+    "delete": ("start", "end"),
+    "replace": ("start", "end", "bases"),
+    "set_origin": ("origin",),
+    "reverse_complement": (),
+}
+
+
+def apply_edit(record: Record, operation: str, params: dict[str, Any]):
+    """Run one edit and return the engine's :class:`EditResult`.
+
+    The operation is looked up in a fixed table rather than resolved by
+    name against the module: what arrives here came from a browser, and a
+    request must not be able to reach a function nobody meant to expose.
+    """
+    from plasmid import edit as editing
+
+    if operation not in EDIT_OPERATIONS:
+        raise ValueError(
+            f"no such edit: {operation!r} "
+            f"(try {', '.join(sorted(EDIT_OPERATIONS))})"
+        )
+
+    def number(key: str) -> int:
+        try:
+            return int(params[key])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"{operation} needs a whole number for {key}") from None
+
+    if operation == "insert":
+        return editing.insert(record, number("at"), str(params.get("bases", "")))
+    if operation == "delete":
+        return editing.delete(record, number("start"), number("end"))
+    if operation == "replace":
+        return editing.replace(record, number("start"), number("end"),
+                               str(params.get("bases", "")))
+    if operation == "set_origin":
+        return editing.set_origin(record, number("origin"))
+    return editing.reverse_complement_record(record)
+
+
+def edit_json(result, operation: str, can_undo: bool = False) -> dict[str, Any]:
+    """What the viewer is told after an edit.
+
+    The warnings are not decoration.  A feature that was removed, shortened
+    or knocked out of frame is the part of an edit a user does not see on
+    the map, so it is reported in the same breath as the success.
+    """
+    return {
+        "operation": operation,
+        "record": record_json(result.record),
+        "warnings": list(result.warnings),
+        "removed": list(result.removed),
+        "truncated": list(result.truncated),
+        "origin_shift": result.origin_shift,
+        "can_undo": can_undo,
+    }

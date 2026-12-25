@@ -362,6 +362,9 @@ table.data td.num { text-align: right; }
 
 .primer-form { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .primer-form label { font-size: 11px; color: var(--muted); display: flex; gap: 3px; align-items: center; }
+/* display:flex above would otherwise beat the hidden attribute, leaving
+   an input on screen that the form has switched off. */
+.primer-form label[hidden], .primer-form input[hidden] { display: none; }
 .primer-form input {
   width: 62px; font: inherit; font-size: 12px;
   padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px;
@@ -383,6 +386,22 @@ table.data td.num { text-align: right; }
 .primer-pair .meta { color: var(--muted); font-size: 10.5px; margin-top: 1px; }
 .primer-pair .warn { color: var(--warn-text); font-size: 10.5px; margin-top: 2px; }
 .primer-pair .row + .row { margin-top: 5px; }
+
+/* ── editing ──────────────────────────────────────────────────── */
+
+.edit-bases {
+  flex: 1; min-width: 0; font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px; padding: 3px 5px;
+  border: 1px solid var(--border); border-radius: 5px;
+  letter-spacing: 0.4px;
+}
+#edit-op {
+  font: inherit; font-size: 12px; padding: 3px 4px;
+  border: 1px solid var(--border); border-radius: 5px; background: transparent;
+}
+/* What an edit did to the annotations, which the map cannot show. */
+.edit-notes { margin: 4px 0 0; padding-left: 16px; font-size: 11px; color: var(--warn-text); }
+.edit-notes li { margin-bottom: 2px; }
 
 /* ── open reading frames ──────────────────────────────────────── */
 

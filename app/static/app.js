@@ -20,6 +20,7 @@ const state = {
   panels: { left: true, right: true },
   rotation: 0,          // degrees; a property of the view, not the molecule
   mapMetrics: null,     // last circular map's geometry, for the unroll
+  canUndo: false,       // the server holds the history; this mirrors it
 };
 
 const $ = (id) => document.getElementById(id);
@@ -175,6 +176,8 @@ function adoptRecord(record) {
   // ORFs belong to the molecule that was open, not to this one.
   $('orf-results').innerHTML = '<p class="muted">Not searched yet.</p>';
   state.orfQuery = null;
+  $('edit-start').max = record.length;
+  $('edit-end').max = record.length;
   renderSummary();
   renderFeatureList();
   syncMenuState();
@@ -193,6 +196,7 @@ async function openFile(file) {
       if (!r.ok) throw new Error(d.error || 'could not open');
       return d;
     });
+    state.canUndo = false;
     adoptRecord(record);
   } catch (err) {
     toast(err.message);
@@ -850,6 +854,8 @@ function syncMenuState() {
   const picked = state.selectedFeature !== null;
   const enable = {
     'btn-export': open, 'btn-export-fasta': open, 'btn-orfs': open,
+    'btn-edit': open, 'mi-set-origin': open && state.record.circular,
+    'mi-flip': open, 'mi-undo': state.canUndo,
     'btn-traces': open, 'btn-close': open,
     'btn-annotate': open, 'btn-design': open,
     'mi-copy-seq': open, 'mi-copy-rc': open,
@@ -1028,6 +1034,73 @@ async function autoAnnotate() {
     } else {
       toast(`Annotated ${data.added} element${data.added === 1 ? '' : 's'}.`);
     }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+/* ── editing ──────────────────────────────────────────────────── */
+
+function syncEditForm() {
+  // Delete takes a range and no bases; insert takes a point and bases.
+  const op = $('edit-op').value;
+  $('edit-end-label').hidden = op === 'insert';
+  const bases = $('edit-bases');
+  bases.hidden = op === 'delete';
+  bases.placeholder = op === 'insert' ? 'bases to insert' : 'bases to put there';
+}
+
+async function applyEdit(payload) {
+  try {
+    const data = await postJSON('/api/edit', payload);
+    state.canUndo = data.can_undo;
+    adoptRecord(data.record);
+    renderEditWarnings(data);
+    const damage = data.warnings.length;
+    toast(damage
+      ? `Done, with ${damage} note${damage === 1 ? '' : 's'} below.`
+      : 'Done. No annotation was affected.');
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function renderEditWarnings(data) {
+  const holder = $('edit-results');
+  if (!data.warnings.length) {
+    holder.innerHTML = '<p class="muted">Last edit affected no annotation.</p>';
+    return;
+  }
+  // What an edit did to the features is the part the map does not show,
+  // so it is stated rather than left to be noticed.
+  holder.innerHTML = '<ul class="edit-notes">'
+    + data.warnings.map((w) => `<li>${w}</li>`).join('')
+    + '</ul>';
+}
+
+function editFromForm() {
+  const op = $('edit-op').value;
+  const start = Number($('edit-start').value) - 1;     // to 0-based
+  const end = Number($('edit-end').value);
+  const bases = $('edit-bases').value.trim();
+
+  if (op === 'insert') return { op: 'insert', at: start, bases };
+  if (!(end > start)) {
+    toast('The “to” position must be after “from”.');
+    return null;
+  }
+  return op === 'delete'
+    ? { op: 'delete', start, end }
+    : { op: 'replace', start, end, bases };
+}
+
+async function undoEdit() {
+  try {
+    const data = await postJSON('/api/undo', {});
+    state.canUndo = data.can_undo;
+    adoptRecord(data.record);
+    $('edit-results').innerHTML = '';
+    toast('Undone.');
   } catch (err) {
     toast(err.message);
   }
@@ -1279,8 +1352,10 @@ function init() {
   });
 
   $('btn-demo').addEventListener('click', async () => {
-    try { adoptRecord(await getJSON('/api/demo')); }
-    catch (err) { toast(err.message); }
+    try {
+      state.canUndo = false;
+      adoptRecord(await getJSON('/api/demo'));
+    } catch (err) { toast(err.message); }
   });
 
   // Downloading from the local server keeps the file on this machine.
@@ -1299,6 +1374,21 @@ function init() {
   $('btn-annotate').addEventListener('click', autoAnnotate);
   $('btn-design').addEventListener('click', designPrimers);
   $('btn-orfs').addEventListener('click', findOrfs);
+
+  $('edit-op').addEventListener('change', syncEditForm);
+  $('btn-edit').addEventListener('click', () => {
+    const payload = editFromForm();
+    if (payload) applyEdit(payload);
+  });
+  $('mi-undo').addEventListener('click', undoEdit);
+  $('mi-flip').addEventListener('click',
+    () => applyEdit({ op: 'reverse_complement' }));
+  $('mi-set-origin').addEventListener('click', () => {
+    // Renumbering is a change to the molecule's coordinates, not to the
+    // view, so it goes through the same edit path as everything else and
+    // can be undone the same way.
+    applyEdit({ op: 'set_origin', origin: Number($('edit-start').value) - 1 });
+  });
 
   $('btn-traces').addEventListener('click', () => $('trace-input').click());
   $('trace-input').addEventListener('change', (e) => {
@@ -1379,6 +1469,7 @@ function init() {
   $('mi-rotate-reset').addEventListener('click', () => setRotation(0));
 
   wireMenus();
+  syncEditForm();   // the form starts on Insert, which has no "to"
   wireShortcuts();
   wireRotation();
   applyPanels();
@@ -1413,6 +1504,7 @@ function wireShortcuts() {
       1: () => setView('circular'),
       2: () => setView('linear'),
       3: () => setView('sequence'),
+      z: () => { if (state.canUndo) undoEdit(); },
     };
     const action = actions[event.key.toLowerCase()];
     if (!action) return;

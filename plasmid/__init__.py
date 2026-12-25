@@ -13,7 +13,7 @@ machine that has not seen an update in two years.
 # modules: `from plasmid import align` would hand back a function, and
 # `plasmid.align.validate_clone` would raise AttributeError.  Import the
 # functions from their own module instead.
-from . import align, annotate, cloning, io_ab1, io_fasta, io_genbank, orfs, primers
+from . import align, annotate, cloning, edit, io_ab1, io_fasta, io_genbank, orfs, primers
 from .align import Alignment, CloneReport, Difference, ReadResult, validate_clone
 from .annotate import KnownFeature, find_known, load_library_from_genbank
 from .cloning import (
@@ -25,6 +25,7 @@ from .cloning import (
     restriction_fragments,
 )
 from .digest import Fragment, Site, digest, find_sites, non_cutters, unique_cutters
+from .edit import EditResult
 from .enzymes import ENZYMES, VALIDATED_AGAINST, Enzyme, common_set
 from .features import Feature, Record
 from .io_ab1 import Ab1Error, Trace, read_ab1, read_ab1_bytes
@@ -53,6 +54,7 @@ __all__ = [
     "Difference",
     "FastaError",
     "DnaSeq",
+    "EditResult",
     "End",
     "KnownFeature",
     "Orf",
@@ -64,6 +66,7 @@ __all__ = [
     "align",          # the module
     "annotate",       # the module
     "cloning",        # the module
+    "edit",           # the module
     "design_primers",
     "find_known",
     "find_orfs",

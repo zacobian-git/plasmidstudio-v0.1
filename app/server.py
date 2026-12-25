@@ -43,23 +43,53 @@ STATIC_DIR = Path(__file__).parent / "static"
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 
 
+#: How many edits back the user can go.  Each step holds a whole record;
+#: a plasmid is small, but a chromosome pasted in by accident is not, so
+#: the stack is bounded rather than trusted to stay short.
+MAX_UNDO = 25
+
+
 class Session:
     """The open record.  One per process: this is a single-document app."""
 
     def __init__(self) -> None:
         self.record: Record | None = None
         self.source_name: str = ""
+        self._history: list[Record] = []
         self._lock = threading.Lock()
 
     def set(self, record: Record, source_name: str) -> None:
         with self._lock:
             self.record = record
             self.source_name = source_name
+            # A different molecule is a different history; undoing from
+            # this one back into the last file would be a surprise.
+            self._history.clear()
+
+    def apply(self, record: Record) -> None:
+        """Make ``record`` current, keeping the old one for undo."""
+        with self._lock:
+            if self.record is not None:
+                self._history.append(self.record)
+                del self._history[:-MAX_UNDO]
+            self.record = record
+
+    def undo(self) -> Record:
+        with self._lock:
+            if not self._history:
+                raise LookupError("there is nothing to undo")
+            self.record = self._history.pop()
+            return self.record
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._history)
 
     def clear(self) -> None:
         with self._lock:
             self.record = None
             self.source_name = ""
+            self._history.clear()
 
     def require(self) -> Record:
         record = self.record
@@ -206,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api.record_json(record))
         except LookupError as exc:
             return self._error(str(exc), HTTPStatus.NOT_FOUND)
-        except (ValueError, KeyError) as exc:
+        except (ValueError, IndexError, KeyError) as exc:
             return self._error(str(exc))
 
         self._error("no such route", HTTPStatus.NOT_FOUND)
@@ -224,7 +254,12 @@ class Handler(BaseHTTPRequestHandler):
                 # The format is decided by what the file contains, not by its
                 # name: a GenBank record saved as .txt is ordinary, and so is
                 # a FASTA with no extension at all.
-                record = (read_fasta if looks_like_fasta(text) else read_genbank)(text)
+                reader = read_fasta if looks_like_fasta(text) else read_genbank
+                try:
+                    record = reader(text)
+                except ValueError as exc:
+                    # GenBankError and FastaError both subclass ValueError.
+                    return self._error(f"could not read that file: {exc}")
                 SESSION.set(record, name)
                 return self._json(api.record_json(record))
             if route == "/api/close":
@@ -236,6 +271,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api.annotate_json(
                     SESSION.require(), bool(payload.get("replace", True))
                 ))
+
+            if route == "/api/edit":
+                raw = self._read_body().decode("utf-8", errors="replace") or "{}"
+                payload = json.loads(raw)
+                operation = str(payload.get("op", ""))
+                result = api.apply_edit(SESSION.require(), operation, payload)
+                SESSION.apply(result.record)
+                return self._json(
+                    api.edit_json(result, operation, SESSION.can_undo)
+                )
+            if route == "/api/undo":
+                record = SESSION.undo()
+                return self._json({
+                    "record": api.record_json(record),
+                    "can_undo": SESSION.can_undo,
+                })
 
             if route == "/api/orfs/keep":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
@@ -274,9 +325,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(str(exc), HTTPStatus.NOT_FOUND)
         except json.JSONDecodeError:
             return self._error("malformed request")
-        except ValueError as exc:
-            # Covers GenBankError, which subclasses ValueError.
-            return self._error(f"could not read that file: {exc}")
+        except (ValueError, IndexError, KeyError) as exc:
+            # A rejected edit or a bad parameter: the request was wrong, not
+            # the server.  Each route words its own message; this is the
+            # backstop, so it must not invent a reason of its own.
+            return self._error(str(exc))
 
         self._error("no such route", HTTPStatus.NOT_FOUND)
 

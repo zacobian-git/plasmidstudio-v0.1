@@ -39,6 +39,10 @@
         <li><button id="mi-deselect" role="menuitem" disabled>Deselect feature<kbd>Esc</kbd></button></li>
         <li class="sep" role="separator"></li>
         <li><button id="btn-annotate" role="menuitem" disabled>Auto-annotate</button></li>
+        <li role="separator" class="sep"></li>
+        <li><button id="mi-undo" role="menuitem" disabled>Undo edit<kbd>Ctrl Z</kbd></button></li>
+        <li><button id="mi-set-origin" role="menuitem" disabled>Set origin to “from”…</button></li>
+        <li><button id="mi-flip" role="menuitem" disabled>Reverse complement the molecule</button></li>
       </ul>
     </div>
 
@@ -134,6 +138,24 @@
         <button id="btn-design" class="btn ghost small" disabled>Design</button>
       </div>
       <div id="primer-results"></div>
+    </div>
+
+    <div class="section">
+      <h3>Edit sequence</h3>
+      <div class="primer-form">
+        <select id="edit-op" aria-label="Edit operation">
+          <option value="insert">Insert</option>
+          <option value="delete">Delete</option>
+          <option value="replace">Replace</option>
+        </select>
+        <label>from <input id="edit-start" type="number" min="1" value="1"></label>
+        <label id="edit-end-label">to <input id="edit-end" type="number" min="1" value="1"></label>
+      </div>
+      <div class="primer-form">
+        <input id="edit-bases" class="edit-bases" placeholder="bases to insert">
+        <button id="btn-edit" class="btn ghost small" disabled>Apply</button>
+      </div>
+      <div id="edit-results"></div>
     </div>
 
     <div class="section">
