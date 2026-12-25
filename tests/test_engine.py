@@ -676,3 +676,136 @@ class TestEnzymeTableProvenance(unittest.TestCase):
             self.assertGreater(len(enzyme.site), 0, enzyme.name)
             self.assertGreaterEqual(enzyme.cut_top, 0, enzyme.name)
             self.assertGreaterEqual(enzyme.cut_bottom, 0, enzyme.name)
+
+
+class TestRotation(unittest.TestCase):
+    """Turning the map is a view change and nothing more.
+
+    The animation in the viewer reads its geometry off the rendered SVG,
+    so the attributes it needs are part of the renderer's contract and
+    are pinned here.
+    """
+
+    def _demo(self):
+        import pathlib, sys
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "demo"))
+        from build_demo import build
+        return build()
+
+    def test_rotation_moves_the_geometry(self):
+        from plasmid.render import CircularMap
+        rec = self._demo()
+        plain = CircularMap(rec)
+        turned = CircularMap(rec, rotation=90)
+        # Position 0 sits at twelve o'clock; a quarter turn puts it at three.
+        x, y = plain.point(0, 100)
+        self.assertAlmostEqual(x, 0, places=6)
+        self.assertAlmostEqual(y, -100, places=6)
+        x, y = turned.point(0, 100)
+        self.assertAlmostEqual(x, 100, places=6)
+        self.assertAlmostEqual(y, 0, places=6)
+
+    def test_a_full_turn_comes_back_to_the_start(self):
+        from plasmid.render import CircularMap
+        rec = self._demo()
+        for pos in (0, 137, 2000):
+            a = CircularMap(rec).point(pos, 90)
+            b = CircularMap(rec, rotation=360).point(pos, 90)
+            self.assertAlmostEqual(a[0], b[0], places=6)
+            self.assertAlmostEqual(a[1], b[1], places=6)
+
+    def test_rotation_leaves_the_numbers_alone(self):
+        """A turned map is the same molecule: same names, same ticks."""
+        import re
+        from plasmid.render import CircularMap
+        rec = self._demo()
+        texts = lambda svg: sorted(re.findall(r">([^<>]+)</text>", svg))
+        self.assertEqual(
+            texts(CircularMap(rec).render()),
+            texts(CircularMap(rec, rotation=137).render()),
+        )
+
+    def test_the_origin_marker_turns_with_the_map(self):
+        """It used to be drawn at a hard-coded twelve o'clock."""
+        import re
+        from plasmid.render import CircularMap
+        rec = self._demo()
+        wedge = lambda svg: re.search(
+            r'<path d="(M [^"]+)" fill="[^"]*"><title>position 1</title>', svg).group(1)
+        self.assertNotEqual(wedge(CircularMap(rec).render()),
+                            wedge(CircularMap(rec, rotation=90).render()))
+
+    def test_labels_are_laid_out_afresh_for_the_new_angle(self):
+        """Not spun with the picture: still horizontal, still not touching."""
+        from plasmid.render import CircularMap, _Label
+        rec = self._demo()
+        for degrees in (0, 37, 90, 211, 300):
+            cmap = CircularMap(rec, rotation=degrees)
+            labels = [_Label(pos, f"BamHI ({pos})", 200)
+                      for pos in range(0, len(rec.seq), 97)]
+            placed = cmap._place_labels(labels)
+            for i, a in enumerate(placed):
+                for b in placed[i + 1:]:
+                    dx = min(a.x1, b.x1) - max(a.x0, b.x0)
+                    dy = min(a.y1, b.y1) - max(a.y0, b.y0)
+                    self.assertFalse(
+                        dx > 0 and dy > 0,
+                        f"{a.text} and {b.text} overlap at {degrees} degrees",
+                    )
+
+    def test_the_svg_carries_what_the_unroll_animation_needs(self):
+        import re
+        from plasmid.render import CircularMap, MapStyle
+        rec = self._demo()
+        st = MapStyle()
+        svg = CircularMap(rec, rotation=45).render()
+        read = lambda key: re.search(rf'data-{key}="([^"]+)"', svg).group(1)
+        self.assertAlmostEqual(float(read("backbone")), st.backbone_radius)
+        self.assertAlmostEqual(float(read("thickness")), st.feature_thickness)
+        self.assertAlmostEqual(float(read("track-step")),
+                               st.feature_thickness + st.track_gap)
+        self.assertAlmostEqual(float(read("rotation")), 45.0)
+        self.assertEqual(int(read("length")), len(rec.seq))
+
+    def test_every_feature_says_which_track_it_is_on(self):
+        import re
+        from plasmid.render import CircularMap
+        rec = self._demo()
+        cmap = CircularMap(rec)
+        svg = cmap.render()
+        found = {
+            int(m.group(1)): int(m.group(2))
+            for m in re.finditer(
+                r'class="feature" data-feature="(\d+)" data-track="(\d+)"', svg)
+        }
+        self.assertEqual(len(found), len(rec.features))
+        for index, feature in enumerate(rec.features):
+            self.assertEqual(found[index], cmap.tracks[id(feature)])
+
+    def test_the_chain_cannot_be_pushed_onto_its_own_tail(self):
+        """Evenly spaced labels leave no wide gap to open the circle at.
+
+        The relaxation lays the ring out as a straight line, so without a
+        force closing that line the whole chain creeps forward and its
+        last labels land on top of its first -- two labels a few hundred
+        bases apart drawn in the same place.  Whatever else happens, the
+        labels must stay inside one turn.
+        """
+        import math
+        from plasmid.render import CircularMap, _Label
+        rec = self._demo()
+        for degrees in (0, 30, 90, 150, 240, 330):
+            cmap = CircularMap(rec, rotation=degrees)
+            labels = [_Label(pos, f"BamHI ({pos})", 200)
+                      for pos in range(0, len(rec.seq), 97)]
+            placed = cmap._place_labels(labels)
+            span = placed[-1].angle - placed[0].angle
+            self.assertLess(span, 2 * math.pi,
+                            f"labels spill past a full turn at {degrees} degrees")
+
+    def test_a_linear_map_ignores_rotation(self):
+        """There is no angle to turn, so the axis must not come out tilted."""
+        from app import api
+        rec = self._demo()
+        self.assertEqual(api.map_svg(rec, [], linear=True),
+                         api.map_svg(rec, [], linear=True, rotation=90))

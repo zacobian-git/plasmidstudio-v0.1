@@ -48,6 +48,45 @@ sliding cannot settle grows a second ring rather than letting two names
 collide, and a feature whose name is too long for its own arc is sent to
 the ring instead of having the name spill over its neighbours. The viewBox
 is computed from the finished text boxes, so nothing is ever clipped.
+The ring is treated as closed during that relaxation: without a force
+joining the last label back to the first, a densely labelled map lets the
+chain creep forward until its tail is pushed round onto its own head.
+
+**Turning the map is a property of the view, not of the molecule.**
+`CircularMap(record, rotation=degrees)` adds an offset inside `theta()`,
+which every other piece of geometry is derived from, so the backbone, the
+features, the ticks and the label ring all turn together -- and the
+labels are then laid out afresh for the new angles rather than spun with
+the picture, so they stay horizontal and still clear each other. No
+coordinate, origin or number changes, which is the point: bringing a
+feature to the top to photograph it must not quietly renumber somebody's
+plasmid. Renumbering is a different operation and is not what dragging
+the map does.
+
+**The unroll is a skeleton, not a second renderer.** Moving between the
+circular and linear views draws, for about half a second in the browser,
+a backbone and one coloured band per feature and nothing else -- no
+labels, no cut sites, no numbers. It exists to show that the two views
+are the same molecule; the authoritative picture at either end is still
+the one Python rendered. It reads the radii, the band thickness and each
+feature's track off the rendered SVG rather than recomputing them, so it
+cannot disagree with the map it starts and ends on. The geometry keeps
+arc length constant while the radius of curvature grows, which is what
+unrolling means physically: writing `t` for the bend, `R = R0/t`, and a
+point that sat at angle `theta` and radius `r = R0 + h` moves to
+
+```
+alpha = t * (pi - theta)
+x     = (R + h) * sin(alpha)
+y     = (R0 - R) + (R + h) * cos(alpha)
+```
+
+At `t = 1` that is exactly the circle the renderer drew; as `t` tends to
+zero it tends to a straight line with every feature still the same
+distance off the backbone. Decoration must never be able to strand the
+reader, so the animation is wrapped in both a try and a deadline: if a
+frame throws, or `requestAnimationFrame` stops because the tab went to
+the background, the real map is drawn anyway.
 
 ---
 
@@ -91,11 +130,33 @@ python3 demo/build_demo.py      # prints an analysis, writes demo/demo_map.svg
 python3 -m unittest discover -s tests
 ```
 
-In the viewer: **Load demo plasmid** to see it working, or **Open
-GenBank…** for a real file. Tick enzymes on the left to change the map and
-the digest; click a feature on the map or in the list to select it,
-double-click it for its own sequence, and switch to the sequence view to
-see the same span highlighted.
+In the viewer: **File → Load demo plasmid** to see it working, or
+**File → Open GenBank…** for a real file. Tick enzymes on the left to
+change the map and the digest; click a feature on the map or in the list
+to select it, double-click it for its own sequence, and switch to the
+sequence view to see the same span highlighted. **Drag the circular map
+to turn it**, so the feature you care about sits where you want it for a
+figure; **View → Upright again** puts it back. Switching between the
+circular and linear views unrolls the molecule rather than cutting
+between two pictures.
+
+| menu | holds |
+|---|---|
+| **File** | open, demo, export GenBank, check clones, close |
+| **Edit** | copy the sequence, its reverse complement, or the selected feature; auto-annotate |
+| **View** | circular / linear / sequence, turn the map, and whether each side panel is shown |
+| **About** | version, provenance of the enzyme table, what is open |
+
+`Ctrl O` open · `Ctrl S` export · `Ctrl 1/2/3` switch view · `Esc` close
+a menu.
+
+**A reload does not lose your work.** The open record lives in the
+server's session, not in the page, so refreshing the browser — or closing
+the tab and opening the URL again — puts the same plasmid back. The view
+you were in, the enzymes you had ticked and the panels you had hidden are
+restored from `localStorage`, along with however far you had turned the
+map; the sequence itself is not written to browser storage. Stopping the server does clear it: **File → Close
+sequence** is the deliberate way to let go of a record.
 
 ---
 
@@ -130,7 +191,52 @@ been checked against **REBASE 612** by `tools/validate_enzymes.py`:
 71 agree, 0 disagree. `plasmid.enzymes.VALIDATED_AGAINST` records which
 release, because a `verified` flag with no reference behind it says little.
 
-To re-check against a newer release:
+### It re-checks itself on every start
+
+Nobody remembers to run a validator, so the viewer runs it for you, in a
+background thread, before you notice it has started. Two steps with very
+different costs, kept separate on purpose:
+
+**Validate** — always, offline, against the cached copy in `rebase_data/`.
+It is local work over 4,639 reference entries and takes about 20 ms.
+
+**Update** — over the network, and at most once a day. REBASE serves
+`ETag` and `Last-Modified`, so the usual answer is `304 Not Modified`
+with an empty body; a new release is downloaded, validated, and only then
+allowed to replace the cached copy.
+
+| flag | effect |
+|---|---|
+| *(default)* | validate every start, look for a new release once a day |
+| `--rebase-interval DAYS` | how often to look (default 1) |
+| `--rebase-check-now` | look now, ignoring the interval |
+| `--rebase-offline` | validate against the cache, never go online |
+| `--no-rebase-check` | neither |
+
+Nothing is shown in the UI. The result goes to the console as one line,
+to `rebase_data/validation.log`, and to `rebase_data/check_state.json`.
+A disagreement goes to stderr and names the enzyme:
+
+```
+REBASE 613: 1 enzyme(s) DISAGREE with the table -- see rebase_data/validation.log
+```
+
+Three things it deliberately does **not** do. It does not edit
+`plasmid/enzymes.py`: if a new release disagrees with the curated table,
+that is a judgement for a person. It does not overwrite a good cached
+file with a bad download — a new copy is parsed and validated *before* it
+replaces the old one, so an outage that serves an HTML error page with
+status 200 cannot destroy the reference. And it does not fail: being
+offline is a normal condition for a tool whose premise is that it works
+without a network.
+
+**What this means for privacy.** One request leaves the machine, at most
+once a day, to `rebase.neb.com`, for a file anyone can download. Nothing
+about the sequence you have open is sent, and no identifying header is
+added. If that trade is not one you want, `--rebase-offline` keeps the
+validation and drops the network entirely.
+
+To re-check by hand against a particular release:
 
 1. Download `link_bionet` from REBASE
    (http://rebase.neb.com/rebase/link_bionet — free for academic use).
@@ -198,17 +304,24 @@ Done:
 - Feature/Record model on GenBank feature keys
 - Restriction site finding, including origin-spanning and Type IIS
 - Digests, fragment lists, gel band prediction, unique and non-cutters
-- Enzyme table validated against REBASE 612 (71/71)
+- Enzyme table validated against REBASE 612 (71/71), re-validated on
+  every start and refreshed from REBASE at most once a day
 - Circular and linear map rendering: concentric tracks, non-crossing
   leaders, overlap-free labels, feature names set along their own arcs
+- The map can be turned to any angle, by dragging it or from the View
+  menu, and re-lays its labels for the new angle; coordinates do not move
 - GenBank import/export, including `join(...)` features over the origin
 - Auto-annotation, at nucleotide *and* peptide level, so a His6 tag is found
   whichever of its many codon spellings was used
 - Cloning simulation: restriction/ligation, Golden Gate, Gibson
 - Nearest-neighbour Tm with Mg2+, primer design, in-silico PCR with 5' tails
 - Sanger `.ab1` reading, quality trimming, alignment, clone validation
-- Local viewer: interactive map, enzyme picker, digest table, virtual gel,
-  feature list, sequence view, auto-annotate, primer design, clone check
+- Local viewer: menu bar (File/Edit/View/About), interactive map, enzyme
+  picker, digest table, virtual gel, feature list, sequence view,
+  auto-annotate, primer design, clone check
+- Open record survives a browser reload; view, enzyme selection, panel
+  layout and map angle are remembered
+- Switching between the circular and linear views unrolls the molecule
 - Double-click any feature -- on either map or in the list -- for its own
   sequence, reverse-complemented and joined across the origin as needed,
   with its translation, and copy buttons for both

@@ -17,6 +17,9 @@ const state = {
   counts: {},           // enzyme name -> number of sites in this record
   view: 'circular',
   selectedFeature: null,
+  panels: { left: true, right: true },
+  rotation: 0,          // degrees; a property of the view, not the molecule
+  mapMetrics: null,     // last circular map's geometry, for the unroll
 };
 
 const $ = (id) => document.getElementById(id);
@@ -108,6 +111,7 @@ function renderEnzymes() {
     box.addEventListener('change', () => {
       if (box.checked) state.selected.add(enzyme.name);
       else state.selected.delete(enzyme.name);
+      saveUiState();
       refreshAnalysis();
     });
 
@@ -141,6 +145,7 @@ function applyPreset(preset) {
     getJSON('/api/enzymes').then((d) => {
       state.selected = new Set(d.default_selection);
       renderEnzymes();
+      saveUiState();
       refreshAnalysis();
     });
     return;
@@ -151,6 +156,7 @@ function applyPreset(preset) {
     );
   }
   renderEnzymes();
+  saveUiState();
   refreshAnalysis();
 }
 
@@ -161,9 +167,6 @@ function adoptRecord(record) {
   state.selectedFeature = null;
   $('record-title').textContent =
     `${record.name} · ${bp(record.length)} bp · ${record.circular ? 'circular' : 'linear'}`;
-  for (const id of ['btn-export', 'btn-annotate', 'btn-traces', 'btn-design']) {
-    $(id).disabled = false;
-  }
   $('primer-end').value = Math.min(500, record.length);
   $('primer-start').max = record.length;
   $('primer-end').max = record.length;
@@ -171,6 +174,7 @@ function adoptRecord(record) {
   $('primer-results').innerHTML = '';
   renderSummary();
   renderFeatureList();
+  syncMenuState();
   refreshAnalysis();
 }
 
@@ -231,10 +235,20 @@ async function renderView() {
   seqHolder.hidden = true;
   mapHolder.hidden = false;
   const linear = state.view === 'linear' ? '1' : '0';
-  const response = await fetch(`/api/map?linear=${linear}&${enzymeQuery()}`);
-  mapHolder.innerHTML = await response.text();
+  const rotation = state.view === 'linear' ? 0 : state.rotation;
+  const response = await fetch(
+    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}`);
+  const svg = await response.text();
+  mapHolder.innerHTML = svg;
+  const drawn = mapHolder.firstElementChild;
+  if (drawn) {
+    drawn.classList.add('settling');
+    requestAnimationFrame(() => drawn.classList.remove('settling'));
+  }
+  mapMetrics();            // remember this map's geometry for the unroll
   wireMapInteractions();
 }
+
 
 function wireMapInteractions() {
   // Both the drawn arrow and the name that labels it answer to the same
@@ -430,7 +444,8 @@ function renderFeatureList() {
 function featureColors() {
   const colors = {};
   for (const path of document.querySelectorAll('#map-holder .feature')) {
-    colors[Number(path.dataset.feature)] = path.getAttribute('fill');
+    colors[Number(path.dataset.feature)] =
+      path.getAttribute('fill') || path.getAttribute('stroke');
   }
   return colors;
 }
@@ -440,6 +455,7 @@ function featureColors() {
 function selectFeature(index) {
   state.selectedFeature = (index === state.selectedFeature) ? null : index;
   highlightSelection();
+  syncMenuState();
   for (const li of $('feature-list').children) {
     li.classList.toggle('selected', Number(li.dataset.index) === state.selectedFeature);
   }
@@ -551,6 +567,440 @@ async function copyText(text, what) {
     toast(`${what} copied — ${bp(text.length)} characters.`);
   } catch (err) {
     toast(`Could not copy: ${err.message}`);
+  }
+}
+
+/* ── rotating the map ─────────────────────────────────────────── */
+
+/* Drag the map to turn it, so a feature can be brought to the top for a
+ * figure. Two things make this behave:
+ *
+ * During the drag the browser spins the finished SVG with a CSS
+ * transform -- instant, and no work per frame. On release the map is
+ * re-rendered at the new angle, which re-runs the label layout: the
+ * names come back horizontal and still clear of each other, which
+ * spinning the picture alone would not give.
+ *
+ * A drag that starts on a feature must not also count as a click on it,
+ * so the click that follows a real drag is swallowed.
+ */
+const ROTATE_THRESHOLD = 2;         // degrees before it counts as a drag
+
+function wireRotation() {
+  const holder = $('map-holder');
+  let origin = null;                // {cx, cy, startAngle, startRotation}
+  let turned = 0;
+
+  const angleAt = (event, cx, cy) =>
+    Math.atan2(event.clientX - cx, cy - event.clientY) * 180 / Math.PI;
+
+  holder.addEventListener('pointerdown', (event) => {
+    if (state.view !== 'circular' || !state.record) return;
+    if (event.button !== 0) return;
+    const svg = holder.querySelector('svg');
+    if (!svg) return;
+    const box = svg.getBoundingClientRect();
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    origin = { cx, cy, from: angleAt(event, cx, cy), was: state.rotation, svg };
+    turned = 0;
+    holder.setPointerCapture(event.pointerId);
+  });
+
+  holder.addEventListener('pointermove', (event) => {
+    if (!origin) return;
+    turned = angleAt(event, origin.cx, origin.cy) - origin.from;
+    if (Math.abs(turned) < ROTATE_THRESHOLD) return;
+    holder.classList.add('rotating');
+    origin.svg.style.transform = `rotate(${turned}deg)`;
+  });
+
+  const finish = async (event) => {
+    if (!origin) return;
+    const { was, svg } = origin;
+    const moved = Math.abs(turned) >= ROTATE_THRESHOLD;
+    origin = null;
+    holder.classList.remove('rotating');
+    if (holder.hasPointerCapture?.(event.pointerId)) {
+      holder.releasePointerCapture(event.pointerId);
+    }
+    if (!moved) return;
+    // The drag was a rotation, not a click on whatever is under the cursor.
+    holder.addEventListener('click', (e) => e.stopPropagation(),
+      { capture: true, once: true });
+    svg.style.transform = '';
+    setRotation(was + turned);
+  };
+  holder.addEventListener('pointerup', finish);
+  holder.addEventListener('pointercancel', finish);
+}
+
+function setRotation(degrees) {
+  state.rotation = Math.round(((degrees % 360) + 360) % 360 * 10) / 10;
+  saveUiState();
+  syncMenuState();
+  if (state.view === 'circular') renderView();
+}
+
+/* ── unrolling the plasmid ────────────────────────────────────── */
+
+/* The transition between the circular and linear views is drawn here,
+ * in the browser, as a *skeleton*: a backbone and a coloured band per
+ * feature, and nothing else. It is not a second map renderer and must
+ * never be mistaken for one -- no labels, no cut sites, no arrowheads,
+ * no numbers. Its only job is to show, for about half a second, that
+ * the two views are the same molecule. The real map, rendered in
+ * Python, is what appears at either end.
+ *
+ * The geometry keeps arc length constant while the radius of curvature
+ * grows, which is what "unrolling" means physically. Writing t for the
+ * bend (1 = closed circle, →0 = straight), R = R0/t, and a point that
+ * sat at angle theta and radius r goes to
+ *
+ *     alpha = t * (pi - theta)          angle from the molecule's middle
+ *     x     = (R + h) * sin(alpha)      where h = r - R0
+ *     y     = (R0 - R) + (R + h) * cos(alpha)
+ *
+ * At t = 1 this is exactly the circular map; as t → 0 it tends to
+ * x = R0 * (pi - theta) and y = R0 + h, a straight line with each
+ * feature still the same distance off the backbone. The metrics it
+ * needs -- R0, band thickness, track spacing -- are read from the
+ * rendered SVG, so they are the renderer's numbers, not a copy. */
+
+const MORPH_MS = 560;
+
+function mapMetrics() {
+  const svg = $('map-holder').querySelector('svg');
+  if (!svg || !svg.dataset.backbone) return state.mapMetrics;
+  const tracks = {};
+  for (const path of svg.querySelectorAll('.feature[data-track]')) {
+    tracks[Number(path.dataset.feature)] = Number(path.dataset.track);
+  }
+  state.mapMetrics = {
+    r0: Number(svg.dataset.backbone),
+    thickness: Number(svg.dataset.thickness),
+    step: Number(svg.dataset.trackStep),
+    rotation: (Number(svg.dataset.rotation) || 0) * Math.PI / 180,
+    tracks,
+    colors: featureColors(),
+  };
+  return state.mapMetrics;
+}
+
+function bendPoint(theta, h, t, r0) {
+  const bend = Math.max(t, 1e-4);
+  const radius = r0 / bend;
+  const alpha = bend * (Math.PI - theta);
+  return [
+    (radius + h) * Math.sin(alpha),
+    (r0 - radius) + (radius + h) * Math.cos(alpha),
+  ];
+}
+
+function morphFrame(m, record, t) {
+  const n = record.length;
+  const parts = [];
+  const xs = [];
+  const ys = [];
+
+  const sample = (from, to, h, steps) => {
+    const points = [];
+    for (let i = 0; i <= steps; i++) {
+      const pos = from + (to - from) * (i / steps);
+      const theta = 2 * Math.PI * (pos / n) + m.rotation;
+      const [x, y] = bendPoint(theta, h, t, m.r0);
+      points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+      xs.push(x); ys.push(y);
+    }
+    return points.join(' ');
+  };
+
+  parts.push(`<polyline points="${sample(0, n, 0, 240)}" fill="none" `
+    + `stroke="#333" stroke-width="1.6"/>`);
+
+  record.features.forEach((feature, index) => {
+    const track = m.tracks[index] || 0;
+    const h = track * m.step;
+    // A feature across the origin is one band drawn past the end, which
+    // is exactly how it reads on the circle.
+    const end = feature.wraps_origin ? feature.end + n : feature.end;
+    const steps = Math.max(2, Math.ceil((end - feature.start) / n * 160));
+    parts.push(`<polyline points="${sample(feature.start, end, h, steps)}" `
+      + `fill="none" stroke="${m.colors[index] || '#9aa0a6'}" `
+      + `stroke-width="${m.thickness}" stroke-opacity="0.9" `
+      + `stroke-linecap="butt"/>`);
+  });
+
+  const pad = m.thickness + 16;
+  const minx = Math.min(...xs) - pad, maxx = Math.max(...xs) + pad;
+  const miny = Math.min(...ys) - pad, maxy = Math.max(...ys) + pad;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="morph-svg" `
+    + `viewBox="${minx.toFixed(1)} ${miny.toFixed(1)} `
+    + `${(maxx - minx).toFixed(1)} ${(maxy - miny).toFixed(1)}">`
+    + parts.join('') + '</svg>';
+}
+
+const reducedMotion = () =>
+  window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Play the unroll, then resolve.  Resolves at once if it cannot run. */
+function playMorph(opening) {
+  return new Promise((resolve) => {
+    const metrics = mapMetrics();
+    if (!metrics || !state.record || reducedMotion()) {
+      resolve();
+      return;
+    }
+    const holder = $('map-holder');
+    const stage = document.createElement('div');
+    stage.className = 'morph-stage';
+    holder.innerHTML = '';
+    holder.append(stage);
+
+    // requestAnimationFrame stops in a background tab. Without a deadline
+    // a user who switches away mid-transition comes back to a map that is
+    // still waiting to be drawn, so the animation is given a hard limit
+    // and the real map goes up regardless.
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(deadline);
+      resolve();
+    };
+    const deadline = setTimeout(finish, MORPH_MS * 3);
+
+    const started = performance.now();
+    const tick = (now) => {
+      if (done) return;
+      const p = Math.min((now - started) / MORPH_MS, 1);
+      // Ease in and out: the ends are where the eye is, so slow there.
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const t = opening ? 1 - eased * 0.985 : 0.015 + eased * 0.985;
+      try {
+        stage.innerHTML = morphFrame(metrics, state.record, t);
+      } catch (error) {
+        // Decoration must never be able to strand the viewer on a blank
+        // map: give up on the animation and let the real one be drawn.
+        console.error('unroll animation failed', error);
+        finish();
+        return;
+      }
+      if (p < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        finish();
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/* ── menu bar ─────────────────────────────────────────────────── */
+
+function closeMenus() {
+  for (const menu of document.querySelectorAll('.menu.open')) {
+    menu.classList.remove('open');
+    menu.querySelector('.menu-title').setAttribute('aria-expanded', 'false');
+  }
+}
+
+function wireMenus() {
+  const bar = $('menubar');
+  for (const menu of bar.querySelectorAll('.menu')) {
+    const title = menu.querySelector('.menu-title');
+    title.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const wasOpen = menu.classList.contains('open');
+      closeMenus();
+      if (!wasOpen) {
+        menu.classList.add('open');
+        title.setAttribute('aria-expanded', 'true');
+      }
+    });
+    // Once one menu is open, sliding across the bar should follow, the
+    // way a desktop menu bar does. Before that, hover does nothing.
+    title.addEventListener('mouseenter', () => {
+      if (!bar.querySelector('.menu.open')) return;
+      closeMenus();
+      menu.classList.add('open');
+      title.setAttribute('aria-expanded', 'true');
+    });
+  }
+  // Any choice closes the menu; the action runs on its own listener.
+  for (const item of bar.querySelectorAll('.menu-list button')) {
+    item.addEventListener('click', closeMenus);
+  }
+  document.addEventListener('click', closeMenus);
+}
+
+/** Enable only what the current state can actually do. */
+function syncMenuState() {
+  const open = state.record !== null;
+  const picked = state.selectedFeature !== null;
+  const enable = {
+    'btn-export': open, 'btn-traces': open, 'btn-close': open,
+    'btn-annotate': open, 'btn-design': open,
+    'mi-copy-seq': open, 'mi-copy-rc': open,
+    'mi-copy-feature': picked, 'mi-feature-seq': picked, 'mi-deselect': picked,
+    // The linear map has no angle to turn; the sequence view has no map.
+    'mi-rotate-left': open && state.view === 'circular',
+    'mi-rotate-right': open && state.view === 'circular',
+    'mi-rotate-reset': open && state.view === 'circular' && state.rotation !== 0,
+  };
+  for (const [id, on] of Object.entries(enable)) {
+    const el = $(id);
+    if (el) el.disabled = !on;
+  }
+  for (const item of document.querySelectorAll('[data-view]')) {
+    item.classList.toggle('on', item.dataset.view === state.view);
+  }
+  for (const item of document.querySelectorAll('[data-panel]')) {
+    item.classList.toggle('on', state.panels[item.dataset.panel]);
+  }
+}
+
+function applyPanels() {
+  const layout = $('layout');
+  layout.classList.toggle('hide-left', !state.panels.left);
+  layout.classList.toggle('hide-right', !state.panels.right);
+  syncMenuState();
+}
+
+async function setView(view) {
+  if (view === state.view) return;
+  const previous = state.view;
+  state.view = view;
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.classList.toggle('active', tab.dataset.view === view);
+  }
+  syncMenuState();
+  saveUiState();
+  if ((previous === 'circular' && view === 'linear')
+      || (previous === 'linear' && view === 'circular')) {
+    await playMorph(previous === 'circular');
+  }
+  await renderView();
+}
+
+/* ── session persistence ──────────────────────────────────────── */
+
+const UI_KEY = 'plasmidstudio.ui';
+
+/* The record lives on the server, so a browser reload does not lose it.
+ * What the browser does own is the view you were in and the enzymes you
+ * had ticked, and losing those on every refresh is its own small
+ * annoyance -- so they go in localStorage. The sequence does not: it has
+ * no business being written to browser storage. */
+function saveUiState() {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify({
+      view: state.view,
+      panels: state.panels,
+      rotation: state.rotation,
+      enzymes: [...state.selected],
+    }));
+  } catch (err) {
+    /* private browsing, or storage full: the app works without it */
+  }
+}
+
+function restoreUiState() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(UI_KEY) || 'null');
+  } catch (err) {
+    saved = null;
+  }
+  if (!saved) return;
+  if (Array.isArray(saved.enzymes)) state.selected = new Set(saved.enzymes);
+  if (saved.panels) Object.assign(state.panels, saved.panels);
+  if (Number.isFinite(saved.rotation)) state.rotation = saved.rotation;
+  if (['circular', 'linear', 'sequence'].includes(saved.view)) {
+    state.view = saved.view;
+    for (const tab of document.querySelectorAll('.tab')) {
+      tab.classList.toggle('active', tab.dataset.view === state.view);
+    }
+  }
+}
+
+/** Re-adopt whatever the server still holds open. */
+async function restoreRecord() {
+  try {
+    adoptRecord(await getJSON('/api/record'));
+  } catch (err) {
+    // 404 is the ordinary "nothing open yet" case, not a failure.
+  }
+}
+
+async function closeRecord() {
+  try {
+    await postJSON('/api/close', {});
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  state.record = null;
+  state.selectedFeature = null;
+  state.counts = {};
+  $('record-title').textContent = '';
+  $('map-holder').innerHTML =
+    '<div class="empty"><p>No sequence open.</p>'
+    + '<p class="muted">Open a GenBank file, or load the demo plasmid.</p></div>';
+  $('map-holder').hidden = false;
+  $('sequence-holder').hidden = true;
+  $('summary').innerHTML = '';
+  $('feature-list').innerHTML = '';
+  $('digest').innerHTML = '<p class="muted">Select enzymes.</p>';
+  $('gel').innerHTML = '';
+  $('primer-results').innerHTML = '';
+  $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
+  renderEnzymes();
+  syncMenuState();
+}
+
+/* ── about ────────────────────────────────────────────────────── */
+
+async function showAbout() {
+  try {
+    const a = await getJSON('/api/about');
+    $('ab-version').textContent =
+      `Version ${a.version} · Python ${a.python} on ${a.platform}`;
+
+    const r = a.rebase || {};
+    const unchecked = r.ok === undefined || r.ok === null;
+    const bad = !unchecked && !r.ok;
+    const verdict = unchecked
+      ? 'not yet run on this machine'
+      : (r.ok
+        ? `${r.agree} of ${a.enzymes.total} verified`
+        : `${(r.disagree || 0) + (r.missing || 0)} disagree`);
+
+    // Values are escaped, not interpolated: the record name comes out of
+    // somebody's GenBank file, and a file is not a trusted author.
+    const rows = [
+      ['Dependencies', a.dependencies],
+      ['Enzyme table', `${a.enzymes.total} enzymes, ${a.enzymes.unverified} unverified`],
+      ['Checked against', a.enzymes.validated_against],
+      ['Last check', r.version ? `REBASE ${r.version} — ${verdict}` : verdict,
+        bad ? 'ab-bad' : ''],
+      ['Checked on',
+        (r.last_validated || '').replace('T', ' ').replace('+00:00', ' UTC') || '—'],
+    ];
+    if (a.open) {
+      rows.push(['Open', `${a.open.name} — ${bp(a.open.length)} bp, `
+        + `${a.open.circular ? 'circular' : 'linear'}, ${a.open.features} features`]);
+    }
+    $('ab-meta').innerHTML = rows
+      .map(([k, v, cls]) => `<dt>${escapeHtml(k)}</dt>`
+        + `<dd class="${cls || ''}">${escapeHtml(v)}</dd>`)
+      .join('');
+    $('ab-citation').textContent = a.citation;
+
+    const dialog = $('about-dialog');
+    if (!dialog.open) dialog.showModal();
+  } catch (err) {
+    toast(err.message);
   }
 }
 
@@ -762,17 +1212,117 @@ function init() {
     chip.addEventListener('click', () => applyPreset(chip.dataset.preset));
   }
 
+  // The tabs and the View menu are two handles on one piece of state.
   for (const tab of document.querySelectorAll('.tab')) {
-    tab.addEventListener('click', () => {
-      for (const other of document.querySelectorAll('.tab')) {
-        other.classList.toggle('active', other === tab);
-      }
-      state.view = tab.dataset.view;
-      renderView();
+    tab.addEventListener('click', () => setView(tab.dataset.view));
+  }
+  for (const item of document.querySelectorAll('[data-view]')) {
+    item.addEventListener('click', () => setView(item.dataset.view));
+  }
+
+  // -- File ---------------------------------------------------------
+  $('btn-close').addEventListener('click', closeRecord);
+
+  // -- Edit ---------------------------------------------------------
+  $('mi-copy-seq').addEventListener('click', async () => {
+    const data = await getJSON('/api/sequence');
+    copyText(data.bases, 'Sequence');
+  });
+  $('mi-copy-rc').addEventListener('click', async () => {
+    const data = await getJSON('/api/sequence');
+    copyText(reverseComplement(data.bases), 'Reverse complement');
+  });
+  $('mi-copy-feature').addEventListener('click', async () => {
+    const f = await getJSON(`/api/feature?index=${state.selectedFeature}`);
+    copyText(f.bases, `${f.label} sequence`);
+  });
+  $('mi-feature-seq').addEventListener('click',
+    () => openFeatureDialog(state.selectedFeature));
+  $('mi-deselect').addEventListener('click', () => {
+    if (state.selectedFeature !== null) selectFeature(state.selectedFeature);
+  });
+
+  // -- View ---------------------------------------------------------
+  for (const item of document.querySelectorAll('[data-panel]')) {
+    item.addEventListener('click', () => {
+      const side = item.dataset.panel;
+      state.panels[side] = !state.panels[side];
+      applyPanels();
+      saveUiState();
     });
   }
 
-  loadEnzymes().catch((err) => toast(err.message));
+  // -- About --------------------------------------------------------
+  $('btn-about').addEventListener('click', showAbout);
+  $('ab-close').addEventListener('click', () => $('about-dialog').close());
+  $('about-dialog').addEventListener('click', (event) => {
+    if (event.target === $('about-dialog')) $('about-dialog').close();
+  });
+
+  // -- turning the map ----------------------------------------------
+  for (const item of document.querySelectorAll('[data-turn]')) {
+    item.addEventListener('click', () =>
+      setRotation(state.rotation + Number(item.dataset.turn)));
+  }
+  $('mi-rotate-reset').addEventListener('click', () => setRotation(0));
+
+  wireMenus();
+  wireShortcuts();
+  wireRotation();
+  applyPanels();
+  boot();
+}
+
+function reverseComplement(bases) {
+  const pair = {
+    A: 'T', T: 'A', G: 'C', C: 'G', U: 'A', N: 'N',
+    R: 'Y', Y: 'R', S: 'S', W: 'W', K: 'M', M: 'K',
+    B: 'V', V: 'B', D: 'H', H: 'D',
+  };
+  let out = '';
+  for (let i = bases.length - 1; i >= 0; i--) {
+    const base = bases[i].toUpperCase();
+    out += pair[base] || 'N';
+  }
+  return out;
+}
+
+function wireShortcuts() {
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeMenus();
+      return;                       // let <dialog> handle its own Escape
+    }
+    if (!event.ctrlKey && !event.metaKey) return;
+    if (event.altKey || event.shiftKey) return;
+    const actions = {
+      o: () => $('btn-open').click(),
+      s: () => { if (state.record) $('btn-export').click(); },
+      1: () => setView('circular'),
+      2: () => setView('linear'),
+      3: () => setView('sequence'),
+    };
+    const action = actions[event.key.toLowerCase()];
+    if (!action) return;
+    event.preventDefault();         // Ctrl+S must not save the page
+    action();
+  });
+}
+
+/* Order matters: the catalogue sets the default enzyme selection, the
+ * stored UI state overrides it, and only then is the record -- which the
+ * server has been holding across the reload -- put back on screen. */
+async function boot() {
+  try {
+    await loadEnzymes();
+  } catch (err) {
+    toast(err.message);
+  }
+  restoreUiState();
+  renderEnzymes();
+  applyPanels();
+  await restoreRecord();
+  syncMenuState();
 }
 
 document.addEventListener('DOMContentLoaded', init);

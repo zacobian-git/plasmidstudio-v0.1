@@ -80,6 +80,11 @@ def parse_site(spec: str) -> tuple[str, int, int] | None:
 
 
 def read_bionet(path: pathlib.Path) -> dict[str, list[str]]:
+    """Parse a ``link_bionet`` file from disk."""
+    return read_bionet_text(path.read_text(errors="replace"))
+
+
+def read_bionet_text(text: str) -> dict[str, list[str]]:
     """Parse the compact ``link_bionet`` format.
 
     Two details of the format matter and both were got wrong before:
@@ -101,7 +106,7 @@ def read_bionet(path: pathlib.Path) -> dict[str, list[str]]:
       so :func:`parse_entry` can combine them.
     """
     out: dict[str, list[str]] = {}
-    for line in path.read_text(errors="replace").splitlines():
+    for line in text.splitlines():
         line = line.rstrip()
         if not line or line.startswith(("#", "=", "-")) or line.startswith(" "):
             continue

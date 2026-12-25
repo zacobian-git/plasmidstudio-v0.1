@@ -49,6 +49,11 @@ class Session:
             self.record = record
             self.source_name = source_name
 
+    def clear(self) -> None:
+        with self._lock:
+            self.record = None
+            self.source_name = ""
+
     def require(self) -> Record:
         record = self.record
         if record is None:
@@ -127,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(
                     api.digest_json(SESSION.require(), query.get("enzymes", []))
                 )
+            if route == "/api/about":
+                return self._json(
+                    api.about_json(SESSION.record, SESSION.source_name)
+                )
             if route == "/api/feature":
                 return self._json(api.feature_sequence_json(
                     SESSION.require(), int(query.get("index", ["-1"])[0])
@@ -141,6 +150,7 @@ class Handler(BaseHTTPRequestHandler):
                     SESSION.require(),
                     query.get("enzymes"),
                     linear=query.get("linear", ["0"])[0] == "1",
+                    rotation=float(query.get("rotation", ["0"])[0]),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
             if route == "/api/export/genbank":
@@ -195,6 +205,9 @@ class Handler(BaseHTTPRequestHandler):
                 record = read_genbank(text)
                 SESSION.set(record, name)
                 return self._json(api.record_json(record))
+            if route == "/api/close":
+                SESSION.clear()
+                return self._json({"closed": True})
             if route == "/api/annotate":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
                 payload = json.loads(raw)

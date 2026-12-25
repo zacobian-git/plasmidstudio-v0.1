@@ -26,6 +26,7 @@ from plasmid.enzymes import (
     get as get_enzyme,
     unverified,
 )
+from plasmid import __version__
 from plasmid.render import CircularMap, LinearMap
 
 
@@ -50,6 +51,55 @@ def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]
         if protein:
             data["translation"] = protein
     return data
+
+
+def about_json(record: Record | None = None, source_name: str = "") -> dict[str, Any]:
+    """What the About box shows: provenance, not marketing.
+
+    The enzyme-table state is read from what the startup check last
+    wrote, not re-checked here.  Opening About must not make a network
+    request, and a dialog that quietly took a second to appear because it
+    was talking to NEB would be a poor trade for fresher numbers.
+    """
+    import platform
+
+    from .rebase_check import last_result
+
+    state = last_result()
+    return {
+        "name": "PlasmidStudio",
+        "version": __version__,
+        "python": platform.python_version(),
+        "platform": platform.system(),
+        "dependencies": "none; Python standard library only",
+        "enzymes": {
+            "total": len(ENZYMES),
+            "unverified": len(unverified()),
+            "validated_against": VALIDATED_AGAINST,
+        },
+        "rebase": {
+            "version": state.get("version"),
+            "released": state.get("released"),
+            "agree": state.get("agree"),
+            "disagree": state.get("disagree"),
+            "missing": state.get("missing"),
+            "ok": state.get("ok"),
+            "last_validated": state.get("last_validated"),
+            "last_checked": state.get("last_checked"),
+        },
+        "open": None if record is None else {
+            "name": record.name,
+            "source": source_name,
+            "length": len(record.seq),
+            "circular": record.seq.circular,
+            "features": len(record.features),
+        },
+        "citation": (
+            "Roberts RJ, Vincze T, Posfai J, Macelis D. REBASE -- a database "
+            "for DNA restriction and modification: enzymes, genes and genomes. "
+            "http://rebase.neb.com"
+        ),
+    }
 
 
 def feature_sequence_json(record: Record, index: int) -> dict[str, Any]:
@@ -240,12 +290,22 @@ def linear_view(record: Record) -> Record:
     )
 
 
-def map_svg(record: Record, names: list[str] | None = None, linear: bool = False) -> str:
+def map_svg(
+    record: Record,
+    names: list[str] | None = None,
+    linear: bool = False,
+    rotation: float = 0.0,
+) -> str:
+    """Render the map.  ``rotation`` is in degrees and applies to the circle.
+
+    A linear map has no rotation to apply, so the argument is ignored
+    there rather than quietly producing a tilted axis.
+    """
     enzymes = _resolve(names)
     sites = unique_cutters(record.seq, enzymes)
     if linear or not record.seq.circular:
         return LinearMap(linear_view(record)).render(sites=sites)
-    return CircularMap(record).render(sites=sites)
+    return CircularMap(record, rotation=rotation).render(sites=sites)
 
 
 # ---------------------------------------------------------------------------

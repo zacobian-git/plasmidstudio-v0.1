@@ -172,6 +172,31 @@ class TestFeatureSequence(unittest.TestCase):
                 api.feature_sequence_json(rec, bad)
 
 
+class TestAbout(unittest.TestCase):
+    def test_about_reports_provenance_without_touching_the_network(self):
+        import app.rebase_check as rc
+        called = []
+        real = rc._fetch
+        rc._fetch = lambda *a, **k: called.append(1)
+        try:
+            data = api.about_json()
+        finally:
+            rc._fetch = real
+        self.assertEqual(called, [], "About went to the network")
+        self.assertEqual(data["name"], "PlasmidStudio")
+        self.assertEqual(data["enzymes"]["total"], 71)
+        self.assertIn("REBASE", data["enzymes"]["validated_against"])
+        self.assertIn("REBASE", data["citation"])
+        self.assertIsNone(data["open"])
+
+    def test_about_describes_the_open_record_when_there_is_one(self):
+        record = build_demo.build()
+        data = api.about_json(record, "demo")
+        self.assertEqual(data["open"]["name"], record.name)
+        self.assertEqual(data["open"]["length"], len(record.seq))
+        self.assertTrue(data["open"]["circular"])
+
+
 class TestServerRoutes(unittest.TestCase):
     """End-to-end over real HTTP on the loopback interface."""
 
@@ -194,6 +219,15 @@ class TestServerRoutes(unittest.TestCase):
 
     def get(self, path: str):
         with urllib.request.urlopen(self.url(path), timeout=10) as response:
+            return response.status, response.read()
+
+    def post(self, path: str, payload):
+        request = urllib.request.Request(
+            self.url(path),
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, response.read()
 
     def test_index_and_static_assets_are_served(self):
@@ -230,6 +264,40 @@ class TestServerRoutes(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.get("/api/feature" + query)
             self.assertEqual(caught.exception.code, 404, query)
+
+    def test_the_record_survives_a_browser_reload(self):
+        """A reload is a fresh page against the same server.
+
+        The record lives in the session, so re-fetching /api/record is all
+        a reloaded page has to do -- and it must come back identical, not
+        merely non-empty.
+        """
+        before = json.loads(self.get("/api/record")[1])
+        for _ in range(3):                       # as many reloads as you like
+            after = json.loads(self.get("/api/record")[1])
+            self.assertEqual(after, before)
+        self.assertEqual(before["length"], 5500)
+        self.assertTrue(before["features"])
+
+    def test_close_clears_the_session_and_record_then_404s(self):
+        try:
+            status, body = self.post("/api/close", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(json.loads(body)["closed"])
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get("/api/record")
+            self.assertEqual(caught.exception.code, 404)
+            # About still answers; it simply reports nothing open.
+            self.assertIsNone(json.loads(self.get("/api/about")[1])["open"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_about_route_answers(self):
+        status, body = self.get("/api/about")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["name"], "PlasmidStudio")
+        self.assertEqual(data["open"]["length"], 5500)
 
     def test_unknown_route_is_a_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

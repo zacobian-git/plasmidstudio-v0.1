@@ -13,15 +13,60 @@
     <span class="logo"></span>
     <h1>PlasmidStudio</h1>
   </div>
-  <div class="actions">
-    <button id="btn-open" class="btn">Open GenBank…</button>
-    <button id="btn-demo" class="btn ghost">Load demo plasmid</button>
-    <button id="btn-annotate" class="btn ghost" disabled>Auto-annotate</button>
-    <button id="btn-traces" class="btn ghost" disabled>Check clones (.ab1)</button>
-    <button id="btn-export" class="btn ghost" disabled>Export GenBank</button>
-    <input type="file" id="file-input" accept=".gb,.gbk,.genbank,.txt" hidden>
-    <input type="file" id="trace-input" accept=".ab1" multiple hidden>
-  </div>
+  <nav id="menubar" class="menubar" aria-label="Main">
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">File</button>
+      <ul class="menu-list" role="menu">
+        <li><button id="btn-open" role="menuitem">Open GenBank…<kbd>Ctrl O</kbd></button></li>
+        <li><button id="btn-demo" role="menuitem">Load demo plasmid</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="btn-export" role="menuitem" disabled>Export GenBank…<kbd>Ctrl S</kbd></button></li>
+        <li><button id="btn-traces" role="menuitem" disabled>Check clones (.ab1)…</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="btn-close" role="menuitem" disabled>Close sequence</button></li>
+      </ul>
+    </div>
+
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Edit</button>
+      <ul class="menu-list" role="menu">
+        <li><button id="mi-copy-seq" role="menuitem" disabled>Copy sequence</button></li>
+        <li><button id="mi-copy-rc" role="menuitem" disabled>Copy reverse complement</button></li>
+        <li><button id="mi-copy-feature" role="menuitem" disabled>Copy selected feature</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="mi-feature-seq" role="menuitem" disabled>Selected feature’s sequence…</button></li>
+        <li><button id="mi-deselect" role="menuitem" disabled>Deselect feature<kbd>Esc</kbd></button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="btn-annotate" role="menuitem" disabled>Auto-annotate</button></li>
+      </ul>
+    </div>
+
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">View</button>
+      <ul class="menu-list" role="menu">
+        <li><button id="mi-view-circular" class="checkable" role="menuitemradio"
+                    data-view="circular">Circular map<kbd>Ctrl 1</kbd></button></li>
+        <li><button id="mi-view-linear" class="checkable" role="menuitemradio"
+                    data-view="linear">Linear map<kbd>Ctrl 2</kbd></button></li>
+        <li><button id="mi-view-sequence" class="checkable" role="menuitemradio"
+                    data-view="sequence">Sequence<kbd>Ctrl 3</kbd></button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="mi-rotate-left" data-turn="-90">Turn left 90&deg;</button></li>
+        <li><button id="mi-rotate-right" data-turn="90">Turn right 90&deg;</button></li>
+        <li><button id="mi-rotate-reset">Upright again</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="mi-panel-left" class="checkable" role="menuitemcheckbox"
+                    data-panel="left">Enzymes panel</button></li>
+        <li><button id="mi-panel-right" class="checkable" role="menuitemcheckbox"
+                    data-panel="right">Details panel</button></li>
+      </ul>
+    </div>
+
+    <button id="btn-about" class="menu-title">About</button>
+  </nav>
+
+  <input type="file" id="file-input" accept=".gb,.gbk,.genbank,.txt" hidden>
+  <input type="file" id="trace-input" accept=".ab1" multiple hidden>
 </header>
 
 <div id="banner" class="banner" hidden></div>
@@ -130,6 +175,25 @@
     </div>
     <div id="fd-protein" class="fd-seq"></div>
   </section>
+</dialog>
+
+<dialog id="about-dialog" class="feature-dialog about-dialog">
+  <header class="fd-head">
+    <div>
+      <h2>PlasmidStudio</h2>
+      <p id="ab-version" class="muted"></p>
+    </div>
+    <button id="ab-close" class="btn ghost small" aria-label="Close">Close</button>
+  </header>
+  <div class="fd-section">
+    <p class="ab-blurb">
+      An open plasmid-mapping and restriction-analysis tool for molecular
+      biology. The server binds to <code>127.0.0.1</code> only: the sequence
+      you open never leaves this machine.
+    </p>
+    <dl id="ab-meta" class="fd-meta"></dl>
+    <p id="ab-citation" class="muted"></p>
+  </div>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>

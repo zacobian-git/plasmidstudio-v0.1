@@ -1,0 +1,16 @@
+# Byte-compiled files
+__pycache__/
+*.py[cod]
+
+# Records the startup enzyme check writes on every launch: per-machine,
+# and noise in every diff.  rebase_data/link_bionet is NEB's data and is
+# currently tracked -- if you would rather not ship it, add it here and
+# run: git rm --cached rebase_data/link_bionet
+rebase_data/check_state.json
+rebase_data/validation.log
+rebase_data/*.part
+
+# Build output
+build/
+dist/
+*.spec

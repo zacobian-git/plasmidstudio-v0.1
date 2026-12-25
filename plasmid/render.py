@@ -200,11 +200,28 @@ def assign_tracks(features: list[Feature], n: int, pad: int = 0) -> dict[int, in
 class CircularMap:
     """Render a circular record as an SVG plasmid map."""
 
-    def __init__(self, record: Record, style: MapStyle | None = None) -> None:
+    def __init__(
+        self,
+        record: Record,
+        style: MapStyle | None = None,
+        rotation: float = 0.0,
+    ) -> None:
+        """``rotation`` turns the whole map, in degrees clockwise.
+
+        It is a property of the view, not of the molecule: coordinates,
+        the origin and every number on the map are untouched, so turning
+        a feature to the top cannot quietly renumber somebody's plasmid.
+        Because all the geometry here derives from :meth:`theta`, adding
+        the offset there turns the backbone, the features, the ticks and
+        the label ring together -- and the labels are then laid out
+        afresh for the new angles rather than being spun with the
+        picture, so they stay horizontal and still do not collide.
+        """
         if not record.seq.circular:
             raise ValueError("CircularMap needs a circular record; use a linear map")
         self.record = record
         self.st = style or MapStyle()
+        self.rotation = math.radians(rotation)
         self.n = len(record.seq)
         # Pad overlap tests by ~1% of the molecule so features that merely
         # abut do not get stacked onto separate rings for the sake of a
@@ -216,7 +233,7 @@ class CircularMap:
 
     def theta(self, pos: int) -> float:
         """Angle in radians, clockwise from twelve o'clock."""
-        return TAU * (pos % self.n) / self.n
+        return TAU * (pos % self.n) / self.n + self.rotation
 
     def point(self, pos: int, radius: float) -> tuple[float, float]:
         return self.polar(self.theta(pos), radius)
@@ -352,9 +369,16 @@ class CircularMap:
         max_step = 0.03
         for lab in seq:
             self._set_geometry(lab)
+        # The ring is closed, so the last label and the first are neighbours
+        # too.  Leaving that pair out lets the chain spread until its tail
+        # is pushed round onto its own head -- labels two apart on the
+        # circle ending up on the same spot.  Including it gives the chain
+        # something to push back against, and the crowding then shows up as
+        # a ring promotion, which is the honest answer.
+        wrap = [(seq[-1], seq[0])] if len(seq) > 2 else []
         for _ in range(passes):
             moved = False
-            for a, b in zip(seq, seq[1:]):
+            for a, b in list(zip(seq, seq[1:])) + wrap:
                 dx, dy = _boxes_clash(a, b, st.label_gap_x, st.label_gap_y)
                 if dx <= 0 or dy <= 0:
                     continue
@@ -535,8 +559,13 @@ class CircularMap:
         # A wedge at position 1 so the reader can see where numbering starts
         # without hunting for the smallest tick label.
         r0 = st.backbone_radius
+        tip = self.polar(self.rotation, r0 + 7)
+        foot_a = self.polar(self.rotation - 5 / r0, r0 - 1)
+        foot_b = self.polar(self.rotation + 5 / r0, r0 - 1)
         body.append(
-            f'<path d="M 0 {-r0 - 7:.1f} L -5 {-r0 + 1:.1f} L 5 {-r0 + 1:.1f} Z" '
+            f'<path d="M {tip[0]:.1f} {tip[1]:.1f} '
+            f'L {foot_a[0]:.1f} {foot_a[1]:.1f} '
+            f'L {foot_b[0]:.1f} {foot_b[1]:.1f} Z" '
             f'fill="{BACKBONE}"><title>position 1</title></path>'
         )
 
@@ -558,6 +587,7 @@ class CircularMap:
             )
             body.append(
                 f'<path class="feature" data-feature="{index}" '
+                f'data-track="{self.tracks.get(id(feat), 0)}" '
                 f'd="{self._feature_path(feat)}" fill="{color}" '
                 f'fill-opacity="0.9" stroke="{color}" stroke-width="0.5">'
                 f"<title>{title}</title></path>"
@@ -628,9 +658,20 @@ class CircularMap:
         miny, maxy = min(ys) - st.margin, max(ys) + st.margin
         width, height = maxx - minx, maxy - miny
 
+        # The viewer reads these to draw the unroll animation.  They are
+        # the renderer's own numbers, so a transient animation cannot
+        # drift from the map it starts and ends on.
+        metrics = (
+            f'data-backbone="{st.backbone_radius:.2f}" '
+            f'data-thickness="{st.feature_thickness:.2f}" '
+            f'data-track-step="{st.feature_thickness + st.track_gap:.2f}" '
+            f'data-rotation="{math.degrees(self.rotation):.3f}" '
+            f'data-length="{self.n}" '
+        )
         header = (
             f'<svg xmlns="http://www.w3.org/2000/svg" '
             f'xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'{metrics}'
             f'width="{width:.0f}" height="{height:.0f}" '
             f'viewBox="{minx:.1f} {miny:.1f} {width:.1f} {height:.1f}" '
             f'font-family="{st.font_family}">'
