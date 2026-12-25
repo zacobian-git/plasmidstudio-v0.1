@@ -60,20 +60,35 @@ class Difference:
     ref_base: str        # "-" for an insertion in the read
     read_base: str       # "-" for a deletion in the read
     read_position: int   # 0-based position in the (trimmed) read
-    quality: int = 0     # Phred score of the read base, 0 if unknown
+    quality: int | None = None   # Phred score of the read base; None if unknown
 
     @property
     def is_confident(self) -> bool:
-        """True when the read is good enough here to believe the difference."""
+        """True when this difference must be taken at face value.
+
+        A low Phred score is positive evidence that the read, not the clone,
+        is wrong, so it may be dismissed.  *No* score is not that evidence:
+        a read supplied as plain bases (a FASTA, a pasted sequence) carries
+        no quality at all, and treating absent quality as bad quality would
+        pass every such clone whatever it says.  Unknown therefore counts,
+        and the operator is told the confidence is unknown rather than told
+        the clone is fine.
+        """
+        if self.quality is None:
+            return True
         return self.quality >= 30
+
+    def _quality_tag(self) -> str:
+        return "Q?" if self.quality is None else f"Q{self.quality}"
 
     def describe(self) -> str:
         at = f"{self.ref_position + 1}"
         if self.kind == "mismatch":
-            return f"{self.ref_base}{at}{self.read_base} (Q{self.quality})"
+            return f"{self.ref_base}{at}{self.read_base} ({self._quality_tag()})"
         if self.kind == "insertion":
-            return f"insertion of {self.read_base} after {at} (Q{self.quality})"
-        return f"deletion of {self.ref_base} at {at}"
+            return (f"insertion of {self.read_base} after {at} "
+                    f"({self._quality_tag()})")
+        return f"deletion of {self.ref_base} at {at} ({self._quality_tag()})"
 
     def __str__(self) -> str:
         return self.describe()
@@ -144,7 +159,9 @@ def find_diagonal(
             votes[diagonal] = votes.get(diagonal, 0) + 1
     if not votes:
         return None
-    # Collapse near-identical diagonals, which an indel would produce.
+    # An indel splits the vote between two neighbouring diagonals; taking
+    # the winner is enough, because the band around it is wide enough to
+    # cover the other.
     best = max(votes.items(), key=lambda item: item[1])
     if best[1] < min_votes:
         return None
@@ -360,6 +377,13 @@ class ReadResult:
     trimmed_length: int = 0
     mean_quality: float = 0.0
     note: str = ""
+    identity_ok: bool = True
+    """False when the read matched too poorly to be read as this construct.
+
+    Kept as its own flag rather than inferred from ``note``: the verdict is
+    the thing a bench decision hangs on, and it must not depend on the
+    wording of a message.
+    """
 
     @property
     def confident_differences(self) -> list[Difference]:
@@ -367,8 +391,21 @@ class ReadResult:
 
     @property
     def passed(self) -> bool:
-        """A clone passes when nothing it disagrees on is believable."""
-        return self.alignment is not None and not self.confident_differences
+        """A clone passes only when it matched *and* nothing it disagrees on
+        is dismissable.
+
+        A read that aligned below the identity threshold never passes, even
+        though its hundreds of differences may individually sit in
+        low-quality stretches: at that point the honest statement is "this
+        does not look like the construct", not "no believable differences".
+        False "OK" is the expensive direction of this call -- a wrong clone
+        carried forward costs a week, a re-pick costs an afternoon.
+        """
+        return (
+            self.alignment is not None
+            and self.identity_ok
+            and not self.confident_differences
+        )
 
     @property
     def coverage(self) -> tuple[int, int]:
@@ -473,35 +510,35 @@ def validate_clone(
             ))
             continue
 
-        if alignment.identity < min_identity:
-            report.results.append(ReadResult(
-                name, alignment, differences=alignment.differences,
-                trimmed_length=len(sequence), mean_quality=mean_quality,
-                note=f"only {alignment.identity * 100:.1f}% identical; "
-                     "is this the right reference?",
-            ))
-            continue
-
         # Attach the read's quality at each difference.  On a reverse-strand
         # read the trimmed sequence was reverse complemented before
-        # alignment, so the quality index runs the other way.
+        # alignment, so the quality index runs the other way.  This happens
+        # before the identity check so that a poorly matching read is
+        # reported with the same evidence as a good one, rather than with a
+        # list of quality-less differences that nothing can act on.
         enriched: list[Difference] = []
         for difference in alignment.differences:
             index = difference.read_position
             if alignment.strand == -1:
                 index = len(sequence) - 1 - index
-            quality = qualities[index] if 0 <= index < len(qualities) else 0
+            quality = qualities[index] if 0 <= index < len(qualities) else None
             enriched.append(Difference(
                 difference.kind, difference.ref_position, difference.ref_base,
                 difference.read_base, difference.read_position, quality,
             ))
 
+        identity_ok = alignment.identity >= min_identity
         report.results.append(ReadResult(
             name=name,
             alignment=alignment,
             differences=enriched,
             trimmed_length=len(sequence),
             mean_quality=mean_quality,
+            identity_ok=identity_ok,
+            note="" if identity_ok else (
+                f"only {alignment.identity * 100:.1f}% identical; "
+                "is this the right reference?"
+            ),
         ))
 
     return report

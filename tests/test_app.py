@@ -417,6 +417,32 @@ class TestNewFeatureApi(unittest.TestCase):
         self.assertEqual(len(data["unreadable"]), 1)
         self.assertIn("ABIF", data["unreadable"][0]["error"])
 
+    def test_validate_fails_a_read_that_is_not_this_construct(self):
+        """The viewer reads ``passed``; a wrong reference must not tick it.
+
+        The JSON also has to stay serialisable when a difference carries no
+        Phred score, which is what ``quality: null`` means here.
+        """
+        import json
+
+        from plasmid.io_ab1 import Trace, write_ab1_bytes
+
+        bases = list(self.record.seq.bases[800:1600])
+        for position in range(300, len(bases), 4):
+            bases[position] = next(b for b in "ACGT" if b != bases[position])
+        trace = Trace(bases="".join(bases), qualities=[50] * len(bases),
+                      sample_name="wrong")
+
+        data = api.validate_json(self.record,
+                                 [("wrong.ab1", write_ab1_bytes(trace))])
+        result = data["results"][0]
+        self.assertFalse(data["passed"])
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["aligned"])
+        self.assertLess(result["identity"], 0.90)
+        self.assertIn("right reference", result["note"])
+        json.dumps(data)
+
     def test_validate_separates_confident_from_low_quality_differences(self):
         from plasmid.io_ab1 import Trace, write_ab1_bytes
 

@@ -5,7 +5,7 @@ An open desktop alternative to SnapGene, for molecular biology labs.
 Status: **engine v0.2 plus a working local viewer.** Sequence model,
 restriction analysis, GenBank I/O, auto-annotation, cloning simulation,
 primer design, Sanger clone validation and map rendering are implemented
-and tested, with a browser UI served from localhost. 178 tests.
+and tested, with a browser UI served from localhost. 226 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 

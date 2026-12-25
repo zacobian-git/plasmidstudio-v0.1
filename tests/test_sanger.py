@@ -287,6 +287,70 @@ class TestCloneValidation(unittest.TestCase):
         )
         self.assertTrue(report.results[0].passed)
 
+    def test_a_mutation_in_a_plain_read_fails_the_clone(self):
+        """A read with no quality data must not be waved through.
+
+        Plain bases carry no Phred scores, so every difference in one looks
+        exactly like a difference the chemistry could explain.  Dismissing
+        them on that basis passed clones that plainly disagreed with the
+        construct -- the one outcome this feature exists to prevent.
+        """
+        report = aln.validate_clone(self.record, [("read-B", self._mutated(400))])
+        result = report.results[0]
+        self.assertFalse(result.passed)
+        self.assertFalse(report.passed)
+        self.assertEqual(len(result.confident_differences), 1)
+        difference = result.confident_differences[0]
+        self.assertEqual(difference.ref_position, 1200)
+        self.assertIsNone(difference.quality, "no trace means no score")
+        self.assertIn("Q?", difference.describe())
+
+    def test_a_read_off_the_wrong_reference_never_passes(self):
+        """Below the identity threshold the verdict is not 'no differences'.
+
+        Such a read disagrees in hundreds of places, and in a trace many of
+        them land in low-quality stretches.  Judging it only by its
+        confident differences therefore let a read that is not this
+        construct at all come back as a verified clone.
+        """
+        bases = list(self.mol.bases[800:1600])
+        for position in range(300, len(bases), 4):  # clean head, junk tail
+            bases[position] = next(b for b in "ACGT" if b != bases[position])
+        trace = make_trace("clone-wrong", "".join(bases))
+
+        report = aln.validate_clone(self.record, [trace])
+        result = report.results[0]
+        self.assertIsNotNone(result.alignment)
+        self.assertLess(result.alignment.identity, 0.90)
+        self.assertFalse(result.identity_ok)
+        self.assertFalse(result.passed)
+        self.assertFalse(report.passed)
+        self.assertIn("is this the right reference?", result.note)
+
+    def test_a_poorly_matching_read_still_reports_its_quality(self):
+        """The evidence must not be thrown away with the verdict.
+
+        Differences in a low-identity read used to be returned without
+        their Phred scores, so the report could say a clone was wrong
+        without showing how well the read was read.
+        """
+        bases = list(self.mol.bases[800:1600])
+        for position in range(300, len(bases), 4):
+            bases[position] = next(b for b in "ACGT" if b != bases[position])
+        report = aln.validate_clone(self.record, [make_trace("c", "".join(bases))])
+        qualities = [d.quality for d in report.results[0].differences]
+        self.assertTrue(qualities)
+        self.assertTrue(all(q is not None for q in qualities))
+        self.assertTrue(any(q >= 30 for q in qualities))
+
+    def test_a_deletion_reports_its_quality_too(self):
+        """Every difference states its confidence, deletions included."""
+        difference = aln.Difference(
+            "deletion", 41, "G", "-", 7, quality=44
+        )
+        self.assertIn("Q44", difference.describe())
+        self.assertTrue(difference.is_confident)
+
     def test_coverage_is_reported_so_gaps_are_visible(self):
         """A clone is not verified where nobody looked."""
         trace = make_trace("partial", self.mol.bases[800:1600])

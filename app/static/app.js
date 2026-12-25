@@ -1129,6 +1129,12 @@ function renderClones(data) {
     const confident = result.differences.filter((d) => d.confident);
     const faint = result.differences.filter((d) => !d.confident);
     const strand = result.strand > 0 ? '+' : '−';
+    // A read off the wrong reference disagrees in hundreds of places; the
+    // first dozen say everything the rest would, and printing them all
+    // pushes the other colonies off the screen.
+    const SHOWN = 12;
+    const listed = confident.slice(0, SHOWN);
+    const hidden = confident.length - listed.length;
     blocks.push(`
       <div class="clone ${result.passed ? 'pass' : 'fail'}">
         <div><span class="verdict">${result.passed ? '✓' : '✗'}</span>
@@ -1137,7 +1143,9 @@ function renderClones(data) {
           ${(result.identity * 100).toFixed(1)}% ·
           ${result.trimmed_length} nt after trimming ·
           mean Q ${result.mean_quality.toFixed(0)}</div>
-        ${confident.map((d) => `<div class="diff">${d.describe}</div>`).join('')}
+        ${result.note ? `<div class="meta muted">${result.note}</div>` : ''}
+        ${listed.map((d) => `<div class="diff">${d.describe}</div>`).join('')}
+        ${hidden > 0 ? `<div class="diff">and ${hidden} more</div>` : ''}
         ${faint.length ? `<div class="diff faint">${faint.length} low-quality
           mismatch${faint.length === 1 ? '' : 'es'} ignored as sequencing
           error</div>` : ''}
