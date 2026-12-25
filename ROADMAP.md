@@ -1,0 +1,233 @@
+# Phase 1 — "a lab can do a week's work in it"
+
+Written after engine v0.3 (FASTA I/O, ORF finding, sequence editing,
+mutagenesis primers; 359 tests).
+
+---
+
+## The goal, stated so it can fail
+
+One wet lab, not our own, uses PlasmidStudio for one week of ordinary
+cloning work — opening their existing files, designing a construct,
+ordering primers, checking colonies — and does not go back to SnapGene
+during that week for anything except a feature we decided to leave out.
+
+That is the exit criterion. It is deliberately one lab and one week,
+because the question phase 1 answers is "is this usable at all by
+someone who did not write it", not "is this as big as SnapGene".
+
+Target: **three months**, of which the code is not the long pole.
+
+## What phase 1 is not
+
+Not feature parity. SnapGene is about fifteen years of a team's work,
+and chasing its checklist means being permanently a year behind a
+better-resourced product. Two things it structurally cannot offer are
+worth more than ten features it already has:
+
+1. **Local and open.** Unpublished sequence never leaves the machine,
+   and the file is the user's in a format anyone can read. This is
+   already true of the engine and is the main objection labs raise to
+   browser tools.
+2. **Scriptable.** `import plasmid` and validate 96 colonies in a loop.
+   A GUI-only tool cannot do this, and it is the thing a postdoc with a
+   plate of transformants actually wants at 7pm.
+
+Everything below is either required to clear the bar above, or it serves
+one of those two bets.
+
+---
+
+## Work items, in order
+
+Ordered by what unblocks a real lab week, not by what is interesting.
+Sizes are rough and the error bars are wide; the three marked **(not
+code-bound)** will not go faster by writing code faster.
+
+### 1. Read `.dna` files — SnapGene's own format
+
+*Why first:* a lab has thousands of them. Until we can open them, nothing
+else matters, because the evaluation ends at the file dialog.
+
+*What:* a reader only. Packets, sequence, features, primers, notes,
+history where present. Unknown packets preserved and reported, never
+dropped silently — the same rule `io_genbank.py` already follows for
+locations it cannot model.
+
+*Not writing it.* Round-tripping into a proprietary format we have
+reverse-engineered is where we would corrupt someone's construct, and
+being able to export GenBank and FASTA is enough to leave.
+
+*Done when:* a folder of real `.dna` files from a working lab opens, with
+feature counts and positions matching what SnapGene shows for the same
+files.
+
+*Size:* 1–2 sessions, plus whatever the real files teach us.
+
+### 2. Enzyme table: 71 → ~600
+
+*Why:* 71 is a demo. The enzyme a lab has in its freezer is not on our
+list, and a map missing a site is worse than no map.
+
+*What:* generate from the REBASE download `tools/validate_enzymes.py`
+already parses, keeping the curated fields (end type, verified flag) and
+the startup check that reports disagreements. Check the REBASE licence
+terms for redistribution before shipping the table itself.
+
+*Done when:* every enzyme in the NEB and Thermo catalogues that has an
+unambiguous recognition site is present, and the startup check reports
+zero disagreements against the current release.
+
+*Size:* ~1 session, mostly mechanical, plus the licence question.
+
+### 3. Click-and-type editing in the sequence view
+
+*Why:* `plasmid/edit.py` does the hard part correctly — feature
+bookkeeping, frameshift and stale-translation warnings — but the only
+way to reach it is a form with numeric positions. Nobody edits DNA by
+typing coordinates.
+
+*What:* a selection model shared by the map, the feature list and the
+sequence view (select on one, see it on the others), then typing,
+pasting and deleting at the cursor, routed through the existing edit
+engine so the warnings keep coming. Selection is the spine several later
+items hang off, which is why it is this early.
+
+*Done when:* a user can select a span on the map, press delete, and see
+both the shortened molecule and the list of features it damaged.
+
+*Size:* 2–3 sessions.
+
+### 4. Chromatogram display
+
+*Why:* clone checking is the feature most likely to make a lab switch,
+and it currently asks the user to trust a Phred score. The traces are
+already parsed and sitting unused in `io_ab1.Trace.channels`.
+
+*What:* draw the four channels under the aligned read, scroll to a
+difference, and show the called base against the peak. Mark the
+trimmed ends rather than hiding them.
+
+*Done when:* a disputed base can be judged by eye from the trace,
+without opening another program.
+
+*Size:* ~1 session.
+
+### 5. Primer specificity across the whole molecule
+
+*Why:* every primer we design is currently reported as if its intended
+site were its only site. For the mutagenesis designer this is not a
+missing nicety: a back-to-back pair that also primes elsewhere makes a
+deletion nobody asked for.
+
+*What:* scan each designed primer against both strands, 3'-anchored as
+`primers.find_binding_sites` already does, and report second sites with
+their mismatch count and the product they would give. Fold the result
+into the design ranking.
+
+*Done when:* a primer with a plausible second site cannot be presented
+without that site being shown.
+
+*Size:* ~1 session.
+
+### 6. Feature library: the pipeline, not the hand-curation **(not code-bound)**
+
+*Why:* 31 built-in features against SnapGene's ~2,500. This is their
+real moat, and auto-annotation is how a user judges a tool in the first
+minute: a plasmid that comes up blank looks broken.
+
+*What for phase 1:* not two and a half thousand hand-curated elements —
+that is a scientist's months, not a programmer's. Instead:
+
+- a build pipeline from public vector collections (Addgene and
+  equivalents) into the existing `load_library_from_genbank` format;
+- provenance on every entry: which record it came from, which version,
+  who curated it — so a wrong annotation can be traced and fixed rather
+  than argued about;
+- a first tranche of the few hundred elements that cover ordinary
+  cloning (common promoters, tags, markers, origins);
+- the licence position of each source written down before shipping.
+
+*Done when:* a handful of real plasmids from the lab in the goal above
+annotate to something their owner recognises.
+
+*Risk:* this is the item most likely to slip, and the one where my time
+helps least. It needs a biologist's judgement on what is correct.
+
+### 7. Ship the engine as a library **(bet 2)**
+
+*Why:* this is the differentiator that costs the least, because the
+engine is already dependency-free and already has the API.
+
+*What:* publish to PyPI, a documented public surface (what is stable and
+what is not), and a cookbook of the five scripts a lab actually wants —
+batch clone validation across a plate, a digest table for a set of
+constructs, primer design for a list of regions, bulk annotation, bulk
+export.
+
+*Done when:* someone can `pip install plasmidstudio` and validate a
+96-well plate in ten lines, from the cookbook, without reading the
+source.
+
+*Size:* ~1 session plus documentation.
+
+### 8. A signed desktop build **(not code-bound)**
+
+*Why:* "run this Python script" is not a distribution channel for a lab
+PC that has not been updated in two years.
+
+*What:* wrap the existing loopback server in PyWebView, package with
+PyInstaller, sign on Windows, notarise on macOS. No UI rewrite — the
+shell is already the app.
+
+*Deferred within this item:* auto-update and crash reporting. A manual
+download is acceptable for one lab and one week.
+
+*Risk:* certificates, notarisation and the first antivirus false
+positive are calendar time, not work time. Start the certificate
+paperwork in week one, not week ten.
+
+---
+
+## Carried-over nits
+
+Small, known, and worth clearing while passing through the files they
+live in rather than as a project of their own:
+
+- `/favicon.ico` returns 404.
+- The right-hand panel now holds six sections; they need collapsing.
+- The edit panel shows only the last edit's notes; a short history would
+  be better.
+- The overlapping mutagenesis strategy quotes an uncorrected Tm and warns
+  about it; a mismatch-corrected Tm would be better than a warning.
+- ORFs are kept one at a time; "keep all shown" is missing.
+- `edit.insert` passes the verb `"deleted"` into `_splice`, which would
+  word one unreachable edge case wrongly.
+
+## What is explicitly out of phase 1
+
+Named so that nobody has to re-litigate them mid-sprint:
+
+- **Writing `.dna`.** See item 1.
+- **Multi-document tabs.** One molecule at a time is how the app is
+  built, and the single-document assumption is load-bearing in the
+  session model. Changing it is a phase-2 decision with a cost.
+- **Collaboration, cloud sync, accounts.** These contradict bet 1.
+- **Genome-scale sequences.** The renderer and the search are built for
+  plasmids. A 10 Mb record will be slow. Phase 1 should detect the case
+  and say so rather than hang.
+- **Agarose gel simulation beyond the current band collapsing.** A real
+  mobility model is a nice demo and nobody switches tools for it.
+- **Protein tools beyond translation.** Codon optimisation, codon usage
+  tables, restriction-free cloning design.
+
+## How this could be wrong
+
+- The one-lab-one-week bar may be cleared by fewer items than this, or
+  may need something not on the list. Items 1 and 6 are the ones most
+  likely to be judged differently once a real user is in front of the
+  program; the right response is to re-cut this list, not to work
+  through it out of loyalty.
+- Three months assumes the non-code items (6 and 8, and the licence
+  questions in 2 and 6) start now and run in parallel with the code. Run
+  serially, they, not the code, set the date.

@@ -346,7 +346,13 @@ Done:
 Done since that list was written: the sequence editor (with an undo
 stack), FASTA I/O, ORF finding and mutagenesis primers.
 
-Next, roughly in order of value:
+What happens next, in order and with its exit criteria, is in
+[ROADMAP.md](ROADMAP.md). The short version: not feature parity, but the
+two things a hosted, closed tool structurally cannot offer -- local and
+open, and scriptable -- plus the few items a lab needs before it can try
+the program at all.
+
+The remaining items from the original list, roughly in order of value:
 1. **Chromatogram display** — the .ab1 channel traces are already parsed;
    drawing them lets a user eyeball a disputed base instead of trusting Q.
 2. **Primer specificity across the whole plasmid** — report where else a
