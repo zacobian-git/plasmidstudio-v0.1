@@ -215,6 +215,17 @@ class Handler(BaseHTTPRequestHandler):
                     query.get("forward", [""])[0],
                     query.get("reverse", [""])[0],
                 ))
+            if route == "/api/mutagenesis":
+                start = int(query.get("start", ["0"])[0])
+                end_values = query.get("end")
+                end = int(end_values[0]) if end_values else start + 1
+                return self._json(api.mutagenesis_json(
+                    SESSION.require(),
+                    start,
+                    end,
+                    query.get("bases", [""])[0],
+                    strategy=query.get("strategy", ["back_to_back"])[0],
+                ))
             if route == "/api/orfs":
                 return self._json(api.orfs_json(
                     SESSION.require(),

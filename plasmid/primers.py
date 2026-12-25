@@ -551,6 +551,20 @@ def _score(primer: Primer, target_tm: float,
     return penalty
 
 
+def score(
+    primer: Primer,
+    target_tm: float = 60.0,
+    conditions: Conditions = DEFAULT_CONDITIONS,
+) -> float:
+    """The ranking penalty for one primer; lower is better.
+
+    Public so that other designers -- mutagenesis, and whatever comes
+    next -- rank their candidates on the same scale rather than inventing
+    a second opinion about what makes a primer good.
+    """
+    return _score(primer, target_tm, conditions)
+
+
 def design_primers(
     mol: DnaSeq,
     start: int,

@@ -167,6 +167,159 @@ def set_origin(record: Record, new_origin: int) -> EditResult:
 
 
 # ---------------------------------------------------------------------------
+# The one operation the other three are made of
+# ---------------------------------------------------------------------------
+
+
+def _splice(
+    record: Record, start: int, end: int, addition: str, verb: str
+) -> EditResult:
+    """Replace ``[start, end)`` with ``addition``.
+
+    Insertion, deletion and replacement are this one operation with
+    different arguments, and they go through one boundary map so that
+    their rules cannot drift apart.  An earlier version built a
+    replacement out of a deletion followed by an insertion, which made a
+    same-length substitution report a frameshift it had not caused: each
+    half was right, their sum was not.
+
+    The map, for a region ``[a, b)`` losing ``removed`` bases and gaining
+    ``added``:
+
+    * before ``a``: unmoved;
+    * after ``b``: shifted by ``added - removed``;
+    * a pure insertion (``a == b``) pushes a feature's start along and
+      leaves its end, which is what puts the new bases inside a feature
+      only when the position is strictly within it;
+    * a boundary at ``a`` stays at ``a``; one at ``b`` lands after the new
+      bases, so a feature that contained the whole region keeps containing
+      what replaced it;
+    * a boundary strictly inside the region collapses to the near edge of
+      what is left -- the surviving part of a partly replaced feature,
+      without claiming the new bases that a human did not annotate.
+    """
+    seq = record.seq
+    n = len(seq)
+    removed = end - start
+    added = len(addition)
+
+    new_bases = seq.bases[:start] + addition + seq.bases[end:]
+    new_seq = DnaSeq(new_bases, seq.circular, seq.name)
+    new_n = len(new_bases)
+
+    def mapped(position: int, is_end: bool) -> int:
+        if position < start:
+            moved = position
+        elif position > end:
+            moved = position - removed + added
+        elif removed == 0:                      # pure insertion
+            moved = position if is_end else position + added
+        elif position == start:
+            moved = start
+        elif position == end:
+            moved = start + added
+        else:
+            moved = start if is_end else start + added
+        return moved % new_n if seq.circular and new_n else moved
+
+    def touched(feature: Feature) -> bool:
+        """Did the bases under this feature change?"""
+        if removed == 0:
+            # Only a feature the insertion landed inside is affected.
+            return feature.span(seq).contains(start) and feature.start != start
+        span = feature.span(seq)
+        return (span.contains(start)
+                or span.contains(end - 1)
+                or start <= feature.start < end)
+
+    warnings: list[str] = []
+    removed_labels: list[str] = []
+    truncated: list[str] = []
+    features: list[Feature] = []
+
+    for feature in record.features:
+        old_length = feature.length(seq)
+
+        # A feature the edit swallowed whole is gone, even when something
+        # was put in its place: the replacement is new DNA, and leaving the
+        # old name sitting on it is the quiet lie this module exists to
+        # avoid.  Only a feature that outlives the region on one side or
+        # the other is carried over and resized.
+        consumed = (
+            not feature.wraps(seq)
+            and start <= feature.start
+            and feature.end <= end
+            and removed > 0
+        )
+        if consumed:
+            removed_labels.append(feature.display_label)
+            warnings.append(f"{feature.display_label}: {verb} entirely")
+            continue
+
+        new_feature = _copy_feature(
+            feature, mapped(feature.start, False), mapped(feature.end, True)
+        )
+        new_length = new_feature.length(new_seq)
+
+        if new_length == 0 or (
+            not seq.circular and new_feature.start >= new_feature.end
+        ):
+            removed_labels.append(feature.display_label)
+            warnings.append(f"{feature.display_label}: {verb} entirely")
+            continue
+
+        if touched(feature) or new_length != old_length:
+            _drop_stale_translation(new_feature, warnings)
+            _check_frame(feature, old_length, new_length, warnings)
+        if new_length < old_length:
+            truncated.append(feature.display_label)
+            warnings.append(
+                f"{feature.display_label}: shortened from {old_length} to "
+                f"{new_length} bp"
+            )
+        elif new_length > old_length:
+            warnings.append(
+                f"{feature.display_label}: grew from {old_length} to "
+                f"{new_length} bp"
+            )
+        features.append(new_feature)
+
+    return EditResult(record=_new_record(record, new_bases, features),
+                      warnings=warnings, removed=removed_labels,
+                      truncated=truncated)
+
+
+def _unwrap(record: Record, start: int, end: int):
+    """Rotate a circular record so that an origin-crossing edit does not.
+
+    Base 1 is inside the region being changed, so it cannot stay base 1;
+    the caller is told the numbering moved.
+    """
+    if not record.seq.circular:
+        return record, start, end, 0, []
+    n = len(record.seq)
+    start %= n
+    end %= n
+    if start <= end:
+        return record, start, end, 0, []
+    rotated = set_origin(record, start)
+    return (rotated.record, 0, (end - start) % n, rotated.origin_shift,
+            list(rotated.warnings))
+
+
+def _with_prefix(result: EditResult, prefix: list[str], shift: int) -> EditResult:
+    if not prefix and not shift:
+        return result
+    return EditResult(
+        record=result.record,
+        warnings=prefix + result.warnings,
+        removed=result.removed,
+        truncated=result.truncated,
+        origin_shift=shift,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Insertion
 # ---------------------------------------------------------------------------
 
@@ -185,48 +338,26 @@ def insert(record: Record, at: int, bases: str) -> EditResult:
     elif not 0 <= at <= n:
         raise IndexError(f"position {at} outside a {n} bp linear sequence")
 
-    new_bases = seq.bases[:at] + addition + seq.bases[at:]
-    new_seq = DnaSeq(new_bases, seq.circular, seq.name)
-    added = len(addition)
-    warnings: list[str] = []
-    features: list[Feature] = []
-
-    def moved(position: int, is_end: bool) -> int:
-        """Where an old boundary ends up.
-
-        A start at the insertion point moves with the inserted bases (they
-        go before the feature); an end at the insertion point stays (they
-        go after it).  Everything strictly past the point shifts.  That one
-        asymmetry is the whole boundary rule, and it holds for a wrapping
-        feature too, whose two edges are just two positions.
-        """
-        if is_end:
-            return position + added if position > at else position
-        return position + added if position >= at else position
-
-    for feature in record.features:
-        old_length = feature.length(seq)
-        new_feature = _copy_feature(
-            feature, moved(feature.start, False), moved(feature.end, True)
-        )
-        new_length = new_feature.length(new_seq)
-
-        if new_length != old_length:
-            _drop_stale_translation(new_feature, warnings)
-            _check_frame(feature, old_length, new_length, warnings)
-            warnings.append(
-                f"{feature.display_label}: grew from {old_length} to "
-                f"{new_length} bp"
-            )
-        features.append(new_feature)
-
-    return EditResult(record=_new_record(record, new_bases, features),
-                      warnings=warnings)
+    return _splice(record, at, at, addition, "deleted")
 
 
 # ---------------------------------------------------------------------------
 # Deletion
 # ---------------------------------------------------------------------------
+
+
+def _check_span(seq: DnaSeq, start: int, end: int) -> None:
+    n = len(seq)
+    if n == 0:
+        raise ValueError("nothing to delete")
+    if seq.circular:
+        if start % n == end % n:
+            raise ValueError("an empty span: nothing would be deleted")
+    else:
+        if not 0 <= start <= end <= n:
+            raise ValueError(f"span {start}..{end} is outside a {n} bp sequence")
+        if start == end:
+            raise ValueError("an empty span: nothing would be deleted")
 
 
 def delete(record: Record, start: int, end: int) -> EditResult:
@@ -236,93 +367,11 @@ def delete(record: Record, start: int, end: int) -> EditResult:
     molecule is renumbered first -- base 1 is part of what is being
     deleted, so it cannot survive -- and the result says so.
     """
-    seq = record.seq
-    n = len(seq)
-    if n == 0:
-        raise ValueError("nothing to delete")
-
-    prefix_warnings: list[str] = []
-    origin_shift = 0
-    if seq.circular:
-        start %= n
-        end %= n
-        if start > end:
-            # Rotate so the deletion is one contiguous block from base 1.
-            rotated = set_origin(record, start)
-            record = rotated.record
-            origin_shift = rotated.origin_shift
-            prefix_warnings = list(rotated.warnings)
-            seq = record.seq
-            end = (end - start) % n
-            start = 0
-        elif start == end:
-            raise ValueError("an empty span: nothing would be deleted")
-    else:
-        if not 0 <= start <= end <= n:
-            raise ValueError(f"span {start}..{end} is outside a {n} bp sequence")
-        if start == end:
-            raise ValueError("an empty span: nothing would be deleted")
-
-    removed_length = end - start
-    if removed_length >= n:
+    _check_span(record.seq, start, end)
+    record, start, end, shift, prefix = _unwrap(record, start, end)
+    if end - start >= len(record.seq):
         raise ValueError("that would delete the whole molecule")
-
-    new_bases = seq.bases[:start] + seq.bases[end:]
-    new_seq = DnaSeq(new_bases, seq.circular, seq.name)
-    new_n = len(new_bases)
-
-    def shift(position: int) -> int:
-        """Map an old boundary onto the shortened molecule.
-
-        A boundary inside the deleted span collapses onto its left edge,
-        which is where those bases now meet.  Both edges of a feature are
-        mapped the same way, wrapping or not: the span between two mapped
-        boundaries always covers exactly the bases of the feature that
-        survived.
-        """
-        if position <= start:
-            moved = position
-        elif position >= end:
-            moved = position - removed_length
-        else:
-            moved = start
-        # A boundary that lands on the new end of a circular molecule is
-        # the origin, not a position one past the last base.
-        return moved % new_n if seq.circular and new_n else moved
-
-    warnings = list(prefix_warnings)
-    removed: list[str] = []
-    truncated: list[str] = []
-    features: list[Feature] = []
-
-    for feature in record.features:
-        old_length = feature.length(seq)
-        new_start, new_end = shift(feature.start), shift(feature.end)
-
-        new_feature = _copy_feature(feature, new_start, new_end)
-        new_length = new_feature.length(new_seq)
-        if new_length == 0 or (not seq.circular and new_start >= new_end):
-            removed.append(feature.display_label)
-            warnings.append(f"{feature.display_label}: deleted entirely")
-            continue
-
-        if new_length != old_length:
-            truncated.append(feature.display_label)
-            _drop_stale_translation(new_feature, warnings)
-            _check_frame(feature, old_length, new_length, warnings)
-            warnings.append(
-                f"{feature.display_label}: shortened from {old_length} to "
-                f"{new_length} bp"
-            )
-        features.append(new_feature)
-
-    return EditResult(
-        record=_new_record(record, new_bases, features),
-        warnings=warnings,
-        removed=removed,
-        truncated=truncated,
-        origin_shift=origin_shift,
-    )
+    return _with_prefix(_splice(record, start, end, "", "deleted"), prefix, shift)
 
 
 # ---------------------------------------------------------------------------
@@ -333,30 +382,30 @@ def delete(record: Record, start: int, end: int) -> EditResult:
 def replace(record: Record, start: int, end: int, bases: str) -> EditResult:
     """Replace ``[start, end)`` with ``bases``.
 
-    Done as a deletion followed by an insertion at the same place, so the
-    feature rules are exactly those of the two operations and there is no
-    third set to get wrong.  A replacement of equal length still drops a
-    stored translation: same length, different protein.
+    A substitution of equal length changes no coordinate and no feature's
+    length, but it does change the bases under them, so a stored
+    ``/translation`` still goes: same length, different protein.
     """
     addition = "".join(str(bases).split()).upper()
+    if addition:
+        DnaSeq(addition)
     if not addition:
         return delete(record, start, end)
 
-    cut = delete(record, start, end)
-    # After the deletion the insertion point is where the span began, in
-    # the coordinates of the shortened molecule.
+    # Replacing nothing with something is an insertion, and callers that
+    # build an edit from a region plus new bases -- mutagenesis, among
+    # others -- express it that way.  Refusing it as an empty span would
+    # make a one-base insertion the only edit they could not ask for.
     n = len(record.seq)
-    where = start % n if record.seq.circular else start
-    if cut.origin_shift:
-        where = 0
-    added = insert(cut.record, where, addition)
+    if (start % n == end % n) if record.seq.circular else (start == end):
+        return insert(record, start, addition)
 
-    return EditResult(
-        record=added.record,
-        warnings=cut.warnings + added.warnings,
-        removed=cut.removed,
-        truncated=cut.truncated,
-        origin_shift=cut.origin_shift,
+    _check_span(record.seq, start, end)
+    record, start, end, shift, prefix = _unwrap(record, start, end)
+    if end - start >= len(record.seq):
+        raise ValueError("that would replace the whole molecule")
+    return _with_prefix(
+        _splice(record, start, end, addition, "replaced"), prefix, shift
     )
 
 

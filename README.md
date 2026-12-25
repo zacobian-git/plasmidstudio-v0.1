@@ -2,10 +2,12 @@
 
 An open desktop alternative to SnapGene, for molecular biology labs.
 
-Status: **engine v0.2 plus a working local viewer.** Sequence model,
-restriction analysis, GenBank I/O, auto-annotation, cloning simulation,
-primer design, Sanger clone validation and map rendering are implemented
-and tested, with a browser UI served from localhost. 226 tests.
+Status: **engine v0.3 plus a working local viewer.** Sequence model,
+restriction analysis, GenBank and FASTA I/O, auto-annotation, ORF
+finding, cloning simulation, primer design, site-directed mutagenesis,
+sequence editing, Sanger clone validation and map rendering are
+implemented and tested, with a browser UI served from localhost.
+359 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -100,10 +102,14 @@ plasmid/
   digest.py     Site finding, cut geometry, digests, gel bands
   render.py     Circular map -> SVG
   io_genbank.py GenBank read/write, including origin-spanning joins
+  io_fasta.py   FASTA and multi-FASTA read/write; topology is never guessed
   io_ab1.py     Sanger .ab1 (ABIF) reader, writer and quality trimming
   annotate.py   Auto-annotation: nucleotide and peptide-level matching
+  orfs.py       Open reading frames, both strands, across the origin
+  edit.py       Insert/delete/replace/renumber/flip, features kept honest
   cloning.py    Restriction/ligation, Golden Gate, Gibson
   primers.py    Nearest-neighbour Tm, primer design, in-silico PCR
+  mutagenesis.py  Site-directed mutagenesis primers, with a product preview
   align.py      Seed-and-band alignment, clone validation
 app/
   server.py     Local HTTP server, loopback only, stdlib only
@@ -117,7 +123,11 @@ tests/
   test_engine.py        Sequence, digests, rendering, GenBank I/O, REBASE tool
   test_annotate.py      Auto-annotation
   test_cloning.py       Restriction/ligation, Golden Gate, Gibson
+  test_fasta.py         FASTA import and export
+  test_orfs.py          Open reading frames
+  test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
+  test_mutagenesis.py   Site-directed mutagenesis designs
   test_sanger.py        .ab1 parsing, alignment, clone validation
   test_app.py           API and server routes
 ```
@@ -131,7 +141,8 @@ python3 -m unittest discover -s tests
 ```
 
 In the viewer: **File → Load demo plasmid** to see it working, or
-**File → Open GenBank…** for a real file. Tick enzymes on the left to
+**File → Open GenBank or FASTA…** for a real file; the format is read
+from the content, not the extension. Tick enzymes on the left to
 change the map and the digest; click a feature on the map or in the list
 to select it, double-click it for its own sequence, and switch to the
 sequence view to see the same span highlighted. **Drag the circular map
@@ -140,14 +151,20 @@ figure; **View → Upright again** puts it back. Switching between the
 circular and linear views unrolls the molecule rather than cutting
 between two pictures.
 
+The right-hand panel also holds **Edit sequence** (insert, delete or
+replace bases, with every affected feature listed afterwards),
+**Mutagenesis primers** (a change, the oligos to make it, and the plasmid
+they will produce) and **Open reading frames** (found on both strands and
+across the origin; kept only when you ask, and marked as predictions).
+
 | menu | holds |
 |---|---|
-| **File** | open, demo, export GenBank, check clones, close |
-| **Edit** | copy the sequence, its reverse complement, or the selected feature; auto-annotate |
+| **File** | open, demo, export GenBank or FASTA, check clones, close |
+| **Edit** | copy the sequence, its reverse complement, or the selected feature; auto-annotate; undo; renumber from a position; flip the molecule |
 | **View** | circular / linear / sequence, turn the map, and whether each side panel is shown |
 | **About** | version, provenance of the enzyme table, what is open |
 
-`Ctrl O` open · `Ctrl S` export · `Ctrl 1/2/3` switch view · `Esc` close
+`Ctrl O` open · `Ctrl S` export · `Ctrl Z` undo · `Ctrl 1/2/3` switch view · `Esc` close
 a menu.
 
 **A reload does not lose your work.** The open record lives in the
@@ -326,16 +343,19 @@ Done:
   sequence, reverse-complemented and joined across the origin as needed,
   with its translation, and copy buttons for both
 
+Done since that list was written: the sequence editor (with an undo
+stack), FASTA I/O, ORF finding and mutagenesis primers.
+
 Next, roughly in order of value:
-1. **Sequence editor** — editing, not just viewing: insert, delete, revcomp,
-   with features moving correctly. Needs an undo model.
-2. **Chromatogram display** — the .ab1 channel traces are already parsed;
+1. **Chromatogram display** — the .ab1 channel traces are already parsed;
    drawing them lets a user eyeball a disputed base instead of trusting Q.
-3. **Primer specificity across the whole plasmid** — report where else a
-   primer binds, not just the intended site.
-4. **Feature library distribution** — a curated, citable set of the long
+2. **Primer specificity across the whole plasmid** — report where else a
+   primer binds, not just the intended site. The mutagenesis designer
+   needs this most: a back-to-back pair that also primes elsewhere makes
+   a deletion nobody asked for.
+3. **Feature library distribution** — a curated, citable set of the long
    elements, assembled from public vectors rather than written by hand.
-5. **Desktop packaging** — wrap the existing server in PyWebView, package
+4. **Desktop packaging** — wrap the existing server in PyWebView, package
    with PyInstaller, sign, and add an update channel. No UI rewrite: the
    shell is already the app.
 

@@ -365,6 +365,48 @@ class TestServerRoutes(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
         self.assertIn("2 sequences", json.loads(caught.exception.read())["error"])
 
+    def test_mutagenesis_route_designs_and_previews(self):
+        status, body = self.get(
+            "/api/mutagenesis?start=899&end=900&bases=G")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["mutation"]["kind"], "substitution")
+        self.assertEqual(data["mutation"]["display_start"], 900)
+        self.assertEqual(data["product"]["length"], 5500,
+                         "a substitution changes no length")
+        self.assertTrue(data["designs"])
+        first = data["designs"][0]
+        self.assertEqual(first["forward"]["tail"], "G",
+                         "the change rides on the forward primer's 5' end")
+        self.assertLess(first["tm_difference"], 3.0)
+        self.assertTrue(any("recircularise" in w for w in first["warnings"]))
+
+    def test_mutagenesis_route_handles_a_deletion_and_its_product(self):
+        status, body = self.get("/api/mutagenesis?start=899&end=959&bases=")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["mutation"]["kind"], "deletion")
+        self.assertEqual(data["mutation"]["net_change"], -60)
+        self.assertEqual(data["product"]["length"], 5440)
+        # It runs through a CDS, so the preview must say what it did.
+        self.assertTrue(data["product"]["warnings"])
+
+    def test_mutagenesis_route_refuses_a_change_to_the_same_base(self):
+        record = json.loads(self.get("/api/sequence?start=899&end=900")[1])
+        current = record["bases"]
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get(f"/api/mutagenesis?start=899&end=900&bases={current}")
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("already what is there",
+                      json.loads(caught.exception.read())["error"])
+
+    def test_the_mutagenesis_route_leaves_the_record_alone(self):
+        """Designing primers is not editing; the open molecule must not move."""
+        before = json.loads(self.get("/api/record")[1])
+        self.get("/api/mutagenesis?start=899&end=959&bases=")
+        after = json.loads(self.get("/api/record")[1])
+        self.assertEqual(before, after)
+
     def test_edit_route_applies_and_reports_the_damage(self):
         try:
             before = json.loads(self.get("/api/record")[1])

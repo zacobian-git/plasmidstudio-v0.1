@@ -13,7 +13,18 @@ machine that has not seen an update in two years.
 # modules: `from plasmid import align` would hand back a function, and
 # `plasmid.align.validate_clone` would raise AttributeError.  Import the
 # functions from their own module instead.
-from . import align, annotate, cloning, edit, io_ab1, io_fasta, io_genbank, orfs, primers
+from . import (
+    align,
+    annotate,
+    cloning,
+    edit,
+    io_ab1,
+    io_fasta,
+    io_genbank,
+    mutagenesis,
+    orfs,
+    primers,
+)
 from .align import Alignment, CloneReport, Difference, ReadResult, validate_clone
 from .annotate import KnownFeature, find_known, load_library_from_genbank
 from .cloning import (
@@ -39,6 +50,12 @@ from .io_fasta import (
     write_fasta_file,
 )
 from .io_genbank import read_genbank, read_genbank_file, write_genbank, write_genbank_file
+from .mutagenesis import (
+    MutagenesisDesign,
+    Mutation,
+    design_mutagenesis,
+    mutant_record,
+)
 from .orfs import Orf, find_orfs, longest_orf, orfs_as_features
 from .primers import Conditions, Primer, PrimerPair, design_primers, pcr, tm
 from .seq import DnaSeq, reverse_complement, translate
@@ -57,6 +74,8 @@ __all__ = [
     "EditResult",
     "End",
     "KnownFeature",
+    "MutagenesisDesign",
+    "Mutation",
     "Orf",
     "Primer",
     "PrimerPair",
@@ -67,6 +86,7 @@ __all__ = [
     "annotate",       # the module
     "cloning",        # the module
     "edit",           # the module
+    "design_mutagenesis",
     "design_primers",
     "find_known",
     "find_orfs",
@@ -74,6 +94,7 @@ __all__ = [
     "golden_gate",
     "ligate",
     "load_library_from_genbank",
+    "mutant_record",
     "longest_orf",
     "looks_like_fasta",
     "orfs_as_features",
@@ -81,6 +102,7 @@ __all__ = [
     "io_ab1",         # the module
     "io_fasta",       # the module
     "io_genbank",     # the module
+    "mutagenesis",    # the module
     "orfs",           # the module
     "primers",        # the module
     "read_ab1",

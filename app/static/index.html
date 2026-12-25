@@ -159,6 +159,28 @@
     </div>
 
     <div class="section">
+      <h3>Mutagenesis primers</h3>
+      <div class="primer-form">
+        <select id="mut-kind" aria-label="Kind of change">
+          <option value="substitution">Change</option>
+          <option value="insertion">Insert</option>
+          <option value="deletion">Delete</option>
+        </select>
+        <label>at <input id="mut-start" type="number" min="1" value="1"></label>
+        <label id="mut-end-label" hidden>to <input id="mut-end" type="number" min="1" value="1"></label>
+      </div>
+      <div class="primer-form">
+        <input id="mut-bases" class="edit-bases" placeholder="new bases">
+        <select id="mut-strategy" aria-label="Strategy">
+          <option value="back_to_back">Back-to-back</option>
+          <option value="overlapping">Overlapping</option>
+        </select>
+        <button id="btn-mutagenesis" class="btn ghost small" disabled>Design</button>
+      </div>
+      <div id="mut-results"></div>
+    </div>
+
+    <div class="section">
       <h3>Open reading frames</h3>
       <div class="primer-form">
         <label>at least <input id="orf-min-aa" type="number" min="1" value="50"

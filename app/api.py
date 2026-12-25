@@ -674,3 +674,64 @@ def edit_json(result, operation: str, can_undo: bool = False) -> dict[str, Any]:
         "origin_shift": result.origin_shift,
         "can_undo": can_undo,
     }
+
+
+# ---------------------------------------------------------------------------
+# Site-directed mutagenesis
+# ---------------------------------------------------------------------------
+
+
+def mutagenesis_json(
+    record: Record,
+    start: int,
+    end: int,
+    new_bases: str,
+    strategy: str = "back_to_back",
+    limit: int = 3,
+) -> dict[str, Any]:
+    """Oligos for one change, with the plasmid they are meant to produce.
+
+    The preview is included because the question behind every mutagenesis
+    is "will this give me what I think it will": the length of the
+    product, and what it does to the features it passes through.  It is
+    computed by the edit engine, not described in prose here, so it cannot
+    claim something the program would not actually do.
+    """
+    from plasmid import primers as primer_module
+    from plasmid.mutagenesis import Mutation, design_mutagenesis, mutant_record
+
+    conditions = primer_module.DEFAULT_CONDITIONS
+    mutation = Mutation(start, end, "".join(str(new_bases).split()).upper())
+    designs = design_mutagenesis(record, mutation, strategy=strategy,
+                                 limit=limit)
+    preview = mutant_record(record, mutation)
+
+    return {
+        "mutation": {
+            "kind": mutation.kind,
+            "describe": mutation.describe(record.seq),
+            "start": mutation.start,
+            "display_start": mutation.start + 1,
+            "end": mutation.end,
+            "new_bases": mutation.new_bases,
+            "net_change": mutation.net_change,
+        },
+        "strategy": strategy,
+        "conditions": str(conditions),
+        "product": {
+            "length": len(preview.record.seq),
+            "warnings": list(preview.warnings),
+            "removed_features": list(preview.removed),
+        },
+        "designs": [
+            {
+                "forward": _primer_json(design.forward, conditions),
+                "reverse": _primer_json(design.reverse, conditions),
+                "product_length": design.product_length,
+                "tm_difference": round(design.tm_difference, 2),
+                "penalty": round(design.penalty, 3),
+                "warnings": design.all_warnings(conditions),
+            }
+            for design in designs
+        ],
+    }

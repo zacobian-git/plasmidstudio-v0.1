@@ -178,6 +178,9 @@ function adoptRecord(record) {
   state.orfQuery = null;
   $('edit-start').max = record.length;
   $('edit-end').max = record.length;
+  $('mut-start').max = record.length;
+  $('mut-end').max = record.length;
+  $('mut-results').innerHTML = '';
   renderSummary();
   renderFeatureList();
   syncMenuState();
@@ -854,7 +857,8 @@ function syncMenuState() {
   const picked = state.selectedFeature !== null;
   const enable = {
     'btn-export': open, 'btn-export-fasta': open, 'btn-orfs': open,
-    'btn-edit': open, 'mi-set-origin': open && state.record.circular,
+    'btn-edit': open, 'btn-mutagenesis': open,
+    'mi-set-origin': open && state.record.circular,
     'mi-flip': open, 'mi-undo': state.canUndo,
     'btn-traces': open, 'btn-close': open,
     'btn-annotate': open, 'btn-design': open,
@@ -1104,6 +1108,95 @@ async function undoEdit() {
   } catch (err) {
     toast(err.message);
   }
+}
+
+/* ── mutagenesis ──────────────────────────────────────────────── */
+
+function syncMutagenesisForm() {
+  const kind = $('mut-kind').value;
+  $('mut-end-label').hidden = kind !== 'deletion';
+  const bases = $('mut-bases');
+  bases.hidden = kind === 'deletion';
+  bases.placeholder = kind === 'insertion' ? 'bases to insert' : 'new bases';
+}
+
+function mutationFromForm() {
+  const kind = $('mut-kind').value;
+  const at = Number($('mut-start').value) - 1;        // to 0-based
+  const bases = $('mut-bases').value.trim().toUpperCase();
+
+  if (kind === 'deletion') {
+    const end = Number($('mut-end').value);
+    if (!(end > at)) {
+      toast('The “to” position must be after “at”.');
+      return null;
+    }
+    return { start: at, end, bases: '' };
+  }
+  if (!bases) {
+    toast('Enter the bases to put there.');
+    return null;
+  }
+  // A substitution replaces as many bases as it introduces; an insertion
+  // replaces none.
+  return {
+    start: at,
+    end: kind === 'insertion' ? at : at + bases.length,
+    bases,
+  };
+}
+
+async function designMutagenesis() {
+  const mutation = mutationFromForm();
+  if (!mutation) return;
+  const holder = $('mut-results');
+  holder.innerHTML = '<p class="muted">Designing…</p>';
+  try {
+    const data = await getJSON('/api/mutagenesis?'
+      + `start=${mutation.start}&end=${mutation.end}`
+      + `&bases=${encodeURIComponent(mutation.bases)}`
+      + `&strategy=${$('mut-strategy').value}`);
+    renderMutagenesis(data);
+  } catch (err) {
+    holder.innerHTML = '';
+    toast(err.message);
+  }
+}
+
+function renderMutagenesis(data) {
+  const holder = $('mut-results');
+  if (!data.designs.length) {
+    holder.innerHTML = '<p class="muted">No usable pair; try a different site.</p>';
+    return;
+  }
+
+  // What the product will be is the question behind the oligos, so it is
+  // stated first, damage to features included.
+  const product = data.product;
+  const damage = product.warnings.length
+    ? `<ul class="edit-notes">${product.warnings.map((w) => `<li>${w}</li>`).join('')}</ul>`
+    : '';
+  const head = `
+    <p class="muted">${data.mutation.describe} ·
+      product ${bp(product.length)} bp
+      (${data.mutation.net_change >= 0 ? '+' : ''}${data.mutation.net_change})</p>
+    ${damage}`;
+
+  const blocks = data.designs.map((design, index) => {
+    const notes = design.warnings.length
+      ? `<div class="warn">⚠ ${design.warnings.join('; ')}</div>` : '';
+    return `
+      <div class="primer-pair">
+        <div class="meta"><strong>Pair ${index + 1}</strong> ·
+          ΔTm ${design.tm_difference.toFixed(1)} C ·
+          ${bp(design.product_length)} bp product</div>
+        ${primerRow(design.forward, 'F')}
+        ${primerRow(design.reverse, 'R')}
+        ${notes}
+      </div>`;
+  }).join('');
+
+  holder.innerHTML = head + blocks;
 }
 
 /* ── open reading frames ──────────────────────────────────────── */
@@ -1376,6 +1469,8 @@ function init() {
   $('btn-orfs').addEventListener('click', findOrfs);
 
   $('edit-op').addEventListener('change', syncEditForm);
+  $('mut-kind').addEventListener('change', syncMutagenesisForm);
+  $('btn-mutagenesis').addEventListener('click', designMutagenesis);
   $('btn-edit').addEventListener('click', () => {
     const payload = editFromForm();
     if (payload) applyEdit(payload);
@@ -1470,6 +1565,7 @@ function init() {
 
   wireMenus();
   syncEditForm();   // the form starts on Insert, which has no "to"
+  syncMutagenesisForm();
   wireShortcuts();
   wireRotation();
   applyPanels();
