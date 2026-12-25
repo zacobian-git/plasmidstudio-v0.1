@@ -1,0 +1,264 @@
+"""Local HTTP server for the PlasmidStudio viewer.
+
+Why the standard library and not Flask
+--------------------------------------
+The engine carries no dependencies on purpose, and that reasoning applies
+with more force to the shell that has to go into a signed installer.  This
+app serves one user on one machine; ``http.server`` is sufficient for that
+and keeps ``pip install`` out of the picture entirely.
+
+Why it binds to 127.0.0.1
+-------------------------
+Unpublished sequence must not leave the machine.  The socket is bound to
+the loopback interface, so nothing on the network can reach it.  Do not
+change the host to 0.0.0.0 without thinking hard about that; this server
+has no authentication and is not written to face a network.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import mimetypes
+import threading
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from plasmid import Record, read_genbank, write_genbank
+
+from . import api
+
+STATIC_DIR = Path(__file__).parent / "static"
+MAX_UPLOAD_BYTES = 32 * 1024 * 1024
+
+
+class Session:
+    """The open record.  One per process: this is a single-document app."""
+
+    def __init__(self) -> None:
+        self.record: Record | None = None
+        self.source_name: str = ""
+        self._lock = threading.Lock()
+
+    def set(self, record: Record, source_name: str) -> None:
+        with self._lock:
+            self.record = record
+            self.source_name = source_name
+
+    def require(self) -> Record:
+        record = self.record
+        if record is None:
+            raise LookupError("no sequence is open")
+        return record
+
+
+SESSION = Session()
+
+
+def _demo_record() -> Record:
+    """The synthetic construct from demo/build_demo.py, for a first look."""
+    import sys
+
+    demo_dir = Path(__file__).resolve().parent.parent / "demo"
+    sys.path.insert(0, str(demo_dir))
+    try:
+        import build_demo  # type: ignore
+
+        return build_demo.build()
+    finally:
+        sys.path.remove(str(demo_dir))
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "PlasmidStudio"
+
+    # -- plumbing -------------------------------------------------------
+
+    def log_message(self, fmt: str, *args) -> None:  # noqa: A003
+        pass  # Keep the console clean; errors still surface in responses.
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        # This app is local-only; make sure nothing is cached between runs.
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, payload, status: int = HTTPStatus.OK) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8")
+
+    def _error(self, message: str, status: int = HTTPStatus.BAD_REQUEST) -> None:
+        self._json({"error": message}, status)
+
+    def _read_body(self) -> bytes:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_UPLOAD_BYTES:
+            raise ValueError("upload too large")
+        return self.rfile.read(length)
+
+    # -- routing --------------------------------------------------------
+
+    def do_GET(self) -> None:  # noqa: N802
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        route = url.path
+
+        try:
+            if route in ("/", "/index.html"):
+                return self._static("index.html")
+            if route.startswith("/static/"):
+                return self._static(route[len("/static/"):])
+            if route == "/api/enzymes":
+                return self._json(api.enzyme_catalogue())
+            if route == "/api/record":
+                return self._json(api.record_json(SESSION.require()))
+            if route == "/api/sites":
+                return self._json(
+                    api.sites_json(SESSION.require(), query.get("enzymes"))
+                )
+            if route == "/api/digest":
+                return self._json(
+                    api.digest_json(SESSION.require(), query.get("enzymes", []))
+                )
+            if route == "/api/feature":
+                return self._json(api.feature_sequence_json(
+                    SESSION.require(), int(query.get("index", ["-1"])[0])
+                ))
+            if route == "/api/sequence":
+                start = int(query.get("start", ["0"])[0])
+                end_values = query.get("end")
+                end = int(end_values[0]) if end_values else None
+                return self._json(api.sequence_json(SESSION.require(), start, end))
+            if route == "/api/map":
+                svg = api.map_svg(
+                    SESSION.require(),
+                    query.get("enzymes"),
+                    linear=query.get("linear", ["0"])[0] == "1",
+                )
+                return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
+            if route == "/api/export/genbank":
+                text = write_genbank(SESSION.require())
+                return self._send(
+                    HTTPStatus.OK, text.encode("utf-8"), "chemical/seq-na-genbank"
+                )
+            if route == "/api/primers/design":
+                return self._json(api.design_json(
+                    SESSION.require(),
+                    int(query.get("start", ["0"])[0]),
+                    int(query.get("end", ["0"])[0]),
+                    query.get("forward_tail", [""])[0],
+                    query.get("reverse_tail", [""])[0],
+                    int(query.get("limit", ["5"])[0]),
+                ))
+            if route == "/api/pcr":
+                return self._json(api.pcr_json(
+                    SESSION.require(),
+                    query.get("forward", [""])[0],
+                    query.get("reverse", [""])[0],
+                ))
+            if route == "/api/fragments":
+                return self._json(
+                    api.fragments_json(SESSION.require(), query.get("enzymes", []))
+                )
+            if route == "/api/ligate":
+                return self._json(
+                    api.ligate_json(SESSION.require(), query.get("enzymes", []))
+                )
+            if route == "/api/demo":
+                record = _demo_record()
+                SESSION.set(record, "demo")
+                return self._json(api.record_json(record))
+        except LookupError as exc:
+            return self._error(str(exc), HTTPStatus.NOT_FOUND)
+        except (ValueError, KeyError) as exc:
+            return self._error(str(exc))
+
+        self._error("no such route", HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:  # noqa: N802
+        route = urlparse(self.path).path
+        try:
+            if route == "/api/open":
+                raw = self._read_body().decode("utf-8", errors="replace")
+                payload = json.loads(raw)
+                text = payload.get("text", "")
+                name = payload.get("name", "uploaded")
+                if not text.strip():
+                    return self._error("the file is empty")
+                record = read_genbank(text)
+                SESSION.set(record, name)
+                return self._json(api.record_json(record))
+            if route == "/api/annotate":
+                raw = self._read_body().decode("utf-8", errors="replace") or "{}"
+                payload = json.loads(raw)
+                return self._json(api.annotate_json(
+                    SESSION.require(), bool(payload.get("replace", True))
+                ))
+
+            if route == "/api/validate":
+                # Traces are binary, so they arrive base64-encoded in JSON.
+                raw = self._read_body().decode("utf-8", errors="replace")
+                payload = json.loads(raw)
+                reads: list[tuple[str, bytes]] = []
+                for item in payload.get("reads", []):
+                    try:
+                        blob = base64.b64decode(item.get("data", ""), validate=True)
+                    except (ValueError, binascii.Error):
+                        return self._error(
+                            f"{item.get('name', 'a file')} is not valid base64"
+                        )
+                    reads.append((item.get("name", "read"), blob))
+                if not reads:
+                    return self._error("no traces were sent")
+                return self._json(api.validate_json(SESSION.require(), reads))
+
+        except LookupError as exc:
+            return self._error(str(exc), HTTPStatus.NOT_FOUND)
+        except json.JSONDecodeError:
+            return self._error("malformed request")
+        except ValueError as exc:
+            # Covers GenBankError, which subclasses ValueError.
+            return self._error(f"could not read that file: {exc}")
+
+        self._error("no such route", HTTPStatus.NOT_FOUND)
+
+    # -- static files ---------------------------------------------------
+
+    def _static(self, relative: str) -> None:
+        # Resolve and confirm the result stays inside STATIC_DIR, so a
+        # crafted path cannot read arbitrary files from the machine.
+        target = (STATIC_DIR / relative).resolve()
+        try:
+            target.relative_to(STATIC_DIR.resolve())
+        except ValueError:
+            return self._error("forbidden", HTTPStatus.FORBIDDEN)
+        if not target.is_file():
+            return self._error("not found", HTTPStatus.NOT_FOUND)
+        ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        self._send(HTTPStatus.OK, target.read_bytes(), ctype)
+
+
+def serve(port: int = 8765, open_browser: bool = True) -> None:
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    url = f"http://127.0.0.1:{port}/"
+    print(f"PlasmidStudio running at {url}")
+    print("Sequence stays on this machine. Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nstopped")
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    serve()

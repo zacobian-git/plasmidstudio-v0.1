@@ -9,28 +9,36 @@ SVG is the output format because it is resolution independent (a map goes
 into a thesis at any size), it is text (so it diffs and tests), and every
 desktop shell can display it without an extra dependency.
 
-Two things separate a readable map from an amateur one, and both are handled
-here rather than left to the user:
+Three things separate a readable map from an amateur one, and all three are
+handled here rather than left to the user:
 
 *Tracks.*  Overlapping features are assigned to concentric rings by greedy
 interval colouring, so a CDS nested inside a larger annotation stays visible
 instead of being painted over.
 
-*Label relaxation.*  Crowded cut-site labels are split into left and right
-columns, sorted by vertical position, then pushed apart until each clears
-its neighbour and joined back to its tick with a leader.  With many sites
-the column grows taller rather than overlapping.
+*Label rings.*  Every outside label -- cut site or short feature -- is hung
+on a ring around the map at the angle of the thing it names, then slid
+along that ring until its text box clears its neighbours'.  Sliding keeps
+the angular order of the anchors, so each leader is a chord between two
+concentric circles taken in order, and chords taken in order cannot cross.
+What will not fit on one ring is promoted to the next ring out, the way a
+crowded figure grows a second tier rather than letting two names collide.
+
+*Names on their feature.*  A feature wide enough to hold its own name gets
+it set along the arc with ``textPath``, inside the band, in whichever ink
+reads against the fill.  A feature too narrow for that is sent to the label
+ring instead of having its name spill over its neighbours.
 
 Geometry is built around an origin at (0, 0) and the viewBox is computed
-from the finished content, so the canvas always fits the map -- long enzyme
-names cannot run off the edge.
+from the finished label boxes, so the canvas always fits the map -- long
+enzyme names cannot run off the edge.
 """
 
 from __future__ import annotations
 
 import html
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .digest import Site, unique_cutters
 from .features import Feature, Record
@@ -49,8 +57,11 @@ STYLE_COLORS: dict[str, str] = {
 
 BACKBONE = "#333333"
 TICK = "#9aa0a6"
+LEADER = "#aeb3b8"
 TEXT = "#1a1a1a"
 SUBTLE = "#777777"
+
+TAU = 2 * math.pi
 
 
 @dataclass
@@ -63,14 +74,27 @@ class MapStyle:
     feature_font_size: float = 11.0
     title_font_size: float = 19.0
     tick_font_size: float = 9.0
+    #: Clear space demanded between two neighbouring label boxes.
+    label_gap_x: float = 10.0
+    label_gap_y: float = 3.0
+    #: Radial gap between the outermost feature track and the first label ring.
+    leader_length: float = 36.0
+    #: Radial step between label rings when one ring cannot hold them all.
+    ring_step: float = 22.0
+    #: How many rings a crowded map may grow before overlap is accepted.
+    max_rings: int = 14
+    #: Gap between the end of a leader and the first glyph of its text.
+    label_pad: float = 5.0
+    #: Length of the horizontal run the text sits on at the end of a leader.
+    label_shoulder: float = 9.0
+    margin: float = 16.0
+    #: Row pitch for stacked labels on the linear map.
     min_label_gap: float = 15.0
-    #: Radial gap between the outermost feature track and the label column.
-    leader_length: float = 52.0
-    margin: float = 18.0
-    #: Features shorter than this fraction of the molecule get an outside label.
-    inline_label_min_fraction: float = 0.06
-    #: Average glyph width as a fraction of font size, for sizing the canvas.
-    glyph_width_ratio: float = 0.56
+    #: A feature gets its name set along its own arc only if the arc is this
+    #: much longer than the text; otherwise the name goes on the label ring.
+    inline_label_min_fraction: float = 0.03
+    #: Average glyph width as a fraction of font size, for sizing text boxes.
+    glyph_width_ratio: float = 0.58
 
 
 def _esc(text: str) -> str:
@@ -81,15 +105,55 @@ def _text_width(text: str, font_size: float, ratio: float) -> float:
     return len(text) * font_size * ratio
 
 
+def _ink_for(fill: str) -> str:
+    """Black or white, whichever reads against this fill colour."""
+    code = fill.lstrip("#")
+    if len(code) == 3:
+        code = "".join(ch * 2 for ch in code)
+    if len(code) != 6:
+        return TEXT
+    try:
+        r, g, b = (int(code[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return TEXT
+    return TEXT if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "#ffffff"
+
+
 @dataclass
 class _Label:
+    """One outside label, with the box the layout pass reserves for it."""
+
     pos: int
     text: str
     anchor_radius: float
-    x: float = 0.0
-    y: float = 0.0
-    side: int = 1
     subtle: bool = False
+    #: Index of the feature this names, or -1 for a cut site.
+    feature: int = -1
+    # -- filled in by the layout pass ---------------------------------
+    angle: float = 0.0
+    ring: int = 0
+    side: int = 1
+    width: float = 0.0
+    x: float = 0.0          # where the text is anchored
+    y: float = 0.0
+    tip_x: float = 0.0      # where the leader meets the label
+    tip_y: float = 0.0
+    x0: float = 0.0         # text box
+    x1: float = 0.0
+    y0: float = 0.0
+    y1: float = 0.0
+
+
+def _boxes_clash(a: _Label, b: _Label, gap_x: float, gap_y: float) -> tuple[float, float]:
+    """Overlap of two label boxes, inflated by the demanded clear space.
+
+    Returns ``(dx, dy)``; the boxes are in conflict only when both are
+    positive, and each then says how much separation is still missing in
+    that direction.
+    """
+    dx = min(a.x1, b.x1) - max(a.x0, b.x0) + gap_x
+    dy = min(a.y1, b.y1) - max(a.y0, b.y0) + gap_y
+    return dx, dy
 
 
 def assign_tracks(features: list[Feature], n: int, pad: int = 0) -> dict[int, int]:
@@ -152,11 +216,14 @@ class CircularMap:
 
     def theta(self, pos: int) -> float:
         """Angle in radians, clockwise from twelve o'clock."""
-        return 2 * math.pi * (pos % self.n) / self.n
+        return TAU * (pos % self.n) / self.n
 
     def point(self, pos: int, radius: float) -> tuple[float, float]:
-        t = self.theta(pos)
-        return (radius * math.sin(t), -radius * math.cos(t))
+        return self.polar(self.theta(pos), radius)
+
+    @staticmethod
+    def polar(angle: float, radius: float) -> tuple[float, float]:
+        return (radius * math.sin(angle), -radius * math.cos(angle))
 
     def track_radius(self, feature: Feature) -> float:
         t = self.tracks.get(id(feature), 0)
@@ -167,6 +234,23 @@ class CircularMap:
         st = self.st
         last = (self.track_count - 1) * (st.feature_thickness + st.track_gap)
         return st.backbone_radius + last + st.feature_thickness / 2
+
+    def radius_at(self, pos: int) -> float:
+        """Outer edge of whatever is actually drawn at this position.
+
+        A cut site's leader has to start on the DNA, not on the radius of
+        the busiest part of the map: anchoring every site at ``outer_radius``
+        leaves the tick floating in white space wherever the molecule
+        happens to carry no feature.
+        """
+        st = self.st
+        r = st.backbone_radius + 4
+        here = pos % self.n
+        for feat in self.record.features:
+            start, end = feat.start % self.n, feat.end % self.n
+            if (here - start) % self.n < ((end - start) % self.n or self.n):
+                r = max(r, self.track_radius(feat) + st.feature_thickness / 2)
+        return r
 
     def _arc_flags(self, start: int, end: int) -> tuple[int, int]:
         extent = (end - start) % self.n
@@ -229,25 +313,172 @@ class CircularMap:
             f"A {r_in:.2f} {r_in:.2f} 0 {la} {1-sw} {i1[0]:.2f} {i1[1]:.2f} Z"
         )
 
-    # -- labels ---------------------------------------------------------
+    # -- label layout ----------------------------------------------------
+
+    def ring_radius(self, ring: int) -> float:
+        return self.outer_radius + self.st.leader_length + ring * self.st.ring_step
+
+    def _set_geometry(self, lab: _Label) -> None:
+        """Recompute a label's text box from its current angle and ring.
+
+        ``side`` is deliberately *not* recomputed here.  It is fixed once,
+        from the anchor's own angle, so that nudging a label past twelve
+        o'clock does not flip its text box across the leader and set the
+        relaxation oscillating.
+        """
+        st = self.st
+        r = self.ring_radius(lab.ring)
+        lab.tip_x, lab.tip_y = self.polar(lab.angle, r)
+        lab.x = lab.tip_x + lab.side * st.label_pad
+        lab.y = lab.tip_y
+        half = st.label_font_size * 0.62
+        lab.y0, lab.y1 = lab.y - half, lab.y + half
+        if lab.side > 0:
+            lab.x0, lab.x1 = lab.x, lab.x + lab.width
+        else:
+            lab.x0, lab.x1 = lab.x - lab.width, lab.x
+
+    def _slide_apart(self, seq: list[_Label], passes: int = 250) -> None:
+        """Slide neighbouring labels along their rings until the boxes clear.
+
+        Only adjacent pairs are pushed, and a push always separates them, so
+        the angular order of the sequence survives -- which is what keeps the
+        leaders from crossing.  Each push is converted from pixels of missing
+        separation into radians using the local rate of change of the ring,
+        so a label near three o'clock (where a small angle buys a lot of
+        vertical room) moves much less than one near twelve.
+        """
+        st = self.st
+        max_step = 0.03
+        for lab in seq:
+            self._set_geometry(lab)
+        for _ in range(passes):
+            moved = False
+            for a, b in zip(seq, seq[1:]):
+                dx, dy = _boxes_clash(a, b, st.label_gap_x, st.label_gap_y)
+                if dx <= 0 or dy <= 0:
+                    continue
+                mid = (a.angle + b.angle) / 2
+                r = self.ring_radius(max(a.ring, b.ring))
+                rate_x, rate_y = abs(r * math.cos(mid)), abs(r * math.sin(mid))
+                options = [max_step]
+                if rate_x > 1.0:
+                    options.append(dx / rate_x)
+                if rate_y > 1.0:
+                    options.append(dy / rate_y)
+                step = min(min(options), max_step)
+                a.angle -= step / 2
+                b.angle += step / 2
+                self._set_geometry(a)
+                self._set_geometry(b)
+                moved = True
+            if not moved:
+                break
+        # A push separates the pair it acts on, but it can carry a label past
+        # the *next* one along, and a run that stops before it settles can
+        # leave that inversion in place.  Order is the no-crossing guarantee,
+        # so it is restored here even at the cost of a hair of separation;
+        # whatever overlap that reintroduces is caught by the ring pass.
+        for a, b in zip(seq, seq[1:]):
+            if b.angle <= a.angle:
+                b.angle = a.angle + 1e-4
+                self._set_geometry(b)
 
     def _place_labels(self, labels: list[_Label]) -> list[_Label]:
-        st = self.st
-        column_x = self.outer_radius + st.leader_length
-        left: list[_Label] = []
-        right: list[_Label] = []
-        for lab in labels:
-            t = self.theta(lab.pos)
-            lab.y = -(self.outer_radius + st.leader_length * 0.55) * math.cos(t)
-            (right if math.sin(t) >= 0 else left).append(lab)
+        """Hang every label on a ring and resolve the collisions.
 
-        for side, group in ((1, right), (-1, left)):
-            group.sort(key=lambda la: la.y)
-            for lab, y in zip(group, _relax([la.y for la in group], st.min_label_gap)):
-                lab.y = y
-                lab.x = side * column_x
-                lab.side = side
-        return right + left
+        Returned in angular order, each with its text box, its text anchor
+        and the point where its leader should meet it.
+        """
+        st = self.st
+        if not labels:
+            return []
+        for lab in labels:
+            lab.width = _text_width(lab.text, st.label_font_size, st.glyph_width_ratio)
+            lab.ring = 0
+
+        seq = sorted(labels, key=lambda la: self.theta(la.pos))
+        # Open the circle at the widest empty arc, so the two ends of the
+        # sequence are the pair least likely to need separating -- that is
+        # what lets the relaxation treat a ring as a straight line.
+        if len(seq) > 1:
+            angles = [self.theta(la.pos) for la in seq]
+            gaps = [(angles[i] - angles[i - 1]) % TAU for i in range(len(seq))]
+            cut = max(range(len(seq)), key=lambda i: gaps[i])
+            seq = seq[cut:] + seq[:cut]
+
+        # Unwrap so the start angles increase monotonically, and fix each
+        # label's side from where its anchor actually is.
+        start: list[float] = []
+        previous = None
+        for lab in seq:
+            t = self.theta(lab.pos)
+            while previous is not None and t < previous:
+                t += TAU
+            start.append(t)
+            previous = t
+            lab.side = 1 if math.sin(self.theta(lab.pos)) >= 0 else -1
+
+        # Two tests, deliberately different.  Sliding aims at a comfortable
+        # gap, so it uses the padded one and keeps nudging while labels are
+        # merely close.  A second ring is a real cost -- it lengthens every
+        # leader under it and widens the canvas -- so it is bought only
+        # against the bare test, when text genuinely sits on text.
+        best: list[tuple[float, int]] | None = None
+        best_score = (float("inf"), float("inf"))
+        for _ in range(max(1, st.max_rings) + 4):
+            for lab, t0 in zip(seq, start):
+                lab.angle = t0
+            self._slide_apart(seq)
+            overlaps = [
+                (a, b)
+                for i, a in enumerate(seq)
+                for b in seq[i + 1:]
+                if all(v > 0 for v in _boxes_clash(a, b, 0.0, 0.0))
+            ]
+            score = (len(overlaps),
+                     sum(lab.ring for lab in seq)
+                     + sum(abs(lab.angle - t0) for lab, t0 in zip(seq, start)))
+            if score < best_score:
+                best_score = score
+                best = [(lab.angle, lab.ring) for lab in seq]
+            if not overlaps:
+                break
+
+            # Two labels a whole ring apart are 22 px apart radially, which
+            # is more than a line of text is tall, so the tier beyond is
+            # genuinely free -- at least where the ring runs vertically.
+            promoted = False
+            for a, b in overlaps:
+                target = b if b.ring <= a.ring else a
+                if target.ring + 1 < st.max_rings:
+                    target.ring += 1
+                    promoted = True
+            if not promoted:
+                break           # out of rings; a crowded map beats a wrong one
+
+        if best is not None:
+            for lab, (angle, ring) in zip(seq, best):
+                lab.angle, lab.ring = angle, ring
+                self._set_geometry(lab)
+        return seq
+
+    def _leader_path(self, lab: _Label) -> str:
+        """Radial stub, straight run, then a short shoulder under the text."""
+        st = self.st
+        ax, ay = self.point(lab.pos, lab.anchor_radius + 2)
+        points = [(ax, ay)]
+        stub_r = self.outer_radius + 7
+        if stub_r > lab.anchor_radius + 4:
+            points.append(self.polar(self.theta(lab.pos), stub_r))
+        shoulder = lab.tip_x - lab.side * st.label_shoulder
+        points.append((shoulder, lab.tip_y))
+        points.append((lab.x - lab.side * 2, lab.y))
+        head, *rest = points
+        return (
+            f"M {head[0]:.1f} {head[1]:.1f} "
+            + " ".join(f"L {x:.1f} {y:.1f}" for x, y in rest)
+        )
 
     # -- rendering ------------------------------------------------------
 
@@ -263,6 +494,7 @@ class CircularMap:
             sites = unique_cutters(rec.seq)
 
         body: list[str] = []
+        defs: list[str] = []
 
         # -- backbone ---------------------------------------------------
         body.append(
@@ -311,7 +543,12 @@ class CircularMap:
         # -- features ---------------------------------------------------
         outside: list[_Label] = []
         inline: list[str] = []
+        # Index features by identity so each drawn path can name the feature
+        # it came from.  An interactive viewer needs that back-reference;
+        # a static SVG simply ignores the extra attribute.
+        index_of = {id(f): i for i, f in enumerate(rec.features)}
         for feat in rec.sorted_features():
+            index = index_of.get(id(feat), -1)
             color = feat.color or STYLE_COLORS.get(feat.style, STYLE_COLORS["misc"])
             length = feat.length(rec.seq)
             title = _esc(
@@ -320,44 +557,51 @@ class CircularMap:
                 f"{feat.start + 1}..{feat.end}"
             )
             body.append(
-                f'<path d="{self._feature_path(feat)}" fill="{color}" '
+                f'<path class="feature" data-feature="{index}" '
+                f'd="{self._feature_path(feat)}" fill="{color}" '
                 f'fill-opacity="0.9" stroke="{color}" stroke-width="0.5">'
                 f"<title>{title}</title></path>"
             )
             mid = (feat.start + length // 2) % self.n
-            if length / self.n >= st.inline_label_min_fraction:
-                inline.append(self._curved_label(feat, mid))
+            drawn = self._inline_label(feat, index, color, length, defs)
+            if drawn:
+                inline.append(drawn)
             else:
                 outside.append(
-                    _Label(mid, feat.display_label, self.track_radius(feat)
-                           + st.feature_thickness / 2)
+                    _Label(
+                        mid,
+                        feat.display_label,
+                        self.track_radius(feat) + st.feature_thickness / 2,
+                        feature=index,
+                    )
                 )
         body.extend(inline)
 
-        # -- cut-site and small-feature labels --------------------------
+        # -- cut-site and short-feature labels --------------------------
         site_labels = [
             _Label(s.label_position(rec.seq),
                    f"{s.name} ({s.label_position(rec.seq) + 1})",
-                   self.outer_radius)
+                   self.radius_at(s.label_position(rec.seq)))
             for s in sites
         ]
         placed = self._place_labels(site_labels + outside)
 
-        body.append(f'<g stroke="{TICK}" stroke-width="0.9" fill="none">')
+        body.append(
+            f'<g stroke="{LEADER}" stroke-width="0.9" fill="none" '
+            f'stroke-linejoin="round">'
+        )
         for lab in placed:
-            ax, ay = self.point(lab.pos, lab.anchor_radius + 2)
-            elbow_x = lab.x - lab.side * 12
-            body.append(
-                f'<path d="M {ax:.1f} {ay:.1f} L {elbow_x:.1f} {lab.y:.1f} '
-                f'L {lab.x - lab.side * 5:.1f} {lab.y:.1f}"/>'
-            )
+            body.append(f'<path d="{self._leader_path(lab)}"/>')
         body.append("</g>")
 
         for lab in placed:
             anchor = "start" if lab.side > 0 else "end"
+            tag = (f' class="feature-label" data-feature="{lab.feature}"'
+                   if lab.feature >= 0 else "")
             body.append(
-                f'<text x="{lab.x:.1f}" y="{lab.y:.1f}" '
-                f'font-size="{st.label_font_size}" fill="{TEXT}" '
+                f'<text{tag} x="{lab.x:.1f}" y="{lab.y:.1f}" '
+                f'font-size="{st.label_font_size}" '
+                f'fill="{SUBTLE if lab.subtle else TEXT}" '
                 f'text-anchor="{anchor}" dominant-baseline="middle">'
                 f"{_esc(lab.text)}</text>"
             )
@@ -377,69 +621,206 @@ class CircularMap:
         )
 
         # -- canvas sized to the finished content -------------------------
-        column_x = self.outer_radius + st.leader_length
-        widest = max(
-            (_text_width(la.text, st.label_font_size, st.glyph_width_ratio)
-             for la in placed),
-            default=0.0,
-        )
-        half_w = column_x + widest + st.margin
-        ys = [la.y for la in placed] or [0.0]
-        half_h = max(self.outer_radius, abs(min(ys)), abs(max(ys))) + st.margin
-        vb = (-half_w, -half_h, 2 * half_w, 2 * half_h)
+        r = self.outer_radius
+        xs = [-r, r] + [v for la in placed for v in (la.x0, la.x1)]
+        ys = [-r, r] + [v for la in placed for v in (la.y0, la.y1)]
+        minx, maxx = min(xs) - st.margin, max(xs) + st.margin
+        miny, maxy = min(ys) - st.margin, max(ys) + st.margin
+        width, height = maxx - minx, maxy - miny
 
         header = (
             f'<svg xmlns="http://www.w3.org/2000/svg" '
-            f'width="{2 * half_w:.0f}" height="{2 * half_h:.0f}" '
-            f'viewBox="{vb[0]:.1f} {vb[1]:.1f} {vb[2]:.1f} {vb[3]:.1f}" '
+            f'xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'width="{width:.0f}" height="{height:.0f}" '
+            f'viewBox="{minx:.1f} {miny:.1f} {width:.1f} {height:.1f}" '
             f'font-family="{st.font_family}">'
-            f'<rect x="{vb[0]:.1f}" y="{vb[1]:.1f}" width="{vb[2]:.1f}" '
-            f'height="{vb[3]:.1f}" fill="white"/>'
+            f'<rect x="{minx:.1f}" y="{miny:.1f}" width="{width:.1f}" '
+            f'height="{height:.1f}" fill="white"/>'
         )
-        return header + "\n" + "\n".join(body) + "\n</svg>"
+        block = [header]
+        if defs:
+            block.append("<defs>" + "".join(defs) + "</defs>")
+        block.extend(body)
+        return "\n".join(block) + "\n</svg>"
 
-    def _curved_label(self, feat: Feature, mid: int) -> str:
-        """Feature name set along its arc, flipped where it would read upside down."""
+    def _inline_label(
+        self,
+        feat: Feature,
+        index: int,
+        color: str,
+        length: int,
+        defs: list[str],
+    ) -> str | None:
+        """Set a feature's name along its own arc, or decline if it will not fit.
+
+        Declining is the point of this method.  A name crammed onto an arc
+        shorter than the name is what produces the overlapping, unreadable
+        maps that other tools accept; here the caller sends the name to the
+        label ring instead.
+        """
         st = self.st
-        t = self.theta(mid)
-        upside_down = math.sin(t) < 0
-        r_mid = self.track_radius(feat)
-        offset = st.feature_thickness / 2 + 11
-        r = r_mid - offset if upside_down else r_mid + offset
-        x, y = self.point(mid, r)
-        deg = math.degrees(t)
-        rot = deg + 90 if upside_down else deg - 90
+        fraction = length / self.n
+        if fraction < st.inline_label_min_fraction:
+            return None
+        r = self.track_radius(feat)
+        extent = TAU * fraction
+        text = feat.display_label
+        needed = _text_width(text, st.feature_font_size, st.glyph_width_ratio) + 12
+        if r * extent < needed:
+            return None
+
+        start, end = feat.start % self.n, feat.end % self.n
+        large = 1 if fraction > 0.5 else 0
+        mid_angle = self.theta((feat.start + length // 2) % self.n)
+        # Text follows the path's own direction, so an arc running clockwise
+        # through the bottom of the circle would come out upside down.  Draw
+        # that one backwards instead.
+        if math.cos(mid_angle) < 0:
+            p1, p2, sweep = self.point(end, r), self.point(start, r), 0
+        else:
+            p1, p2, sweep = self.point(start, r), self.point(end, r), 1
+        path_id = f"arc{index}"
+        defs.append(
+            f'<path id="{path_id}" fill="none" '
+            f'd="M {p1[0]:.2f} {p1[1]:.2f} '
+            f'A {r:.2f} {r:.2f} 0 {large} {sweep} {p2[0]:.2f} {p2[1]:.2f}"/>'
+        )
         return (
-            f'<text x="{x:.1f}" y="{y:.1f}" font-size="{st.feature_font_size}" '
-            f'fill="{TEXT}" text-anchor="middle" dominant-baseline="middle" '
-            f'transform="rotate({rot:.1f} {x:.1f} {y:.1f})">'
-            f"{_esc(feat.display_label)}</text>"
+            f'<text class="feature-label" data-feature="{index}" '
+            f'font-size="{st.feature_font_size}" fill="{_ink_for(color)}" '
+            f'dominant-baseline="middle">'
+            f'<textPath href="#{path_id}" xlink:href="#{path_id}" '
+            f'startOffset="50%" text-anchor="middle">'
+            f"{_esc(text)}</textPath></text>"
         )
 
 
-def _relax(values: list[float], min_gap: float, passes: int = 80) -> list[float]:
-    """Push sorted values apart until each clears its neighbour by min_gap.
-
-    Each overlapping pair is nudged apart by half the overlap, rather than
-    shifting everything below down, so labels stay near their true angular
-    position instead of error accumulating down a crowded column.
-    """
-    ys = list(values)
-    for _ in range(passes):
-        moved = False
-        for i in range(len(ys) - 1):
-            overlap = min_gap - (ys[i + 1] - ys[i])
-            if overlap > 0:
-                ys[i] -= overlap / 2
-                ys[i + 1] += overlap / 2
-                moved = True
-        if not moved:
-            break
-    return ys
+def _pack_rows(spans: list[tuple[float, float]], gap: float = 6.0) -> list[int]:
+    """Assign each span the lowest row in which it clears everything already there."""
+    rows: list[list[tuple[float, float]]] = []
+    out: list[int] = []
+    for lo, hi in spans:
+        for index, members in enumerate(rows):
+            if all(hi + gap <= a or lo - gap >= b for a, b in members):
+                members.append((lo, hi))
+                out.append(index)
+                break
+        else:
+            rows.append([(lo, hi)])
+            out.append(len(rows) - 1)
+    return out
 
 
 def render_map(record: Record, style: MapStyle | None = None, **kw) -> str:
     """Render a record, choosing the right map type for its topology."""
     if record.seq.circular:
         return CircularMap(record, style).render(**kw)
-    raise NotImplementedError("linear maps are not implemented yet")
+    return LinearMap(record, style).render(**kw)
+
+
+class LinearMap:
+    """Render a linear record as a compact sequence-axis SVG."""
+
+    def __init__(self, record: Record, style: MapStyle | None = None) -> None:
+        if record.seq.circular:
+            raise ValueError("LinearMap needs a linear record")
+        self.record = record
+        self.st = style or MapStyle()
+
+    def render(self, sites: list[Site] | None = None, **_kwargs) -> str:
+        st = self.st
+        rec = self.record
+        n = len(rec.seq)
+        left, right = 48.0, 48.0
+        width = 900.0
+        axis_width = width - left - right
+        scale = axis_width / n if n else 1.0
+        row = st.min_label_gap + 2
+
+        def x(pos: int) -> float:
+            return left + pos * scale
+
+        # Cut-site names stack upward from the axis, feature names downward,
+        # each in the lowest row that is still free -- the same rule the
+        # circular map applies around its rings.
+        sites = list(sites or [])
+        site_spans = []
+        for site in sites:
+            px = x(site.label_position(rec.seq))
+            half = _text_width(site.name, st.label_font_size, st.glyph_width_ratio) / 2
+            site_spans.append((px - half, px + half))
+        site_rows = _pack_rows(site_spans)
+
+        feature_spans = []
+        for feature in rec.features:
+            start, end = max(0, feature.start), min(n, feature.end)
+            centre = (x(start) + x(end)) / 2
+            half = max(
+                _text_width(feature.display_label, st.feature_font_size,
+                            st.glyph_width_ratio) / 2,
+                (x(end) - x(start)) / 2,
+            )
+            feature_spans.append((centre - half, centre + half))
+        feature_rows = _pack_rows(feature_spans)
+
+        site_tiers = (max(site_rows) + 1) if site_rows else 0
+        feature_tiers = (max(feature_rows) + 1) if feature_rows else 0
+        axis_y = 52.0 + site_tiers * row + 16
+        features_top = axis_y + 48
+        height = features_top + max(feature_tiers, 1) * (row + 8) + 34
+
+        body = [
+            f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" fill="white"/>',
+            f'<text x="{width / 2:.1f}" y="28" font-size="{st.title_font_size}" '
+            f'fill="{TEXT}" text-anchor="middle" font-weight="600">{_esc(rec.name)}</text>',
+            f'<line x1="{left:.1f}" y1="{axis_y:.1f}" x2="{x(n):.1f}" y2="{axis_y:.1f}" '
+            f'stroke="{BACKBONE}" stroke-width="3"/>',
+            f'<text x="{width / 2:.1f}" y="{height - 12:.1f}" font-size="12" '
+            f'fill="{SUBTLE}" text-anchor="middle">'
+            f'{n:,} bp  {rec.seq.gc_fraction * 100:.1f}% GC</text>',
+        ]
+        for i in range(0, n + 1, max(1, n // 10)):
+            px = x(i)
+            body.append(
+                f'<line x1="{px:.1f}" y1="{axis_y - 5:.1f}" x2="{px:.1f}" '
+                f'y2="{axis_y + 5:.1f}" stroke="{TICK}"/>'
+            )
+            body.append(
+                f'<text x="{px:.1f}" y="{axis_y + 20:.1f}" font-size="{st.tick_font_size}" '
+                f'fill="{TICK}" text-anchor="middle">{i or 1}</text>'
+            )
+
+        for site, tier in zip(sites, site_rows):
+            px = x(site.label_position(rec.seq))
+            top = axis_y - 12 - (site_tiers - tier) * row
+            body.append(
+                f'<line x1="{px:.1f}" y1="{axis_y - 6:.1f}" x2="{px:.1f}" '
+                f'y2="{top + 4:.1f}" stroke="{LEADER}"/>'
+            )
+            body.append(
+                f'<text x="{px:.1f}" y="{top:.1f}" font-size="{st.label_font_size}" '
+                f'fill="{TEXT}" text-anchor="middle">{_esc(site.name)}</text>'
+            )
+
+        for index, feature in enumerate(rec.features):
+            y = features_top + feature_rows[index] * (row + 8)
+            start, end = max(0, feature.start), min(n, feature.end)
+            color = feature.color or STYLE_COLORS.get(feature.style, STYLE_COLORS["misc"])
+            body.append(
+                f'<line class="feature" data-feature="{index}" '
+                f'x1="{x(start):.1f}" y1="{y:.1f}" x2="{x(end):.1f}" y2="{y:.1f}" '
+                f'stroke="{color}" stroke-width="10" stroke-linecap="round"/>'
+            )
+            body.append(
+                f'<text class="feature-label" data-feature="{index}" '
+                f'x="{(x(start) + x(end)) / 2:.1f}" y="{y - 10:.1f}" '
+                f'font-size="{st.feature_font_size}" fill="{TEXT}" text-anchor="middle">'
+                f'{_esc(feature.display_label)}</text>'
+            )
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" '
+            f'height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" '
+            f'font-family="{st.font_family}">'
+            + "".join(body)
+            + "</svg>"
+        )

@@ -1,0 +1,453 @@
+"""JSON views over the engine.
+
+This module turns engine objects into plain dictionaries.  It holds no
+HTTP concerns and no state beyond the open record, so every function here
+is directly testable without starting a server.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from plasmid import (
+    DnaSeq,
+    Feature,
+    Record,
+    digest,
+    find_sites,
+    non_cutters,
+    translate,
+    unique_cutters,
+)
+from plasmid.enzymes import (
+    ENZYMES,
+    VALIDATED_AGAINST,
+    common_set,
+    get as get_enzyme,
+    unverified,
+)
+from plasmid.render import CircularMap, LinearMap
+
+
+def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]:
+    wraps = feature.wraps(record.seq)
+    data: dict[str, Any] = {
+        "index": index,
+        "label": feature.display_label,
+        "type": feature.type,
+        "style": feature.style,
+        "start": feature.start,
+        "end": feature.end,
+        "display_start": feature.start + 1,
+        "display_end": feature.end,
+        "strand": feature.strand,
+        "length": feature.length(record.seq),
+        "wraps_origin": wraps,
+        "qualifiers": {k: list(v) for k, v in feature.qualifiers.items()},
+    }
+    if feature.type == "CDS":
+        protein = feature.translation(record.seq)
+        if protein:
+            data["translation"] = protein
+    return data
+
+
+def feature_sequence_json(record: Record, index: int) -> dict[str, Any]:
+    """One feature's own sequence, ready to read or copy.
+
+    Extraction goes through ``Feature.extract`` rather than slicing the
+    record here: a feature that spans the origin is two slices, and one on
+    the minus strand means nothing until it has been reverse-complemented.
+    Keeping that in the engine is the whole reason the browser does no
+    biology -- a second implementation in JavaScript would drift, and the
+    way it would drift is silently wrong sequence that still looks like DNA.
+
+    ``bases`` is always the feature as read in its own direction, which is
+    what you would order or BLAST.  ``top_strand`` is the same span as the
+    record stores it; for a minus-strand feature the two differ, and which
+    one is on screen is not a detail.
+    """
+    if not 0 <= index < len(record.features):
+        raise IndexError(f"no feature {index}")
+    feature = record.features[index]
+    data = feature_json(record, index, feature)
+    bases = feature.extract(record.seq)
+    data["bases"] = bases
+    data["top_strand"] = record.seq.subseq(feature.start, feature.end)
+    data["gc_fraction"] = round(DnaSeq(bases).gc_fraction, 4)
+    if feature.type == "CDS":
+        # A CDS whose length is not a multiple of three cannot translate
+        # cleanly, and the reader should be told rather than left to count.
+        data["codon_complete"] = len(bases) % 3 == 0
+    return data
+
+
+def record_json(record: Record) -> dict[str, Any]:
+    seq = record.seq
+    return {
+        "name": record.name,
+        "description": record.description,
+        "accession": record.accession,
+        "length": len(seq),
+        "circular": seq.circular,
+        "gc_fraction": round(seq.gc_fraction, 4),
+        "metadata": dict(record.metadata),
+        "features": [
+            feature_json(record, i, f) for i, f in enumerate(record.features)
+        ],
+    }
+
+
+def site_json(record: Record, site) -> dict[str, Any]:
+    return {
+        "name": site.name,
+        "position": site.label_position(record.seq),
+        "display_position": site.label_position(record.seq) + 1,
+        "strand": site.strand,
+        "top_cut": site.top_cut,
+        "bottom_cut": site.bottom_cut,
+        "overhang": site.overhang_seq(record.seq),
+        "end_type": site.enzyme.end_type,
+        "verified": site.enzyme.verified,
+    }
+
+
+def _resolve(names: list[str] | None):
+    """Turn a list of enzyme names into Enzyme objects, ignoring unknowns."""
+    if not names:
+        return common_set()
+    out = []
+    for name in names:
+        try:
+            out.append(get_enzyme(name))
+        except KeyError:
+            continue
+    return out
+
+
+def sites_json(record: Record, names: list[str] | None = None) -> dict[str, Any]:
+    enzymes = _resolve(names)
+    sites = find_sites(record.seq, enzymes)
+    uniques = unique_cutters(record.seq, enzymes)
+    return {
+        "sites": [site_json(record, s) for s in sites],
+        "unique": [site_json(record, s) for s in uniques],
+        # non_cutters already returns names.
+        "non_cutters": non_cutters(record.seq, enzymes),
+    }
+
+
+def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
+    enzymes = _resolve(names)
+    fragments = digest(record.seq, enzymes)
+    return {
+        "enzymes": [e.name for e in enzymes],
+        "uncut": not fragments,
+        "fragments": [
+            {
+                "start": f.start,
+                "end": f.end,
+                "length": f.length,
+                "left_enzyme": f.left_enzyme,
+                "right_enzyme": f.right_enzyme,
+                "wraps_origin": f.wraps_origin,
+            }
+            for f in fragments
+        ],
+        # Gel order: a lane runs largest at the top.
+        "bands": sorted((f.length for f in fragments), reverse=True),
+    }
+
+
+def enzyme_catalogue() -> dict[str, Any]:
+    """Every enzyme, with the verification state the README insists we show."""
+    return {
+        "enzymes": [
+            {
+                "name": e.name,
+                "site": e.site,
+                "end_type": e.end_type,
+                "verified": e.verified,
+                "type_iis": e.cuts_outside_site,
+                "blocked_by": list(e.blocked_by),
+                "isoschizomers": list(e.isoschizomers),
+            }
+            for e in sorted(ENZYMES.values(), key=lambda x: x.name.lower())
+        ],
+        "default_selection": [e.name for e in common_set()],
+        "unverified_count": len(unverified()),
+        "total": len(ENZYMES),
+        "validated_against": VALIDATED_AGAINST,
+    }
+
+
+def sequence_json(record: Record, start: int = 0, end: int | None = None) -> dict[str, Any]:
+    seq = record.seq
+    end = len(seq) if end is None else end
+    start = max(0, min(start, len(seq)))
+    end = max(start, min(end, len(seq)))
+    bases = seq.bases[start:end]
+    return {
+        "start": start,
+        "end": end,
+        "bases": bases,
+        "frames": [translate(bases[offset:]) for offset in range(3)],
+    }
+
+
+def linear_view(record: Record) -> Record:
+    """A linear copy of a circular record, opened at the origin.
+
+    Showing a plasmid linearly means choosing a cut point, and the origin is
+    the only non-arbitrary one.  A feature crossing that point cannot be one
+    span on a linear molecule, so it is clipped to the part before the
+    origin and marked, rather than dropped or drawn wrongly.
+    """
+    if not record.seq.circular:
+        return record
+
+    length = len(record.seq)
+    linear_seq = DnaSeq(record.seq.bases, circular=False, name=record.seq.name)
+
+    features: list[Feature] = []
+    for feature in record.features:
+        if feature.start > feature.end:
+            qualifiers = dict(feature.qualifiers)
+            qualifiers.setdefault(
+                "note",
+                [f"clipped for linear display; continues 1..{feature.end}"],
+            )
+            features.append(
+                Feature(
+                    start=feature.start,
+                    end=length,
+                    strand=feature.strand,
+                    type=feature.type,
+                    label=feature.display_label,
+                    qualifiers=qualifiers,
+                    color=feature.color,
+                )
+            )
+        else:
+            features.append(feature)
+
+    return Record(
+        linear_seq,
+        features,
+        description=record.description,
+        accession=record.accession,
+        metadata=dict(record.metadata),
+    )
+
+
+def map_svg(record: Record, names: list[str] | None = None, linear: bool = False) -> str:
+    enzymes = _resolve(names)
+    sites = unique_cutters(record.seq, enzymes)
+    if linear or not record.seq.circular:
+        return LinearMap(linear_view(record)).render(sites=sites)
+    return CircularMap(record).render(sites=sites)
+
+
+# ---------------------------------------------------------------------------
+# Auto-annotation
+# ---------------------------------------------------------------------------
+
+
+def annotate_json(record: Record, replace: bool = True) -> dict[str, Any]:
+    """Run auto-annotation and report what was added."""
+    from plasmid.annotate import annotate as run_annotate
+
+    added = run_annotate(record, replace=replace)
+    return {
+        "added": len(added),
+        "features": [
+            {"label": f.label, "type": f.type,
+             "start": f.start, "end": f.end, "strand": f.strand}
+            for f in added
+        ],
+        "record": record_json(record),
+        # The built-in library is short elements only; say so rather than
+        # letting a user think nothing was found means nothing is there.
+        "library_note": (
+            "Built-in library covers short standard elements (promoters, "
+            "tags, recombinase and priming sites). Long elements such as "
+            "CMV, AmpR or an origin need a library built from GenBank files "
+            "you trust."
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Primers
+# ---------------------------------------------------------------------------
+
+
+def _primer_json(primer, conditions) -> dict[str, Any]:
+    value = primer.tm(conditions)
+    return {
+        "seq": primer.seq,
+        "full": primer.full,
+        "tail": primer.tail,
+        "length": primer.length,
+        "tm": None if value != value else round(value, 1),   # NaN -> null
+        "gc": round(primer.gc, 3),
+        "gc_clamp": primer.gc_clamp,
+        "self_dimer": primer.self_dimer,
+        "hairpin": primer.hairpin,
+        "warnings": primer.warnings(conditions),
+        "start": primer.start,
+        "strand": primer.strand,
+    }
+
+
+def design_json(
+    record: Record,
+    start: int,
+    end: int,
+    forward_tail: str = "",
+    reverse_tail: str = "",
+    limit: int = 5,
+) -> dict[str, Any]:
+    from plasmid import primers as primer_module
+
+    conditions = primer_module.DEFAULT_CONDITIONS
+    pairs = primer_module.design_primers(
+        record.seq, start, end,
+        forward_tail=forward_tail, reverse_tail=reverse_tail, limit=limit,
+    )
+    return {
+        "conditions": str(conditions),
+        "region": {"start": start, "end": end,
+                   "display_start": start + 1, "display_end": end},
+        "pairs": [
+            {
+                "forward": _primer_json(pair.forward, conditions),
+                "reverse": _primer_json(pair.reverse, conditions),
+                "product_length": pair.product_length,
+                "tm_difference": round(pair.tm_difference, 2),
+                "penalty": round(pair.penalty, 2),
+            }
+            for pair in pairs
+        ],
+    }
+
+
+def pcr_json(record: Record, forward: str, reverse: str) -> dict[str, Any]:
+    from plasmid import primers as primer_module
+
+    products = primer_module.pcr(record.seq, forward, reverse)
+    return {
+        "products": [
+            {
+                "length": len(product),
+                "start": product.start,
+                "end": product.end,
+                "display_start": product.start + 1,
+                "forward_mismatches": product.forward.mismatches,
+                "reverse_mismatches": product.reverse.mismatches,
+                "forward_tail": product.forward.tail,
+                "reverse_tail": product.reverse.tail,
+            }
+            for product in products
+        ],
+        "count": len(products),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Cloning
+# ---------------------------------------------------------------------------
+
+
+def fragments_json(record: Record, names: list[str]) -> dict[str, Any]:
+    from plasmid import cloning
+
+    fragments = cloning.restriction_fragments(record.seq, _resolve(names))
+    return {
+        "fragments": [
+            {
+                "name": fragment.name,
+                "length": len(fragment),
+                "left": {"overhang": fragment.left.overhang,
+                         "kind": fragment.left.kind,
+                         "enzyme": fragment.left.enzyme},
+                "right": {"overhang": fragment.right.overhang,
+                          "kind": fragment.right.kind,
+                          "enzyme": fragment.right.enzyme},
+            }
+            for fragment in fragments
+        ]
+    }
+
+
+def ligate_json(record: Record, names: list[str]) -> dict[str, Any]:
+    from plasmid import cloning
+
+    fragments = cloning.restriction_fragments(record.seq, _resolve(names))
+    products = cloning.ligate(fragments, circular=True)
+    return {
+        "input_fragments": len(fragments),
+        "products": [
+            {"length": len(p.seq), "circular": p.circular,
+             "order": list(p.order), "orientations": list(p.orientations)}
+            for p in products
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Sanger clone validation
+# ---------------------------------------------------------------------------
+
+
+def validate_json(record: Record, reads: list[tuple[str, bytes]]) -> dict[str, Any]:
+    """Check uploaded .ab1 traces against the open construct."""
+    from plasmid.align import differences_as_features, validate_clone
+    from plasmid.io_ab1 import Ab1Error, read_ab1_bytes
+
+    traces = []
+    failures: list[dict[str, str]] = []
+    for name, blob in reads:
+        try:
+            trace = read_ab1_bytes(blob, name)
+            if not trace.sample_name:
+                trace.sample_name = name
+            traces.append(trace)
+        except Ab1Error as exc:
+            failures.append({"name": name, "error": str(exc)})
+
+    report = validate_clone(record, traces)
+    return {
+        "passed": report.passed,
+        "coverage": round(report.coverage_fraction(), 4),
+        "unreadable": failures,
+        "results": [
+            {
+                "name": result.name,
+                "passed": result.passed,
+                "note": result.note,
+                "trimmed_length": result.trimmed_length,
+                "mean_quality": round(result.mean_quality, 1),
+                "aligned": result.alignment is not None,
+                "ref_start": result.alignment.ref_start if result.alignment else None,
+                "ref_end": result.alignment.ref_end if result.alignment else None,
+                "strand": result.alignment.strand if result.alignment else None,
+                "identity": (round(result.alignment.identity, 4)
+                             if result.alignment else None),
+                "differences": [
+                    {
+                        "kind": d.kind,
+                        "position": d.ref_position,
+                        "display_position": d.ref_position + 1,
+                        "ref_base": d.ref_base,
+                        "read_base": d.read_base,
+                        "quality": d.quality,
+                        "confident": d.is_confident,
+                        "describe": d.describe(),
+                    }
+                    for d in result.differences
+                ],
+            }
+            for result in report.results
+        ],
+    }

@@ -266,6 +266,35 @@ if __name__ == "__main__":
     unittest.main(verbosity=2)
 
 
+class TestGenBankAndLinearMap(unittest.TestCase):
+    def test_genbank_round_trip(self):
+        from plasmid import read_genbank, write_genbank
+        from plasmid.features import Feature, Record
+        seq = DnaSeq("ATGCGTTAACCGT", circular=True, name="pTEST")
+        rec = Record(
+            seq,
+            [Feature(0, 6, strand=1, type="CDS", qualifiers={"gene": ["foo"]})],
+            description="test plasmid",
+            accession="TEST01",
+        )
+        parsed = read_genbank(write_genbank(rec))
+        self.assertEqual(parsed.seq.bases, rec.seq.bases)
+        self.assertTrue(parsed.seq.circular)
+        self.assertEqual(parsed.features[0].start, 0)
+        self.assertEqual(parsed.features[0].end, 6)
+        self.assertEqual(parsed.features[0].qualifiers["gene"], ["foo"])
+
+    def test_linear_map_is_valid_svg(self):
+        import xml.etree.ElementTree as ET
+        from plasmid.features import Feature, Record
+        from plasmid.render import render_map
+        rec = Record(
+            DnaSeq("ACGTACGT", circular=False, name="linear"),
+            [Feature(1, 5, label="insert")],
+        )
+        ET.fromstring(render_map(rec))
+
+
 class TestRender(unittest.TestCase):
     def _demo(self):
         import pathlib, sys
@@ -305,21 +334,58 @@ class TestRender(unittest.TestCase):
             self.assertIn(feat.display_label, svg, feat.display_label)
 
     def test_labels_do_not_overlap(self):
-        """Every label in a column must clear its neighbour."""
-        from plasmid.render import CircularMap, MapStyle
+        """No two label boxes may intersect, on any ring."""
+        from plasmid.render import CircularMap, _Label
         rec = self._demo()
         cmap = CircularMap(rec)
-        from plasmid.render import _Label
-        labels = [_Label(p, f"L{p}", 200) for p in range(0, len(rec.seq), 97)]
+        labels = [_Label(p, f"EcoRV ({p})", 200) for p in range(0, len(rec.seq), 97)]
         placed = cmap._place_labels(labels)
-        for side in (1, -1):
-            ys = sorted(la.y for la in placed if la.side == side)
-            gaps = [b - a for a, b in zip(ys, ys[1:])]
-            if gaps:
-                self.assertGreaterEqual(
-                    min(gaps), cmap.st.min_label_gap - 1e-6,
-                    "labels overlap after relaxation",
+        for i, a in enumerate(placed):
+            for b in placed[i + 1:]:
+                overlaps = (a.x0 < b.x1 and b.x0 < a.x1
+                            and a.y0 < b.y1 and b.y0 < a.y1)
+                self.assertFalse(
+                    overlaps,
+                    f"{a.text!r} and {b.text!r} overlap after layout",
                 )
+
+    def test_label_order_follows_the_circle(self):
+        """Leaders cannot cross if labels keep the angular order of their anchors.
+
+        The leaders run between two concentric circles; chords between
+        concentric circles whose endpoints are in the same cyclic order
+        never intersect, so this ordering property *is* the no-crossing
+        guarantee.  Testing it is cheaper and sharper than testing for
+        intersections after the fact.
+        """
+        from plasmid.render import CircularMap, _Label
+        rec = self._demo()
+        cmap = CircularMap(rec)
+        labels = [_Label(p, f"site ({p})", 200) for p in range(0, len(rec.seq), 53)]
+        placed = cmap._place_labels(labels)
+        # The sequence is opened at the widest empty arc, so the anchors are
+        # in cyclic order: ascending, with exactly one wrap.
+        anchors = [cmap.theta(la.pos) for la in placed]
+        descents = sum(1 for a, b in zip(anchors, anchors[1:]) if b < a)
+        self.assertLessEqual(descents, 1, "anchors are not in cyclic order")
+        angles = [la.angle for la in placed]
+        self.assertEqual(angles, sorted(angles), "layout reordered the labels")
+
+    def test_a_name_too_long_for_its_arc_moves_outside(self):
+        """A feature whose name will not fit on its arc is labelled on the ring."""
+        import re as _re
+        from plasmid.features import Feature, Record
+        from plasmid.render import CircularMap
+        from plasmid.seq import DnaSeq
+        seq = DnaSeq("AT" * 1500, circular=True, name="p")
+        long_name = "an extremely long feature name that cannot possibly fit"
+        rec = Record(seq, [Feature(0, 150, label=long_name)])
+        svg = CircularMap(rec).render(sites=[])
+        self.assertIn(long_name, svg)
+        self.assertNotIn("<textPath", svg)
+        # Short name, same arc: now it fits and is set along the feature.
+        rec = Record(seq, [Feature(0, 450, label="ori")])
+        self.assertIn("<textPath", CircularMap(rec).render(sites=[]))
 
     def test_canvas_contains_all_label_text(self):
         """Nothing may be clipped: the viewBox must cover every label."""
@@ -335,3 +401,278 @@ class TestRender(unittest.TestCase):
             self.assertLessEqual(x, minx + w + 1)
             self.assertGreaterEqual(y, miny - 1)
             self.assertLessEqual(y, miny + h + 1)
+
+    def test_canvas_contains_whole_label_boxes(self):
+        """Not just the anchor point: the last glyph must be inside too.
+
+        The anchor-point check above passes happily while a long enzyme name
+        runs off the right-hand edge, which is exactly the failure this
+        guards against.
+        """
+        import re as _re
+        from plasmid.render import CircularMap, _text_width
+        rec = self._demo()
+        cmap = CircularMap(rec)
+        svg = cmap.render()
+        st = cmap.st
+        minx, miny, w, h = [
+            float(v) for v in _re.search(r'viewBox="([^"]+)"', svg).group(1).split()
+        ]
+        pattern = _re.compile(
+            r'<text[^>]* x="(-?[\d.]+)" y="(-?[\d.]+)"[^>]*'
+            r'text-anchor="(start|middle|end)"[^>]*>([^<]*)</text>'
+        )
+        found = 0
+        for m in pattern.finditer(svg):
+            x, y, anchor, text = (float(m.group(1)), float(m.group(2)),
+                                  m.group(3), m.group(4))
+            if not text.strip():
+                continue
+            found += 1
+            width = _text_width(text, st.label_font_size, st.glyph_width_ratio)
+            x0 = {"start": x, "middle": x - width / 2, "end": x - width}[anchor]
+            self.assertGreaterEqual(x0, minx, f"{text!r} runs off the left edge")
+            self.assertLessEqual(x0 + width, minx + w,
+                                 f"{text!r} runs off the right edge")
+            self.assertGreaterEqual(y - st.label_font_size, miny, text)
+            self.assertLessEqual(y + st.label_font_size, miny + h, text)
+        self.assertGreater(found, 10, "no labels were checked")
+
+    def test_a_cut_site_leader_starts_on_the_molecule(self):
+        """A site in a bare stretch anchors at the backbone, not in white space."""
+        from plasmid.features import Feature, Record
+        from plasmid.render import CircularMap
+        from plasmid.seq import DnaSeq
+        seq = DnaSeq("ATGC" * 500, circular=True, name="p")
+        # One feature, parked on an outer track, far from position 100.
+        rec = Record(seq, [Feature(0, 400, label="big"), Feature(100, 300, label="in")])
+        cmap = CircularMap(rec)
+        self.assertGreater(cmap.outer_radius, cmap.st.backbone_radius + 20)
+        bare = cmap.radius_at(1200)
+        self.assertLess(bare, cmap.outer_radius,
+                        "leader would start outside the outermost track")
+        self.assertAlmostEqual(bare, cmap.st.backbone_radius + 4)
+        covered = cmap.radius_at(200)
+        self.assertAlmostEqual(covered, cmap.outer_radius)
+
+
+class TestGenBankIO(unittest.TestCase):
+    """GenBank import/export, with attention to the plasmid-specific cases."""
+
+    @staticmethod
+    def _plasmid(bases_len=600):
+        from plasmid.seq import DnaSeq
+        from plasmid.features import Feature, Record
+        import random
+        rng = random.Random(7)
+        bases = "".join(rng.choice("ACGT") for _ in range(bases_len))
+        seq = DnaSeq(bases, circular=True, name="pTEST")
+        return Record(seq, [], description="Synthetic test plasmid")
+
+    def test_round_trip_preserves_sequence_and_topology(self):
+        from plasmid.io_genbank import read_genbank, write_genbank
+        rec = self._plasmid()
+        back = read_genbank(write_genbank(rec))
+        self.assertEqual(back.seq.bases, rec.seq.bases)
+        self.assertTrue(back.seq.circular)
+        self.assertEqual(back.name, "pTEST")
+
+    def test_origin_spanning_feature_survives_round_trip(self):
+        """join(500..600,1..80) is how GenBank writes a feature over the origin.
+
+        The previous parser rejected this form and dropped the feature
+        without a word, which on a plasmid loses exactly the annotations
+        most worth keeping.
+        """
+        from plasmid.features import Feature
+        from plasmid.io_genbank import read_genbank, write_genbank
+        rec = self._plasmid()
+        rec.add(Feature(500, 80, strand=1, type="rep_origin",
+                        qualifiers={"label": ["ori"]}))
+
+        text = write_genbank(rec)
+        self.assertIn("join(501..600,1..80)", text)
+
+        back = read_genbank(text)
+        self.assertEqual(len(back.features), 1)
+        f = back.features[0]
+        self.assertEqual((f.start, f.end), (500, 80))
+        self.assertTrue(f.wraps(back.seq))
+        self.assertEqual(f.length(back.seq), 180)
+
+    def test_two_exon_join_is_not_mistaken_for_an_origin_wrap(self):
+        """A real multi-segment join keeps outer bounds and records itself."""
+        from plasmid.io_genbank import read_genbank, ORIGINAL_LOCATION
+        rec = self._plasmid()
+        body = (
+            "LOCUS       pTEST              600 bp    DNA     circular SYN\n"
+            "FEATURES             Location/Qualifiers\n"
+            "     CDS             join(100..200,300..400)\n"
+            '                     /product="spliced thing"\n'
+            "ORIGIN\n"
+            + "".join(
+                f"{i + 1:>9} " + rec.seq.bases[i:i + 60].lower() + "\n"
+                for i in range(0, 600, 60)
+            )
+            + "//\n"
+        )
+        back = read_genbank(body)
+        f = back.features[0]
+        self.assertEqual((f.start, f.end), (99, 400))
+        self.assertFalse(f.wraps(back.seq))
+        self.assertEqual(f.qualifiers[ORIGINAL_LOCATION],
+                         ["join(100..200,300..400)"])
+
+    def test_complement_and_partial_bounds(self):
+        from plasmid.io_genbank import _parse_location
+        self.assertEqual(_parse_location("complement(10..20)").strand, -1)
+        self.assertEqual(_parse_location("complement(10..20)").segments, ((9, 20),))
+        self.assertEqual(_parse_location("<1..500").segments, ((0, 500),))
+        self.assertEqual(_parse_location("100..>500").segments, ((99, 500),))
+        self.assertEqual(_parse_location("417").segments, ((416, 417),))
+
+    def test_translation_is_not_corrupted_by_line_wrapping(self):
+        """A /translation wraps mid-sequence: rejoining must not insert spaces."""
+        from plasmid.io_genbank import read_genbank, write_genbank
+        from plasmid.features import Feature
+        rec = self._plasmid()
+        protein = "MKVLIEAGRTQ" * 12          # long enough to wrap
+        rec.add(Feature(0, 396, strand=1, type="CDS",
+                        qualifiers={"translation": [protein]}))
+        back = read_genbank(write_genbank(rec))
+        self.assertEqual(back.features[0].qualifiers["translation"][0], protein)
+
+    def test_note_wrapping_restores_word_spaces(self):
+        from plasmid.io_genbank import read_genbank, write_genbank
+        from plasmid.features import Feature
+        rec = self._plasmid()
+        note = " ".join(["resistance marker conferring ampicillin tolerance"] * 4)
+        rec.add(Feature(10, 300, type="misc_feature",
+                        qualifiers={"note": [note]}))
+        back = read_genbank(write_genbank(rec))
+        self.assertEqual(back.features[0].qualifiers["note"][0], note)
+
+    def test_unparsable_location_is_kept_not_dropped(self):
+        from plasmid.io_genbank import read_genbank, ORIGINAL_LOCATION
+        rec = self._plasmid()
+        body = (
+            "LOCUS       pTEST              600 bp    DNA     circular SYN\n"
+            "FEATURES             Location/Qualifiers\n"
+            "     misc_feature    some-nonsense-location\n"
+            "ORIGIN\n"
+            + "".join(
+                f"{i + 1:>9} " + rec.seq.bases[i:i + 60].lower() + "\n"
+                for i in range(0, 600, 60)
+            )
+            + "//\n"
+        )
+        back = read_genbank(body)
+        self.assertEqual(len(back.features), 1)
+        self.assertIn(ORIGINAL_LOCATION, back.features[0].qualifiers)
+
+    def test_digest_is_unchanged_by_a_genbank_round_trip(self):
+        """The invariant that matters: I/O must not move a single cut."""
+        from plasmid.digest import digest
+        from plasmid.enzymes import common_set
+        from plasmid.io_genbank import read_genbank, write_genbank
+        rec = self._plasmid(3000)
+        enzymes = common_set()
+        before = digest(rec.seq, enzymes)
+        after = digest(read_genbank(write_genbank(rec)).seq, enzymes)
+        self.assertEqual([f.length for f in before], [f.length for f in after])
+        self.assertTrue(before, "the test construct should be cut at all")
+
+
+class TestRebaseValidator(unittest.TestCase):
+    """Regression tests for tools/validate_enzymes.py.
+
+    All three bugs below made a correct enzyme table look wrong, which is
+    the failure mode that wastes the most time: it sends you editing cut
+    positions that were already right.
+    """
+
+    @staticmethod
+    def _tool():
+        import importlib.util, pathlib, sys
+        root = pathlib.Path(__file__).resolve().parent.parent
+        spec = importlib.util.spec_from_file_location(
+            "validate_enzymes", root / "tools" / "validate_enzymes.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["validate_enzymes"] = module
+        spec.loader.exec_module(module)
+        return module
+
+    def test_type_iis_strand_pair_is_combined(self):
+        """REBASE writes a Type IIS enzyme as two lines, one per strand.
+
+        Keyed by name the second overwrote the first, leaving only the
+        complementary-strand form, so BsaI/Esp3I/SapI appeared to disagree.
+        """
+        tool = self._tool()
+        self.assertEqual(
+            tool.parse_entry(["CGTCTCN^", "^NNNNNGAGACG"]), ("CGTCTC", 7, 11)
+        )
+        self.assertEqual(
+            tool.parse_entry(["GCTCTTCN^", "^NNNNGAAGAGC"]), ("GCTCTTC", 8, 11)
+        )
+        self.assertEqual(
+            tool.parse_entry(["GGTCTCN^", "^NNNNNGAGACC"]), ("GGTCTC", 7, 11)
+        )
+
+    def test_prototype_in_parentheses_does_not_hide_the_site(self):
+        """'Acc65I (KpnI)   G^GTACC' -- the site is the last field."""
+        import tempfile, pathlib
+        tool = self._tool()
+        text = (
+            "REBASE version 612                        bionet.612\n"
+            " \n"
+            "Acc65I (KpnI)                     G^GTACC\n"
+            "EcoRV                             GAT^ATC\n"
+            "Esp3I                             CGTCTCN^\n"
+            "Esp3I                             ^NNNNNGAGACG\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "link_bionet"
+            path.write_text(text, encoding="utf-8")
+            reference = tool.read_bionet(path)
+
+        self.assertIn("Acc65I", reference)
+        self.assertEqual(tool.parse_entry(reference["Acc65I"]), ("GGTACC", 1, 5))
+        # EcoRV has no 'I' in its name: the old name pattern excluded it.
+        self.assertIn("EcoRV", reference)
+        self.assertEqual(tool.parse_entry(reference["EcoRV"]), ("GATATC", 3, 3))
+        self.assertEqual(len(reference["Esp3I"]), 2)
+
+    def test_header_lines_are_not_read_as_enzymes(self):
+        import tempfile, pathlib
+        tool = self._tool()
+        text = (
+            "REBASE version 612                        bionet.612\n"
+            "Rich Roberts                                    Nov 30 2026\n"
+            "EcoRI                             G^AATTC\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "link_bionet"
+            path.write_text(text, encoding="utf-8")
+            reference = tool.read_bionet(path)
+        self.assertEqual(list(reference), ["EcoRI"])
+
+    def test_explicit_offset_notation_still_parses(self):
+        tool = self._tool()
+        self.assertEqual(tool.parse_entry(["GGTCTC(1/5)"]), ("GGTCTC", 7, 11))
+        self.assertEqual(tool.parse_entry(["G^AATTC"]), ("GAATTC", 1, 5))
+
+
+class TestEnzymeTableProvenance(unittest.TestCase):
+    def test_every_verified_entry_names_its_reference(self):
+        from plasmid.enzymes import ENZYMES, VALIDATED_AGAINST
+        if any(e.verified for e in ENZYMES.values()):
+            self.assertIn("REBASE", VALIDATED_AGAINST)
+
+    def test_table_is_internally_consistent(self):
+        from plasmid.enzymes import ENZYMES
+        for enzyme in ENZYMES.values():
+            self.assertGreater(len(enzyme.site), 0, enzyme.name)
+            self.assertGreaterEqual(enzyme.cut_top, 0, enzyme.name)
+            self.assertGreaterEqual(enzyme.cut_bottom, 0, enzyme.name)

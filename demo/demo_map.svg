@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="998" height="642" viewBox="-499.1 -321.1 998.1 642.2" font-family="Helvetica, Arial, sans-serif"><rect x="-499.1" y="-321.1" width="998.1" height="642.2" fill="white"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="783" height="668" viewBox="-398.4 -333.9 783.2 667.8" font-family="Helvetica, Arial, sans-serif"><rect x="-398.4" y="-333.9" width="783.2" height="667.8" fill="white"/>
+<defs><path id="arc4" fill="none" d="M 143.93 -152.92 A 210.00 210.00 0 0 1 156.49 140.04"/><path id="arc3" fill="none" d="M 176.24 157.71 A 236.50 236.50 0 0 0 217.74 -92.31"/><path id="arc9" fill="none" d="M -198.58 68.31 A 210.00 210.00 0 0 1 -166.88 -127.47"/><path id="arc7" fill="none" d="M -169.75 123.63 A 210.00 210.00 0 0 0 -6.96 209.88"/><path id="arc0" fill="none" d="M 0.00 -210.00 A 210.00 210.00 0 0 1 130.88 -164.23"/><path id="arc10" fill="none" d="M -147.90 -149.08 A 210.00 210.00 0 0 1 -22.75 -208.76"/><path id="arc2" fill="none" d="M 180.25 -191.51 A 263.00 263.00 0 0 1 242.14 -102.65"/></defs>
 <circle cx="0" cy="0" r="210.0" fill="none" stroke="#333333" stroke-width="1.6"/>
 <g stroke="#9aa0a6" stroke-width="1">
 <line x1="0.0" y1="-205.0" x2="0.0" y2="-213.0"/>
@@ -25,48 +26,49 @@
 <text x="-168.7" y="-77.1" font-size="9.0" fill="#9aa0a6" text-anchor="middle" dominant-baseline="middle">4500</text>
 <text x="-100.3" y="-156.1" font-size="9.0" fill="#9aa0a6" text-anchor="middle" dominant-baseline="middle">5000</text>
 <path d="M 0 -217.0 L -5 -209.0 L 5 -209.0 Z" fill="#333333"><title>position 1</title></path>
-<path d="M 151.81 -161.29 A 221.50 221.50 0 0 1 176.56 133.75 L 156.49 140.04 L 158.23 119.86 A 198.50 198.50 0 0 0 136.05 -144.54 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>heavy chain - CDS, 1353 bp, + strand, 662..2014</title></path>
-<path d="M 228.33 -96.80 A 248.00 248.00 0 0 1 197.68 149.75 L 176.24 157.71 L 179.35 135.86 A 225.00 225.00 0 0 0 207.15 -87.82 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>IgG1 CH1-CH2-CH3 - CDS, 990 bp, + strand, 1025..2014</title></path>
-<path d="M -198.58 68.31 L -214.64 54.72 A 221.50 221.50 0 0 1 -176.02 -134.46 L -157.74 -120.49 A 198.50 198.50 0 0 0 -192.35 49.04 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>AmpR - CDS, 861 bp, - strand, 3836..4696</title></path>
-<path d="M -6.96 209.88 L -25.37 220.04 A 221.50 221.50 0 0 1 -179.05 130.40 L -160.46 116.86 A 198.50 198.50 0 0 0 -22.74 197.19 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>NeoR/KanR - CDS, 795 bp, - strand, 2780..3574</title></path>
-<path d="M 0.00 -221.50 A 221.50 221.50 0 0 1 123.45 -183.91 L 130.88 -164.23 L 110.63 -164.81 A 198.50 198.50 0 0 0 0.00 -198.50 Z" fill="#d98f3c" fill-opacity="0.9" stroke="#d98f3c" stroke-width="0.5"><title>CMV promoter - promoter, 589 bp, + strand, 1..589</title></path>
-<path d="M -156.00 -157.25 A 221.50 221.50 0 0 1 -41.88 -217.51 L -22.75 -208.76 L -37.53 -194.92 A 198.50 198.50 0 0 0 -139.80 -140.92 Z" fill="#6aa84f" fill-opacity="0.9" stroke="#6aa84f" stroke-width="0.5"><title>ori (pUC) - rep_origin, 589 bp, + strand, 4817..5405</title></path>
-<path d="M 188.14 -199.89 A 274.50 274.50 0 0 1 243.14 -127.41 L 242.14 -102.65 L 222.77 -116.73 A 251.50 251.50 0 0 0 172.37 -183.14 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>VH domain - CDS, 363 bp, + strand, 662..1024</title></path>
-<path d="M 88.39 231.71 A 248.00 248.00 0 0 1 14.30 247.59 L -5.67 236.43 L 12.97 224.63 A 225.00 225.00 0 0 0 80.19 210.22 Z" fill="#6aa84f" fill-opacity="0.9" stroke="#6aa84f" stroke-width="0.5"><title>SV40 promoter/origin - rep_origin, 340 bp, + strand, 2432..2771</title></path>
-<path d="M 203.29 184.45 A 274.50 274.50 0 0 1 168.00 217.09 L 143.45 220.43 L 153.92 198.90 A 251.50 251.50 0 0 0 186.26 169.00 Z" fill="#d98f3c" fill-opacity="0.9" stroke="#d98f3c" stroke-width="0.5"><title>bGH poly(A) signal - polyA_signal, 225 bp, + strand, 2021..2245</title></path>
-<path d="M -212.83 103.13 L -227.32 99.14 A 248.00 248.00 0 0 1 -234.51 80.67 L -212.76 73.19 A 225.00 225.00 0 0 0 -206.24 89.95 Z" fill="#d98f3c" fill-opacity="0.9" stroke="#d98f3c" stroke-width="0.5"><title>AmpR promoter - promoter, 105 bp, - strand, 3731..3835</title></path>
-<path d="M 155.89 -192.88 A 248.00 248.00 0 0 1 164.54 -185.56 L 160.91 -173.32 L 149.28 -168.35 A 225.00 225.00 0 0 0 141.43 -174.99 Z" fill="#c05a5a" fill-opacity="0.9" stroke="#c05a5a" stroke-width="0.5"><title>Ig kappa signal peptide - sig_peptide, 60 bp, + strand, 596..655</title></path>
-<path d="M -3.97 -247.97 A 248.00 248.00 0 0 1 0.19 -248.00 L 2.16 -236.49 L 0.17 -225.00 A 225.00 225.00 0 0 0 -3.60 -224.97 Z" fill="#8e7cc3" fill-opacity="0.9" stroke="#8e7cc3" stroke-width="0.5"><title>seq-F - primer_bind, 22 bp, + strand, 5487..8</title></path>
-<text x="232.3" y="-10.1" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(-2.5 232.3 -10.1)">heavy chain</text>
-<text x="255.5" y="42.4" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(9.4 255.5 42.4)">IgG1 CH1-CH2-CH3</text>
-<text x="-185.1" y="-29.9" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(369.2 -185.1 -29.9)">AmpR</text>
-<text x="-87.7" y="165.7" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(297.9 -87.7 165.7)">NeoR/KanR</text>
-<text x="76.6" y="-219.5" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(-70.8 76.6 -219.5)">CMV promoter</text>
-<text x="-80.8" y="-169.2" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(424.5 -80.8 -169.2)">ori (pUC)</text>
-<text x="234.2" y="-163.3" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(-34.9 234.2 -163.3)">VH domain</text>
-<text x="43.9" y="255.3" font-size="11.0" fill="#1a1a1a" text-anchor="middle" dominant-baseline="middle" transform="rotate(80.2 43.9 255.3)">SV40 promoter/origin</text>
-<g stroke="#9aa0a6" stroke-width="0.9" fill="none">
-<path d="M 172.6 -216.0 L 314.5 -244.3 L 321.5 -244.3"/>
-<path d="M 163.7 -188.9 L 314.5 -229.3 L 321.5 -229.3"/>
-<path d="M 188.4 -202.4 L 314.5 -214.3 L 321.5 -214.3"/>
-<path d="M 205.8 184.6 L 314.5 202.4 L 321.5 202.4"/>
-<path d="M 179.4 210.4 L 314.5 230.6 L 321.5 230.6"/>
-<path d="M 150.5 231.9 L 314.5 254.2 L 321.5 254.2"/>
-<path d="M -0.9 -250.0 L -314.5 -303.1 L -321.5 -303.1"/>
-<path d="M -231.1 95.5 L -314.5 115.8 L -321.5 115.8"/>
-<path d="M -248.1 122.0 L -314.5 133.7 L -321.5 133.7"/>
-<path d="M -7.3 276.4 L -314.5 303.0 L -321.5 303.0"/>
+<path class="feature" data-feature="4" d="M 151.81 -161.29 A 221.50 221.50 0 0 1 176.56 133.75 L 156.49 140.04 L 158.23 119.86 A 198.50 198.50 0 0 0 136.05 -144.54 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>heavy chain - CDS, 1353 bp, + strand, 662..2014</title></path>
+<path class="feature" data-feature="3" d="M 228.33 -96.80 A 248.00 248.00 0 0 1 197.68 149.75 L 176.24 157.71 L 179.35 135.86 A 225.00 225.00 0 0 0 207.15 -87.82 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>IgG1 CH1-CH2-CH3 - CDS, 990 bp, + strand, 1025..2014</title></path>
+<path class="feature" data-feature="9" d="M -198.58 68.31 L -214.64 54.72 A 221.50 221.50 0 0 1 -176.02 -134.46 L -157.74 -120.49 A 198.50 198.50 0 0 0 -192.35 49.04 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>AmpR - CDS, 861 bp, - strand, 3836..4696</title></path>
+<path class="feature" data-feature="7" d="M -6.96 209.88 L -25.37 220.04 A 221.50 221.50 0 0 1 -179.05 130.40 L -160.46 116.86 A 198.50 198.50 0 0 0 -22.74 197.19 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>NeoR/KanR - CDS, 795 bp, - strand, 2780..3574</title></path>
+<path class="feature" data-feature="0" d="M 0.00 -221.50 A 221.50 221.50 0 0 1 123.45 -183.91 L 130.88 -164.23 L 110.63 -164.81 A 198.50 198.50 0 0 0 0.00 -198.50 Z" fill="#d98f3c" fill-opacity="0.9" stroke="#d98f3c" stroke-width="0.5"><title>CMV promoter - promoter, 589 bp, + strand, 1..589</title></path>
+<path class="feature" data-feature="10" d="M -156.00 -157.25 A 221.50 221.50 0 0 1 -41.88 -217.51 L -22.75 -208.76 L -37.53 -194.92 A 198.50 198.50 0 0 0 -139.80 -140.92 Z" fill="#6aa84f" fill-opacity="0.9" stroke="#6aa84f" stroke-width="0.5"><title>ori (pUC) - rep_origin, 589 bp, + strand, 4817..5405</title></path>
+<path class="feature" data-feature="2" d="M 188.14 -199.89 A 274.50 274.50 0 0 1 243.14 -127.41 L 242.14 -102.65 L 222.77 -116.73 A 251.50 251.50 0 0 0 172.37 -183.14 Z" fill="#4a7fb5" fill-opacity="0.9" stroke="#4a7fb5" stroke-width="0.5"><title>VH domain - CDS, 363 bp, + strand, 662..1024</title></path>
+<path class="feature" data-feature="6" d="M 88.39 231.71 A 248.00 248.00 0 0 1 14.30 247.59 L -5.67 236.43 L 12.97 224.63 A 225.00 225.00 0 0 0 80.19 210.22 Z" fill="#6aa84f" fill-opacity="0.9" stroke="#6aa84f" stroke-width="0.5"><title>SV40 promoter/origin - rep_origin, 340 bp, + strand, 2432..2771</title></path>
+<path class="feature" data-feature="5" d="M 203.29 184.45 A 274.50 274.50 0 0 1 168.00 217.09 L 143.45 220.43 L 153.92 198.90 A 251.50 251.50 0 0 0 186.26 169.00 Z" fill="#d98f3c" fill-opacity="0.9" stroke="#d98f3c" stroke-width="0.5"><title>bGH poly(A) signal - polyA_signal, 225 bp, + strand, 2021..2245</title></path>
+<path class="feature" data-feature="8" d="M -212.83 103.13 L -227.32 99.14 A 248.00 248.00 0 0 1 -234.51 80.67 L -212.76 73.19 A 225.00 225.00 0 0 0 -206.24 89.95 Z" fill="#d98f3c" fill-opacity="0.9" stroke="#d98f3c" stroke-width="0.5"><title>AmpR promoter - promoter, 105 bp, - strand, 3731..3835</title></path>
+<path class="feature" data-feature="1" d="M 155.89 -192.88 A 248.00 248.00 0 0 1 164.54 -185.56 L 160.91 -173.32 L 149.28 -168.35 A 225.00 225.00 0 0 0 141.43 -174.99 Z" fill="#c05a5a" fill-opacity="0.9" stroke="#c05a5a" stroke-width="0.5"><title>Ig kappa signal peptide - sig_peptide, 60 bp, + strand, 596..655</title></path>
+<path class="feature" data-feature="11" d="M -3.97 -247.97 A 248.00 248.00 0 0 1 0.19 -248.00 L 2.16 -236.49 L 0.17 -225.00 A 225.00 225.00 0 0 0 -3.60 -224.97 Z" fill="#8e7cc3" fill-opacity="0.9" stroke="#8e7cc3" stroke-width="0.5"><title>seq-F - primer_bind, 22 bp, + strand, 5487..8</title></path>
+<text class="feature-label" data-feature="4" font-size="11.0" fill="#ffffff" dominant-baseline="middle"><textPath href="#arc4" xlink:href="#arc4" startOffset="50%" text-anchor="middle">heavy chain</textPath></text>
+<text class="feature-label" data-feature="3" font-size="11.0" fill="#ffffff" dominant-baseline="middle"><textPath href="#arc3" xlink:href="#arc3" startOffset="50%" text-anchor="middle">IgG1 CH1-CH2-CH3</textPath></text>
+<text class="feature-label" data-feature="9" font-size="11.0" fill="#ffffff" dominant-baseline="middle"><textPath href="#arc9" xlink:href="#arc9" startOffset="50%" text-anchor="middle">AmpR</textPath></text>
+<text class="feature-label" data-feature="7" font-size="11.0" fill="#ffffff" dominant-baseline="middle"><textPath href="#arc7" xlink:href="#arc7" startOffset="50%" text-anchor="middle">NeoR/KanR</textPath></text>
+<text class="feature-label" data-feature="0" font-size="11.0" fill="#1a1a1a" dominant-baseline="middle"><textPath href="#arc0" xlink:href="#arc0" startOffset="50%" text-anchor="middle">CMV promoter</textPath></text>
+<text class="feature-label" data-feature="10" font-size="11.0" fill="#ffffff" dominant-baseline="middle"><textPath href="#arc10" xlink:href="#arc10" startOffset="50%" text-anchor="middle">ori (pUC)</textPath></text>
+<text class="feature-label" data-feature="2" font-size="11.0" fill="#ffffff" dominant-baseline="middle"><textPath href="#arc2" xlink:href="#arc2" startOffset="50%" text-anchor="middle">VH domain</textPath></text>
+<g stroke="#aeb3b8" stroke-width="0.9" fill="none" stroke-linejoin="round">
+<path d="M -0.9 -250.0 L -1.0 -281.5 L 7.9 -310.5 L -4.1 -310.5"/>
+<path d="M 134.8 -168.8 L 175.7 -219.9 L 172.1 -252.2 L 184.1 -252.2"/>
+<path d="M 163.7 -188.9 L 184.3 -212.7 L 194.7 -234.4 L 206.7 -234.4"/>
+<path d="M 147.1 -158.1 L 191.8 -206.1 L 213.6 -216.5 L 225.6 -216.5"/>
+<path d="M 160.8 144.2 L 209.6 188.0 L 222.1 207.3 L 234.1 207.3"/>
+<path d="M 179.4 210.4 L 182.6 214.2 L 192.5 236.3 L 204.5 236.3"/>
+<path d="M 117.6 181.2 L 153.3 236.1 L 160.1 260.4 L 172.1 260.4"/>
+<path d="M 42.3 246.4 L 47.7 277.4 L 43.6 306.0 L 55.6 306.0"/>
+<path d="M -5.7 215.9 L -7.4 281.4 L 0.8 310.4 L -11.2 310.4"/>
+<path d="M -193.8 95.3 L -252.6 124.2 L -269.6 137.0 L -281.6 137.0"/>
+<path d="M -231.1 95.5 L -260.2 107.5 L -278.0 118.6 L -290.0 118.6"/>
 </g>
-<text x="326.5" y="-244.3" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">HindIII (591)</text>
-<text x="326.5" y="-229.3" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">Ig kappa signal peptide</text>
-<text x="326.5" y="-214.3" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">NheI (657)</text>
-<text x="326.5" y="202.4" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">BamHI (2016)</text>
-<text x="326.5" y="230.6" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">bGH poly(A) signal</text>
-<text x="326.5" y="254.2" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">EcoRI (2247)</text>
-<text x="-326.5" y="-303.1" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">seq-F</text>
-<text x="-326.5" y="115.8" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">AmpR promoter</text>
-<text x="-326.5" y="133.7" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">XhoI (3726)</text>
-<text x="-326.5" y="303.0" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">NotI (2774)</text>
+<text class="feature-label" data-feature="11" x="-6.1" y="-310.5" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">seq-F</text>
+<text x="186.1" y="-252.2" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">HindIII (591)</text>
+<text class="feature-label" data-feature="1" x="208.7" y="-234.4" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">Ig kappa signal peptide</text>
+<text x="227.6" y="-216.5" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">NheI (657)</text>
+<text x="236.1" y="207.3" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">BamHI (2016)</text>
+<text class="feature-label" data-feature="5" x="206.5" y="236.3" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">bGH poly(A) signal</text>
+<text x="174.1" y="260.4" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">EcoRI (2247)</text>
+<text class="feature-label" data-feature="6" x="57.6" y="306.0" font-size="12.0" fill="#1a1a1a" text-anchor="start" dominant-baseline="middle">SV40 promoter/origin</text>
+<text x="-13.2" y="310.4" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">NotI (2774)</text>
+<text x="-283.6" y="137.0" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">XhoI (3726)</text>
+<text class="feature-label" data-feature="8" x="-292.0" y="118.6" font-size="12.0" fill="#1a1a1a" text-anchor="end" dominant-baseline="middle">AmpR promoter</text>
 <text x="0" y="-8" font-size="19.0" fill="#1a1a1a" text-anchor="middle" font-weight="600">pKSAS-IgG1-HC</text>
 <text x="0" y="14" font-size="13" fill="#777777" text-anchor="middle">5,500 bp</text>
 <text x="0" y="32" font-size="11" fill="#999" text-anchor="middle">50.7% GC</text>

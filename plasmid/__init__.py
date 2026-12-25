@@ -7,15 +7,66 @@ added is weight in the download and another thing that can break on a lab
 machine that has not seen an update in two years.
 """
 
+# Submodules are imported by name so that `plasmid.align` and
+# `plasmid.annotate` stay the modules.  Their main functions are called
+# `align` and `annotate` too, and re-exporting those here would shadow the
+# modules: `from plasmid import align` would hand back a function, and
+# `plasmid.align.validate_clone` would raise AttributeError.  Import the
+# functions from their own module instead.
+from . import align, annotate, cloning, io_ab1, io_genbank, primers
+from .align import Alignment, CloneReport, Difference, ReadResult, validate_clone
+from .annotate import KnownFeature, find_known, load_library_from_genbank
+from .cloning import (
+    Assembly,
+    End,
+    gibson,
+    golden_gate,
+    ligate,
+    restriction_fragments,
+)
 from .digest import Fragment, Site, digest, find_sites, non_cutters, unique_cutters
-from .enzymes import ENZYMES, Enzyme, common_set
+from .enzymes import ENZYMES, VALIDATED_AGAINST, Enzyme, common_set
 from .features import Feature, Record
+from .io_ab1 import Ab1Error, Trace, read_ab1, read_ab1_bytes
+from .io_genbank import read_genbank, read_genbank_file, write_genbank, write_genbank_file
+from .primers import Conditions, Primer, PrimerPair, design_primers, pcr, tm
 from .seq import DnaSeq, reverse_complement, translate
 
 __version__ = "0.1.0-dev"
 
 __all__ = [
+    "Ab1Error",
+    "Alignment",
+    "Assembly",
+    "CloneReport",
+    "Conditions",
+    "Difference",
     "DnaSeq",
+    "End",
+    "KnownFeature",
+    "Primer",
+    "PrimerPair",
+    "ReadResult",
+    "Trace",
+    "VALIDATED_AGAINST",
+    "align",          # the module
+    "annotate",       # the module
+    "cloning",        # the module
+    "design_primers",
+    "find_known",
+    "gibson",
+    "golden_gate",
+    "ligate",
+    "load_library_from_genbank",
+    "pcr",
+    "io_ab1",         # the module
+    "io_genbank",     # the module
+    "primers",        # the module
+    "read_ab1",
+    "read_ab1_bytes",
+    "restriction_fragments",
+    "tm",
+    "validate_clone",
     "Enzyme",
     "ENZYMES",
     "Feature",
@@ -26,7 +77,11 @@ __all__ = [
     "digest",
     "find_sites",
     "non_cutters",
+    "read_genbank",
+    "read_genbank_file",
     "reverse_complement",
     "translate",
     "unique_cutters",
+    "write_genbank",
+    "write_genbank_file",
 ]

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlasmidStudio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"></span>
+    <h1>PlasmidStudio</h1>
+  </div>
+  <div class="actions">
+    <button id="btn-open" class="btn">Open GenBank…</button>
+    <button id="btn-demo" class="btn ghost">Load demo plasmid</button>
+    <button id="btn-annotate" class="btn ghost" disabled>Auto-annotate</button>
+    <button id="btn-traces" class="btn ghost" disabled>Check clones (.ab1)</button>
+    <button id="btn-export" class="btn ghost" disabled>Export GenBank</button>
+    <input type="file" id="file-input" accept=".gb,.gbk,.genbank,.txt" hidden>
+    <input type="file" id="trace-input" accept=".ab1" multiple hidden>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main id="layout" class="layout">
+
+  <!-- ── left: enzymes ─────────────────────────────────────────── -->
+  <aside class="panel panel-left">
+    <div class="panel-head">
+      <h2>Enzymes</h2>
+      <span id="enzyme-count" class="muted"></span>
+    </div>
+    <input id="enzyme-filter" class="filter" placeholder="Filter enzymes…">
+    <div class="chip-row">
+      <button class="chip" data-preset="common">Common set</button>
+      <button class="chip" data-preset="unique">Unique cutters</button>
+      <button class="chip" data-preset="none">Clear</button>
+    </div>
+    <ul id="enzyme-list" class="enzyme-list"></ul>
+  </aside>
+
+  <!-- ── centre: map ───────────────────────────────────────────── -->
+  <section class="panel panel-centre">
+    <div class="panel-head">
+      <div class="tabs">
+        <button class="tab active" data-view="circular">Circular</button>
+        <button class="tab" data-view="linear">Linear</button>
+        <button class="tab" data-view="sequence">Sequence</button>
+      </div>
+      <span id="record-title" class="muted"></span>
+    </div>
+
+    <div id="map-holder" class="map-holder">
+      <div class="empty">
+        <p>No sequence open.</p>
+        <p class="muted">Open a GenBank file, or load the demo plasmid.</p>
+      </div>
+    </div>
+
+    <div id="sequence-holder" class="sequence-holder" hidden></div>
+  </section>
+
+  <!-- ── right: details ────────────────────────────────────────── -->
+  <aside class="panel panel-right">
+    <div class="panel-head"><h2>Details</h2></div>
+    <div id="summary" class="summary"></div>
+
+    <div class="section">
+      <h3>Digest</h3>
+      <div id="digest" class="digest"><p class="muted">Select enzymes.</p></div>
+    </div>
+
+    <div class="section">
+      <h3>Virtual gel</h3>
+      <div id="gel" class="gel"></div>
+    </div>
+
+    <div class="section">
+      <h3>Primers</h3>
+      <div class="primer-form">
+        <label>from <input id="primer-start" type="number" min="1" value="1"></label>
+        <label>to <input id="primer-end" type="number" min="1" value="500"></label>
+        <button id="btn-design" class="btn ghost small" disabled>Design</button>
+      </div>
+      <div id="primer-results"></div>
+    </div>
+
+    <div class="section">
+      <h3>Clone check</h3>
+      <div id="clone-results"><p class="muted">No traces loaded.</p></div>
+    </div>
+
+    <div class="section">
+      <h3>Features</h3>
+      <p class="muted hint">Click to select, double-click for the sequence.</p>
+      <ul id="feature-list" class="feature-list"></ul>
+    </div>
+  </aside>
+</main>
+
+<!-- Double-clicking a feature, on the map or in the list, opens this. -->
+<dialog id="feature-dialog" class="feature-dialog">
+  <header class="fd-head">
+    <div>
+      <h2 id="fd-title">Feature</h2>
+      <p id="fd-sub" class="muted"></p>
+    </div>
+    <button id="fd-close" class="btn ghost small" aria-label="Close">Close</button>
+  </header>
+
+  <dl id="fd-meta" class="fd-meta"></dl>
+  <div id="fd-note" class="fd-note" hidden></div>
+
+  <section class="fd-section">
+    <div class="fd-section-head">
+      <h3 id="fd-seq-title">Sequence</h3>
+      <button id="fd-copy" class="btn ghost small">Copy DNA</button>
+    </div>
+    <div id="fd-seq" class="fd-seq"></div>
+  </section>
+
+  <section id="fd-protein-section" class="fd-section" hidden>
+    <div class="fd-section-head">
+      <h3>Translation</h3>
+      <button id="fd-copy-protein" class="btn ghost small">Copy protein</button>
+    </div>
+    <div id="fd-protein" class="fd-seq"></div>
+  </section>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

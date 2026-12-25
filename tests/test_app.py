@@ -1,0 +1,372 @@
+"""Tests for the JSON API and the local server's routing.
+
+The API layer is pure -- it takes a Record and returns dictionaries -- so
+most of this runs without a socket.  The handful of tests that do need HTTP
+start the real server on an ephemeral port and stop it again.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "demo"))
+
+import build_demo  # noqa: E402
+from app import api  # noqa: E402
+from app.server import SESSION, Handler  # noqa: E402
+from plasmid.io_genbank import read_genbank, write_genbank  # noqa: E402
+
+
+class TestApi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.record = build_demo.build()
+
+    def test_record_json_reports_topology_and_features(self):
+        data = api.record_json(self.record)
+        self.assertTrue(data["circular"])
+        self.assertEqual(data["length"], len(self.record.seq))
+        self.assertEqual(len(data["features"]), len(self.record.features))
+        self.assertTrue(0.0 <= data["gc_fraction"] <= 1.0)
+
+    def test_feature_indices_match_the_record_order(self):
+        """The map's data-feature attribute indexes into this list."""
+        data = api.record_json(self.record)
+        for i, feature in enumerate(data["features"]):
+            self.assertEqual(feature["index"], i)
+
+    def test_map_svg_tags_every_feature_with_its_index(self):
+        svg = api.map_svg(self.record)
+        for i in range(len(self.record.features)):
+            self.assertIn(f'data-feature="{i}"', svg)
+
+    def test_digest_matches_the_engine(self):
+        from plasmid.digest import digest as engine_digest
+
+        names = ["EcoRI", "BamHI", "HindIII"]
+        data = api.digest_json(self.record, names)
+        expected = [f.length for f in engine_digest(self.record.seq, names)]
+        self.assertEqual([f["length"] for f in data["fragments"]], expected)
+        # Gel lanes run largest first.
+        self.assertEqual(data["bands"], sorted(expected, reverse=True))
+
+    def test_digest_reports_uncut_rather_than_zero_bands(self):
+        data = api.digest_json(self.record, ["AscI", "PacI"])
+        if not data["fragments"]:
+            self.assertTrue(data["uncut"])
+
+    def test_unknown_enzyme_name_is_ignored_not_fatal(self):
+        data = api.digest_json(self.record, ["EcoRI", "NotAnEnzyme"])
+        self.assertEqual(data["enzymes"], ["EcoRI"])
+
+    def test_catalogue_exposes_verification_state(self):
+        """The UI must be able to report provenance; hiding it ships bad maps."""
+        data = api.enzyme_catalogue()
+        self.assertEqual(data["total"], len(data["enzymes"]))
+        self.assertTrue(all("verified" in e for e in data["enzymes"]))
+        # A verified flag is only meaningful with the reference named.
+        self.assertIn("REBASE", data["validated_against"])
+        self.assertEqual(
+            data["unverified_count"],
+            sum(not e["verified"] for e in data["enzymes"]),
+        )
+
+    def test_sequence_window_is_clamped_to_the_molecule(self):
+        data = api.sequence_json(self.record, -50, 10 ** 9)
+        self.assertEqual(data["start"], 0)
+        self.assertEqual(data["end"], len(self.record.seq))
+        self.assertEqual(len(data["frames"]), 3)
+
+    def test_linear_view_clips_origin_spanning_features(self):
+        """A wrapping feature cannot be one span on a linear molecule."""
+        view = api.linear_view(self.record)
+        self.assertFalse(view.seq.circular)
+        self.assertEqual(view.seq.bases, self.record.seq.bases)
+        for feature in view.features:
+            self.assertLessEqual(feature.start, feature.end)
+        wrapping = [f for f in self.record.features if f.start > f.end]
+        for original in wrapping:
+            clipped = [f for f in view.features if f.start == original.start]
+            self.assertTrue(clipped, "a wrapping feature went missing")
+            self.assertEqual(clipped[0].end, len(view.seq))
+
+    def test_linear_map_renders_for_a_circular_record(self):
+        svg = api.map_svg(self.record, linear=True)
+        self.assertIn("<svg", svg)
+
+
+class TestFeatureSequence(unittest.TestCase):
+    """The per-feature sequence behind a double-click on the map.
+
+    These are the cases where a naive slice of the record returns something
+    that still looks like DNA but is the wrong DNA, which is the worst kind
+    of bug a sequence viewer can have.
+    """
+
+    def _record(self, *features):
+        from plasmid.features import Feature, Record
+        from plasmid.seq import DnaSeq
+        seq = DnaSeq("ATGGGCAAATTTCCCGGGTAA" * 20, circular=True, name="p")
+        return Record(seq, list(features))
+
+    def test_plus_strand_feature_is_the_span_itself(self):
+        from plasmid.features import Feature
+        rec = self._record(Feature(10, 40, strand=1, label="f"))
+        data = api.feature_sequence_json(rec, 0)
+        self.assertEqual(data["bases"], rec.seq.subseq(10, 40))
+        self.assertEqual(data["length"], 30)
+        self.assertEqual(data["label"], "f")
+
+    def test_minus_strand_feature_is_reverse_complemented(self):
+        from plasmid.features import Feature
+        from plasmid.seq import reverse_complement
+        rec = self._record(Feature(10, 40, strand=-1, label="rev"))
+        data = api.feature_sequence_json(rec, 0)
+        top = rec.seq.subseq(10, 40)
+        self.assertEqual(data["top_strand"], top)
+        self.assertEqual(data["bases"], reverse_complement(top))
+        self.assertNotEqual(data["bases"], top)
+
+    def test_origin_spanning_feature_is_joined_not_truncated(self):
+        from plasmid.features import Feature
+        rec = self._record(Feature(410, 30, strand=1, label="wraps"))
+        data = api.feature_sequence_json(rec, 0)
+        self.assertTrue(data["wraps_origin"])
+        n = len(rec.seq)
+        self.assertEqual(data["length"], (30 - 410) % n)
+        self.assertEqual(data["bases"],
+                         rec.seq.bases[410:] + rec.seq.bases[:30])
+
+    def test_cds_carries_its_translation_and_reading_frame_state(self):
+        from plasmid.features import Feature
+        rec = self._record(Feature(0, 21, strand=1, type="CDS", label="cds"))
+        data = api.feature_sequence_json(rec, 0)
+        self.assertTrue(data["codon_complete"])
+        self.assertEqual(data["translation"], "MGKFPG*")
+
+        rec = self._record(Feature(0, 20, strand=1, type="CDS", label="short"))
+        self.assertFalse(api.feature_sequence_json(rec, 0)["codon_complete"])
+
+    def test_gc_is_measured_on_the_feature_not_the_plasmid(self):
+        from plasmid.features import Feature
+        from plasmid.seq import DnaSeq
+        rec = self._record(Feature(0, 21, strand=1, label="f"))
+        data = api.feature_sequence_json(rec, 0)
+        self.assertAlmostEqual(data["gc_fraction"],
+                               round(DnaSeq(data["bases"]).gc_fraction, 4))
+
+    def test_an_index_outside_the_record_is_a_lookup_error(self):
+        from plasmid.features import Feature
+        rec = self._record(Feature(0, 10, label="only"))
+        for bad in (-1, 1, 99):
+            with self.assertRaises(IndexError):
+                api.feature_sequence_json(rec, bad)
+
+
+class TestServerRoutes(unittest.TestCase):
+    """End-to-end over real HTTP on the loopback interface."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+        SESSION.set(build_demo.build(), "test")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.thread.join(timeout=5)
+
+    def url(self, path: str) -> str:
+        return f"http://127.0.0.1:{self.port}{path}"
+
+    def get(self, path: str):
+        with urllib.request.urlopen(self.url(path), timeout=10) as response:
+            return response.status, response.read()
+
+    def test_index_and_static_assets_are_served(self):
+        for path in ("/", "/static/app.js", "/static/style.css"):
+            status, body = self.get(path)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(body, f"{path} served empty")
+
+    def test_api_record_and_map(self):
+        status, body = self.get("/api/record")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["length"], 5500)
+
+        status, svg = self.get("/api/map")
+        self.assertEqual(status, 200)
+        self.assertIn(b"<svg", svg)
+
+    def test_static_traversal_is_refused(self):
+        """A crafted path must not reach files outside the static folder."""
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get("/static/../server.py")
+        self.assertIn(caught.exception.code, (403, 404))
+
+    def test_feature_route_returns_that_feature_s_sequence(self):
+        status, body = self.get("/api/feature?index=0")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        record = SESSION.require()
+        self.assertEqual(data["label"], record.features[0].display_label)
+        self.assertEqual(data["bases"], record.features[0].extract(record.seq))
+
+    def test_feature_route_rejects_an_index_that_is_not_there(self):
+        for query in ("?index=9999", "?index=-1", ""):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get("/api/feature" + query)
+            self.assertEqual(caught.exception.code, 404, query)
+
+    def test_unknown_route_is_a_404(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get("/api/does-not-exist")
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_open_rejects_a_file_that_is_not_genbank(self):
+        payload = json.dumps({"text": "this is not a GenBank file"}).encode()
+        request = urllib.request.Request(
+            self.url("/api/open"), data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=10)
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("error", json.loads(caught.exception.read()))
+
+    def test_export_then_reopen_preserves_the_record(self):
+        """The round trip users will actually perform, over HTTP."""
+        status, exported = self.get("/api/export/genbank")
+        self.assertEqual(status, 200)
+
+        payload = json.dumps(
+            {"text": exported.decode("utf-8"), "name": "round-trip.gb"}
+        ).encode()
+        request = urllib.request.Request(
+            self.url("/api/open"), data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            data = json.load(response)
+
+        original = api.record_json(build_demo.build())
+        self.assertEqual(data["length"], original["length"])
+        self.assertEqual(data["circular"], original["circular"])
+        self.assertEqual(len(data["features"]), len(original["features"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestNewFeatureApi(unittest.TestCase):
+    """The JSON views over annotation, primers, cloning and clone checking."""
+
+    def setUp(self) -> None:
+        self.record = build_demo.build()
+
+    def test_annotate_returns_the_updated_record(self):
+        data = api.annotate_json(self.record)
+        self.assertIn("record", data)
+        self.assertIn("library_note", data)
+        self.assertEqual(len(data["features"]), data["added"])
+
+    def test_annotate_twice_does_not_accumulate_duplicates(self):
+        first = api.annotate_json(self.record, replace=True)
+        second = api.annotate_json(self.record, replace=True)
+        self.assertEqual(first["added"], second["added"])
+
+    def test_design_reports_conditions_with_every_tm(self):
+        """A Tm without its conditions is close to meaningless."""
+        data = api.design_json(self.record, 1000, 1600)
+        self.assertIn("Mg2+", data["conditions"])
+        self.assertTrue(data["pairs"])
+        for pair in data["pairs"]:
+            self.assertIsNotNone(pair["forward"]["tm"])
+            self.assertIn("warnings", pair["forward"])
+
+    def test_design_marks_the_tail_separately(self):
+        data = api.design_json(self.record, 1000, 1600,
+                               forward_tail="GCGAATTCGC")
+        forward = data["pairs"][0]["forward"]
+        self.assertEqual(forward["tail"], "GCGAATTCGC")
+        self.assertTrue(forward["full"].startswith("GCGAATTCGC"))
+        self.assertNotIn("GCGAATTCGC", forward["seq"])
+
+    def test_pcr_reports_products(self):
+        pair = api.design_json(self.record, 1000, 1600)["pairs"][0]
+        data = api.pcr_json(self.record,
+                            pair["forward"]["full"], pair["reverse"]["full"])
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["products"][0]["length"], 600)
+
+    def test_fragments_expose_overhang_chemistry(self):
+        data = api.fragments_json(self.record, ["EcoRI", "BamHI"])
+        self.assertEqual(len(data["fragments"]), 2)
+        overhangs = {f["left"]["overhang"] for f in data["fragments"]}
+        self.assertEqual(overhangs, {"AATT", "GATC"})
+
+    def test_ligate_reproduces_the_plasmid_length(self):
+        data = api.ligate_json(self.record, ["EcoRI", "BamHI"])
+        self.assertTrue(data["products"])
+        self.assertEqual(data["products"][0]["length"], len(self.record.seq))
+
+    def test_validate_accepts_a_trace_and_reports_coverage(self):
+        from plasmid.io_ab1 import Trace, write_ab1_bytes
+
+        trace = Trace(bases=self.record.seq.bases[800:1600],
+                      qualities=[50] * 800, sample_name="well-A1")
+        data = api.validate_json(self.record,
+                                 [("A1.ab1", write_ab1_bytes(trace))])
+        self.assertTrue(data["passed"])
+        self.assertEqual(data["results"][0]["identity"], 1.0)
+        self.assertGreater(data["coverage"], 0.0)
+        self.assertLess(data["coverage"], 1.0)
+
+    def test_validate_reports_an_unreadable_file_without_failing(self):
+        from plasmid.io_ab1 import Trace, write_ab1_bytes
+
+        good = Trace(bases=self.record.seq.bases[800:1600],
+                     qualities=[50] * 800, sample_name="good")
+        data = api.validate_json(self.record, [
+            ("good.ab1", write_ab1_bytes(good)),
+            ("bad.ab1", b"NOTABIF" + b"\x00" * 300),
+        ])
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(len(data["unreadable"]), 1)
+        self.assertIn("ABIF", data["unreadable"][0]["error"])
+
+    def test_validate_separates_confident_from_low_quality_differences(self):
+        from plasmid.io_ab1 import Trace, write_ab1_bytes
+
+        bases = list(self.record.seq.bases[800:1600])
+        bases[400] = next(b for b in "ACGT" if b != bases[400])
+        qualities = [50] * 800
+
+        confident = Trace(bases="".join(bases), qualities=qualities,
+                          sample_name="real")
+        data = api.validate_json(self.record,
+                                 [("real.ab1", write_ab1_bytes(confident))])
+        self.assertFalse(data["results"][0]["passed"])
+        self.assertTrue(data["results"][0]["differences"][0]["confident"])
+
+        qualities[400] = 8
+        artefact = Trace(bases="".join(bases), qualities=qualities,
+                         sample_name="artefact")
+        data = api.validate_json(self.record,
+                                 [("artefact.ab1", write_ab1_bytes(artefact))])
+        self.assertTrue(data["results"][0]["passed"])
+        self.assertFalse(data["results"][0]["differences"][0]["confident"])
