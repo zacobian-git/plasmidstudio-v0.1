@@ -100,10 +100,16 @@ class Span:
     """A half-open interval on a sequence, possibly wrapping the origin.
 
     ``start`` and ``end`` are always in ``[0, length)``.  When ``start > end``
-    the span runs over the origin.  A span covering the whole molecule is
-    represented by ``start == end`` with ``wraps`` left False, which is why
-    callers should build spans through :meth:`DnaSeq.span` rather than by
-    hand.
+    the span runs over the origin.  Build spans through :meth:`DnaSeq.span`
+    rather than by hand, so the modular arithmetic happens in one place.
+
+    ``start == end`` is the EMPTY span, not the whole molecule, matching
+    :meth:`DnaSeq.subseq`.  A consequence worth knowing: a feature annotating
+    every base of a circular molecule -- a full-length viral genome, a vector
+    labelled end to end -- has no representation here, because its start and
+    end coincide.  The importers report such a feature rather than storing one
+    that silently measures zero.  Giving it one costs a flag on this class and
+    a pass over every consumer of ``wraps``; it has not been done yet.
     """
 
     start: int

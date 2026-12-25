@@ -31,8 +31,10 @@ from urllib.parse import parse_qs, urlparse
 from plasmid import (
     Record,
     looks_like_fasta,
+    looks_like_snapgene,
     read_fasta,
     read_genbank,
+    read_snapgene,
     write_fasta,
     write_genbank,
 )
@@ -258,18 +260,34 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/open":
                 raw = self._read_body().decode("utf-8", errors="replace")
                 payload = json.loads(raw)
-                text = payload.get("text", "")
                 name = payload.get("name", "uploaded")
-                if not text.strip():
+                # The browser sends the file's raw bytes, base64-encoded,
+                # because .dna is binary and decoding it as text in the page
+                # would corrupt it before the server ever saw it.  The older
+                # "text" field still works, which keeps a plain curl honest.
+                if "data" in payload:
+                    try:
+                        blob = base64.b64decode(payload["data"], validate=True)
+                    except (ValueError, binascii.Error):
+                        return self._error("the upload was not readable")
+                else:
+                    blob = payload.get("text", "").encode("utf-8")
+                if not blob.strip():
                     return self._error("the file is empty")
                 # The format is decided by what the file contains, not by its
                 # name: a GenBank record saved as .txt is ordinary, and so is
                 # a FASTA with no extension at all.
-                reader = read_fasta if looks_like_fasta(text) else read_genbank
                 try:
-                    record = reader(text)
+                    if looks_like_snapgene(blob):
+                        record = read_snapgene(blob, name=Path(name).stem)
+                    else:
+                        text = blob.decode("utf-8", errors="replace")
+                        reader = (read_fasta if looks_like_fasta(text)
+                                  else read_genbank)
+                        record = reader(text)
                 except ValueError as exc:
-                    # GenBankError and FastaError both subclass ValueError.
+                    # GenBankError, FastaError and SnapGeneError all subclass
+                    # ValueError.
                     return self._error(f"could not read that file: {exc}")
                 SESSION.set(record, name)
                 return self._json(api.record_json(record))

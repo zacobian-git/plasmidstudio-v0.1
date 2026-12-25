@@ -187,13 +187,26 @@ function adoptRecord(record) {
   refreshAnalysis();
 }
 
+// A .dna file is binary, so the bytes go up untouched rather than through
+// file.text(), which would replace every byte that is not valid UTF-8 with
+// U+FFFD and hand the server a corrupted file to guess at.  btoa needs a
+// binary string and the argument list has a length limit, hence the chunking.
+function toBase64(bytes) {
+  const CHUNK = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
 async function openFile(file) {
-  const text = await file.text();
+  const data = toBase64(new Uint8Array(await file.arrayBuffer()));
   try {
     const record = await fetch('/api/open', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, name: file.name }),
+      body: JSON.stringify({ data, name: file.name }),
     }).then(async (r) => {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'could not open');
@@ -342,13 +355,23 @@ function renderSummary() {
   const assumed = source.startsWith('assumed')
     ? ' <span class="muted">(assumed; FASTA records no topology)</span>'
     : '';
+  // An importer that could not model part of the file says so here.  The
+  // engine's rule is that nothing is dropped quietly, which is not true
+  // unless the screen repeats it.
+  const notes = ((r.metadata || {}).import_notes || '')
+    .split('; ').filter(Boolean);
+  const warning = notes.length
+    ? `<div class="warn-inline"><strong>${notes.length} item${
+        notes.length === 1 ? '' : 's'} not imported</strong><ul>${
+        notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul></div>`
+    : '';
   $('summary').innerHTML = `
     <dl>
       <dt>Length</dt><dd>${bp(r.length)} bp</dd>
       <dt>Topology</dt><dd>${r.circular ? 'circular' : 'linear'}${assumed}</dd>
       <dt>GC content</dt><dd>${(r.gc_fraction * 100).toFixed(1)}%</dd>
       <dt>Features</dt><dd>${r.features.length}</dd>
-    </dl>`;
+    </dl>${warning}`;
 }
 
 function renderDigest(digest, sites) {

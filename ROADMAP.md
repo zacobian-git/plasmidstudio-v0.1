@@ -1,7 +1,7 @@
 # Phase 1 — "a lab can do a week's work in it"
 
 Written after engine v0.3 (FASTA I/O, ORF finding, sequence editing,
-mutagenesis primers; 359 tests).
+mutagenesis primers; 359 tests). Item 1 is done; see its entry.
 
 ---
 
@@ -44,25 +44,44 @@ Ordered by what unblocks a real lab week, not by what is interesting.
 Sizes are rough and the error bars are wide; the three marked **(not
 code-bound)** will not go faster by writing code faster.
 
-### 1. Read `.dna` files — SnapGene's own format
+### 1. Read `.dna` files — SnapGene's own format — **done**
 
 *Why first:* a lab has thousands of them. Until we can open them, nothing
 else matters, because the evaluation ends at the file dialog.
 
-*What:* a reader only. Packets, sequence, features, primers, notes,
-history where present. Unknown packets preserved and reported, never
-dropped silently — the same rule `io_genbank.py` already follows for
-locations it cannot model.
+*What shipped:* `plasmid/io_snapgene.py`. Packets, sequence and topology,
+features with their segments, colours and HTML-wrapped qualifiers,
+primers as `primer_bind` features, and the notes. The open route sniffs
+the bytes, so a `.dna` is recognised by content like every other format.
 
-*Not writing it.* Round-tripping into a proprietary format we have
-reverse-engineered is where we would corrupt someone's construct, and
-being able to export GenBank and FASTA is enough to leave.
+*Not writing it,* as planned. Round-tripping a reverse-engineered format
+is where we would corrupt somebody's construct, and GenBank and FASTA
+export are enough to leave.
 
-*Done when:* a folder of real `.dna` files from a working lab opens, with
-feature counts and positions matching what SnapGene shows for the same
-files.
+*How it was checked:* the unit tests build their fixtures in Python, so
+they test the reader against our own understanding of the format, which
+is not the same as being right. The real check is
+`tools/check_snapgene.py`, pointed at a folder of files SnapGene itself
+wrote: for every CDS carrying a `/translation` it translates the DNA the
+imported coordinates select and compares. An off-by-one, a dropped
+reverse strand or a mishandled split feature each change the protein, and
+none of them is visible by eye in a feature table. Against the eight real
+files used in development — including a 3,941 bp plasmid with an
+origin-spanning promoter and a reverse-strand CDS written as two
+segments — every translation agrees.
 
-*Size:* 1–2 sessions, plus whatever the real files teach us.
+*Still open:* run it against a working lab's own folder. That is the
+exit criterion in the goal above and it needs somebody else's files.
+
+*Found on the way:* a feature annotating **every base** of a circular
+molecule has no representation in the engine, because the span would have
+`start == end`, which means empty. It affects the GenBank reader equally;
+it is not new. The importers now name such a feature instead of storing
+one that silently measures zero, and `Span`'s docstring — which claimed
+the opposite of what the code does — says so. Giving the engine a whole
+molecule span costs a flag on `Span` and a pass over every consumer of
+`wraps`, and it is a phase-2 decision, not a patch to slip into an
+importer.
 
 ### 2. Enzyme table: 71 → ~600
 

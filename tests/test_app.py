@@ -7,6 +7,7 @@ start the real server on an ephemeral port and stop it again.
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
 import threading
@@ -314,6 +315,71 @@ class TestServerRoutes(unittest.TestCase):
             urllib.request.urlopen(request, timeout=10)
         self.assertEqual(caught.exception.code, 400)
         self.assertIn("error", json.loads(caught.exception.read()))
+
+    def test_open_reads_a_snapgene_file_from_its_bytes(self):
+        """The format comes from the content; .dna never arrives as text."""
+        from tests.test_snapgene import SIMPLE, build
+
+        blob = build(bases="ACGT" * 150, circular=True, features=SIMPLE)
+        try:
+            status, body = self.post("/api/open", {
+                "data": base64.b64encode(blob).decode("ascii"),
+                "name": "pTEST.dna",
+            })
+            self.assertEqual(status, 200)
+            data = json.loads(body)
+            self.assertEqual(data["name"], "pTEST")
+            self.assertEqual(data["length"], 600)
+            self.assertTrue(data["circular"])
+            self.assertEqual(len(data["features"]), 1)
+            self.assertEqual(data["metadata"]["topology_source"], "the file")
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_open_reports_what_a_snapgene_file_lost(self):
+        """Nothing is dropped quietly -- including over HTTP."""
+        from tests.test_snapgene import build
+
+        body = ('<Feature name="all" type="misc_feature">'
+                '<Segment range="3-2"/></Feature>')
+        blob = build(bases="A" * 10, circular=True, features=body)
+        try:
+            status, raw = self.post("/api/open", {
+                "data": base64.b64encode(blob).decode("ascii"),
+                "name": "whole.dna",
+            })
+            self.assertEqual(status, 200)
+            self.assertIn("every base",
+                          json.loads(raw)["metadata"]["import_notes"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_open_refuses_a_corrupt_snapgene_file_with_a_plain_message(self):
+        from tests.test_snapgene import build
+
+        blob = build()[:-5]
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/api/open", {
+                "data": base64.b64encode(blob).decode("ascii"),
+                "name": "bad.dna",
+            })
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("truncated", json.loads(caught.exception.read())["error"])
+
+    def test_open_refuses_an_upload_that_is_not_base64(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/api/open", {"data": "not base64!!", "name": "x.dna"})
+        self.assertEqual(caught.exception.code, 400)
+
+    def test_the_text_field_still_works(self):
+        """A plain curl should not have to base64-encode a GenBank file."""
+        try:
+            status, _ = self.post("/api/open", {
+                "text": ">plain\n" + "ACGT" * 20 + "\n", "name": "plain.fa",
+            })
+            self.assertEqual(status, 200)
+        finally:
+            SESSION.set(build_demo.build(), "test")
 
     def test_export_then_reopen_preserves_the_record(self):
         """The round trip users will actually perform, over HTTP."""

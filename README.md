@@ -2,12 +2,12 @@
 
 An open desktop alternative to SnapGene, for molecular biology labs.
 
-Status: **engine v0.3 plus a working local viewer.** Sequence model,
-restriction analysis, GenBank and FASTA I/O, auto-annotation, ORF
-finding, cloning simulation, primer design, site-directed mutagenesis,
-sequence editing, Sanger clone validation and map rendering are
-implemented and tested, with a browser UI served from localhost.
-359 tests.
+Status: **engine v0.4 plus a working local viewer.** Sequence model,
+restriction analysis, GenBank and FASTA I/O, SnapGene `.dna` import,
+auto-annotation, ORF finding, cloning simulation, primer design,
+site-directed mutagenesis, sequence editing, Sanger clone validation and
+map rendering are implemented and tested, with a browser UI served from
+localhost. 427 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -103,6 +103,7 @@ plasmid/
   render.py     Circular map -> SVG
   io_genbank.py GenBank read/write, including origin-spanning joins
   io_fasta.py   FASTA and multi-FASTA read/write; topology is never guessed
+  io_snapgene.py  SnapGene .dna import (read only, by design)
   io_ab1.py     Sanger .ab1 (ABIF) reader, writer and quality trimming
   annotate.py   Auto-annotation: nucleotide and peptide-level matching
   orfs.py       Open reading frames, both strands, across the origin
@@ -117,6 +118,7 @@ app/
   static/       index.html, app.js, style.css
 tools/
   validate_enzymes.py   Check the enzyme table against a REBASE download
+  check_snapgene.py     Read a folder of real .dna files and cross-check them
 demo/
   build_demo.py         Synthetic construct + rendered map
 tests/
@@ -124,6 +126,7 @@ tests/
   test_annotate.py      Auto-annotation
   test_cloning.py       Restriction/ligation, Golden Gate, Gibson
   test_fasta.py         FASTA import and export
+  test_snapgene.py      SnapGene .dna import
   test_orfs.py          Open reading frames
   test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
@@ -141,8 +144,8 @@ python3 -m unittest discover -s tests
 ```
 
 In the viewer: **File → Load demo plasmid** to see it working, or
-**File → Open GenBank or FASTA…** for a real file; the format is read
-from the content, not the extension. Tick enzymes on the left to
+**File → Open sequence file…** for a real file: GenBank, FASTA or a
+SnapGene `.dna`. The format is read from the content, not the extension. Tick enzymes on the left to
 change the map and the digest; click a feature on the map or in the list
 to select it, double-click it for its own sequence, and switch to the
 sequence view to see the same span highlighted. **Drag the circular map
