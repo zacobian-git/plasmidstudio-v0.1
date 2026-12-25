@@ -154,6 +154,13 @@ figure; **View → Upright again** puts it back. Switching between the
 circular and linear views unrolls the molecule rather than cutting
 between two pictures.
 
+In the **Sequence** view, click to place a cursor, drag to select, and
+type, paste or delete to edit. Selecting a feature on the map or in the
+list selects its bases, and the edit and mutagenesis forms read that same
+selection, so the four places that used to have their own idea of "what
+is selected" now have one. Every edit goes through the same engine the
+form does, so the feature warnings come either way.
+
 The right-hand panel also holds **Edit sequence** (insert, delete or
 replace bases, with every affected feature listed afterwards),
 **Mutagenesis primers** (a change, the oligos to make it, and the plasmid

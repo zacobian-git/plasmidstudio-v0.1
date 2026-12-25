@@ -21,9 +21,23 @@ const state = {
   rotation: 0,          // degrees; a property of the view, not the molecule
   mapMetrics: null,     // last circular map's geometry, for the unroll
   canUndo: false,       // the server holds the history; this mirrors it
+  // The selected span, 0-based half-open, or null.  start > end means it
+  // crosses the origin, the same convention the engine uses, so a span
+  // taken from a wrapping feature can be handed to /api/edit unchanged.
+  // start === end is a caret: a position with no width.
+  selection: null,
 };
 
+// Typed bases are buffered while an edit is in flight and sent as one
+// insert when it returns.  That keeps a typed run to one request and one
+// undo step, and -- unlike rendering the keystrokes optimistically -- it
+// never shows a base the server has not accepted.
+const typing = { pending: '', caret: null };
+
 const $ = (id) => document.getElementById(id);
+
+//: Bases per group in the sequence view.  The hit test depends on it.
+const SEQ_GROUP = 10;
 
 /* ── helpers ──────────────────────────────────────────────────── */
 
@@ -181,6 +195,14 @@ function adoptRecord(record) {
   $('mut-start').max = record.length;
   $('mut-end').max = record.length;
   $('mut-results').innerHTML = '';
+  if (state.selection) {
+    // Keep a caret across an edit, but never across a new molecule.
+    const n = record.length;
+    state.selection = {
+      start: Math.min(state.selection.start, n),
+      end: Math.min(state.selection.end, n),
+    };
+  }
   renderSummary();
   renderFeatureList();
   syncMenuState();
@@ -213,6 +235,8 @@ async function openFile(file) {
       return d;
     });
     state.canUndo = false;
+    state.selection = null;      // a position in the old molecule means nothing here
+    state.selectedFeature = null;
     adoptRecord(record);
   } catch (err) {
     toast(err.message);
@@ -240,6 +264,321 @@ async function refreshAnalysis() {
   } catch (err) {
     toast(err.message);
   }
+}
+
+/* ── selection ────────────────────────────────────────────────── */
+
+/* One span, shared by the map, the feature list, the sequence view and the
+ * edit forms.  Before this there were three ideas of "what is selected" --
+ * a feature index, two numbers in the edit form, two more in the
+ * mutagenesis form -- and nothing kept them agreeing. */
+
+function selectionLength(sel = state.selection) {
+  if (!sel || !state.record) return 0;
+  return sel.start <= sel.end
+    ? sel.end - sel.start
+    : state.record.length - sel.start + sel.end;
+}
+
+function setSelection(start, end, { fromFeature = false } = {}) {
+  if (!state.record) return;
+  const n = state.record.length;
+  const clamp = (v) => Math.max(0, Math.min(n, v));
+  // A drag backwards is the same span as a drag forwards.  Only a feature
+  // may hand us start > end, which means it crosses the origin.
+  let sel = fromFeature
+    ? { start: clamp(start), end: clamp(end) }
+    : { start: clamp(Math.min(start, end)), end: clamp(Math.max(start, end)) };
+  state.selection = sel;
+  if (!fromFeature) state.selectedFeature = null;
+  renderSelection();
+  pushSelectionToForms();
+}
+
+function clearSelection() {
+  state.selection = null;
+  renderSelection();
+}
+
+/* The edit and mutagenesis forms are views of the selection, not a second
+ * place to keep it.  Typing in them still works; this only fills them in. */
+function pushSelectionToForms() {
+  const sel = state.selection;
+  if (!sel) return;
+  const wraps = sel.start > sel.end;
+  $('edit-start').value = sel.start + 1;
+  $('mut-start').value = sel.start + 1;
+  if (!wraps) {
+    $('edit-end').value = sel.end;
+    $('mut-end').value = sel.end;
+  }
+  renderSelectionReadout();
+}
+
+function renderSelectionReadout() {
+  const el = $('selection-readout');
+  if (!el) return;
+  const sel = state.selection;
+  if (!sel) {
+    el.textContent = 'Nothing selected.';
+    return;
+  }
+  const length = selectionLength();
+  if (!length) {
+    el.textContent = `Cursor before base ${bp(sel.start + 1)}.`;
+    return;
+  }
+  const wraps = sel.start > sel.end ? ' · crosses the origin' : '';
+  el.textContent = `${bp(sel.start + 1)}–${bp(sel.end)} · `
+    + `${bp(length)} bp${wraps}`;
+}
+
+/* Repaint the highlight without re-fetching or rebuilding the lines: a
+ * drag fires this on every pointer move.
+ *
+ * Bases are drawn in groups of ten, so the whole molecule costs a few
+ * hundred nodes rather than one per base.  A selection edge almost always
+ * falls inside a group, and only those groups -- at most two, plus the
+ * one holding a caret -- are split into per-base spans.  Highlighting the
+ * whole group instead would be wrong by up to nine bases, which on a
+ * screen full of ACGT nobody would catch. */
+function renderSelection() {
+  renderSelectionReadout();
+  const holder = $('sequence-holder');
+  if (holder.hidden) return;
+  const sel = state.selection;
+  const width = selectionLength();
+  const caretAt = sel && width === 0 ? sel.start : null;
+  const inSel = (i) => {
+    if (!sel || !width) return false;
+    return sel.start <= sel.end
+      ? i >= sel.start && i < sel.end
+      : i >= sel.start || i < sel.end;
+  };
+
+  for (const group of holder.querySelectorAll('.seq-group')) {
+    const from = Number(group.dataset.start);
+    const text = group.dataset.text;
+    let covered = 0;
+    for (let i = 0; i < text.length; i++) if (inSel(from + i)) covered++;
+    const holdsCaret = caretAt !== null
+      && caretAt >= from && caretAt <= from + text.length;
+
+    if (covered === text.length && text.length && !holdsCaret) {
+      group.classList.add('sel');
+      group.classList.remove('sel-part');
+      if (group.firstElementChild) group.textContent = text + ' ';
+      continue;
+    }
+    if (!covered && !holdsCaret) {
+      group.classList.remove('sel');
+      if (group.firstElementChild) group.textContent = text + ' ';
+      continue;
+    }
+    // Mixed: spell this group out base by base.
+    group.classList.remove('sel');
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < text.length; i++) {
+      const b = document.createElement('span');
+      b.dataset.base = from + i;
+      if (inSel(from + i)) b.className = 'sel';
+      if (caretAt === from + i) b.classList.add('seq-caret');
+      b.textContent = text[i];
+      frag.append(b);
+    }
+    if (caretAt === from + text.length) {
+      const tail = document.createElement('span');
+      tail.dataset.base = caretAt;
+      tail.className = 'seq-caret';
+      tail.textContent = ' ';
+      frag.append(tail);
+    } else {
+      frag.append(document.createTextNode(' '));
+    }
+    group.textContent = '';
+    group.append(frag);
+  }
+}
+
+/* Which base is under the pointer.  The view is monospaced and every line
+ * has the same shape -- ten bases then a space -- so the column is pure
+ * arithmetic, with no dependence on how the spans happen to be split.
+ * Rounding rather than flooring puts the caret at the nearer gap between
+ * bases, which is what a text cursor does. */
+function baseAtPoint(event) {
+  const line = event.target.closest('.seq-line');
+  if (!line) return null;
+  const body = line.querySelector('.seq-bases');
+  const rect = body.getBoundingClientRect();
+  const chars = body.textContent.length;
+  if (!chars) return null;
+  const charWidth = rect.width / chars;
+  const col = Math.round((event.clientX - rect.left) / charWidth);
+  const group = Math.floor(col / (SEQ_GROUP + 1));
+  const within = Math.min(Math.max(col - group * (SEQ_GROUP + 1), 0), SEQ_GROUP);
+  const index = Number(line.dataset.start) + group * SEQ_GROUP + within;
+  return Math.max(0, Math.min(state.record.length, index));
+}
+
+function wireSequenceSelection(holder) {
+  let anchor = null;
+  holder.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return;
+    const at = baseAtPoint(event);
+    if (at === null) return;
+    event.preventDefault();      // do not start a native text drag as well
+    holder.focus();
+    anchor = event.shiftKey && state.selection ? state.selection.start : at;
+    setSelection(anchor, at);
+  });
+  holder.addEventListener('mousemove', (event) => {
+    if (anchor === null || !event.buttons) return;
+    const at = baseAtPoint(event);
+    if (at !== null) setSelection(anchor, at);
+  });
+  const stop = () => { anchor = null; };
+  holder.addEventListener('mouseup', stop);
+  holder.addEventListener('mouseleave', stop);
+}
+
+/* ── typing into the sequence ─────────────────────────────────── */
+
+/* Every edit still goes through /api/edit and so through plasmid.edit,
+ * which is what keeps the feature bookkeeping and the frame warnings
+ * working.  Nothing here touches the record directly. */
+
+const BASE_KEY = /^[ACGTURYSWKMBDHVNacgturyswkmbdhvn]$/;
+
+function wireSequenceKeys(holder) {
+  holder.addEventListener('keydown', onSequenceKey);
+  holder.addEventListener('blur', () => flushTyping());
+  holder.addEventListener('paste', (event) => {
+    const text = (event.clipboardData || window.clipboardData).getData('text');
+    event.preventDefault();
+    const bases = (text || '').replace(/\s|\d/g, '');
+    if (!bases) return;
+    if (!BASE_KEY.test(bases[0]) || /[^ACGTURYSWKMBDHVNacgturyswkmbdhvn]/.test(bases)) {
+      toast('That paste is not DNA.');
+      return;
+    }
+    insertAtSelection(bases.toUpperCase(), { buffer: false });
+  });
+}
+
+function onSequenceKey(event) {
+  if (!state.record || event.ctrlKey || event.metaKey || event.altKey) return;
+  const sel = state.selection;
+  const n = state.record.length;
+
+  if (BASE_KEY.test(event.key)) {
+    event.preventDefault();
+    insertAtSelection(event.key.toUpperCase(), { buffer: true });
+    return;
+  }
+  if (event.key === 'Backspace' || event.key === 'Delete') {
+    event.preventDefault();
+    deleteAtSelection(event.key === 'Backspace');
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    flushTyping();
+    clearSelection();
+    return;
+  }
+  if (!sel) return;
+  const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -60, ArrowDown: 60 }[event.key];
+  if (move !== undefined) {
+    event.preventDefault();
+    flushTyping();
+    const at = Math.max(0, Math.min(n, caretOf(sel) + move));
+    setSelection(event.shiftKey ? sel.start : at, at);
+    return;
+  }
+  if (event.key === 'Home' || event.key === 'End') {
+    event.preventDefault();
+    flushTyping();
+    const at = event.key === 'Home' ? 0 : n;
+    setSelection(event.shiftKey ? sel.start : at, at);
+  }
+}
+
+/* Where the next keystroke lands.  For a range it is the right-hand edge,
+ * matching every text editor. */
+function caretOf(sel) {
+  return selectionLength(sel) === 0 ? sel.start : Math.max(sel.start, sel.end);
+}
+
+/* Every edit from the keyboard runs through one chain.
+ *
+ * Without it the keystrokes race: two quick Backspaces both read the caret
+ * before either reply has landed, so the second deletes the wrong base --
+ * and it deletes it from the record the first one already changed, which
+ * is how you lose a base you never pointed at.  Each step therefore reads
+ * the selection when it runs, not when the key was pressed. */
+let editChain = Promise.resolve();
+
+function queueEdit(step) {
+  editChain = editChain.then(step, step);
+  return editChain;
+}
+
+function insertAtSelection(bases, { buffer }) {
+  if (!state.selection) {
+    toast('Click in the sequence first.');
+    return;
+  }
+  if (buffer && selectionLength() === 0) {
+    // A run of typed bases becomes one insert and one undo step.  The
+    // caret is advanced locally so the run does not look stuck; the
+    // server is the one that decides it happened.
+    if (typing.caret === null) typing.caret = state.selection.start;
+    typing.pending += bases;
+    const at = typing.caret + typing.pending.length;
+    setSelection(at, at);
+    flushTyping();
+    return;
+  }
+  flushTyping();
+  queueEdit(async () => {
+    const sel = state.selection;
+    if (!sel) return;
+    const ok = selectionLength() > 0
+      ? await applyEdit({ op: 'replace', start: sel.start, end: sel.end, bases })
+      : await applyEdit({ op: 'insert', at: sel.start, bases });
+    if (ok) setSelection(sel.start + bases.length, sel.start + bases.length);
+  });
+}
+
+function flushTyping() {
+  if (!typing.pending || typing.caret === null) return;
+  const at = typing.caret;
+  const bases = typing.pending;
+  typing.pending = '';
+  typing.caret = null;
+  queueEdit(async () => {
+    const ok = await applyEdit({ op: 'insert', at, bases }, { quiet: true });
+    if (ok) setSelection(at + bases.length, at + bases.length);
+  });
+}
+
+function deleteAtSelection(backwards) {
+  flushTyping();
+  queueEdit(async () => {
+    const sel = state.selection;
+    if (!sel || !state.record) return;
+    if (selectionLength() > 0) {
+      if (await applyEdit({ op: 'delete', start: sel.start, end: sel.end })) {
+        setSelection(sel.start, sel.start);
+      }
+      return;
+    }
+    const start = backwards ? sel.start - 1 : sel.start;
+    if (start < 0 || start + 1 > state.record.length) return;
+    if (await applyEdit({ op: 'delete', start, end: start + 1 })) {
+      setSelection(start, start);
+    }
+  });
 }
 
 /* ── views ────────────────────────────────────────────────────── */
@@ -294,23 +633,33 @@ function wireMapInteractions() {
  * Sequence tab and by the feature dialog, so the two cannot drift. Residues
  * are grouped in tens and numbered per line, the convention every sequence
  * viewer uses, because a biologist counts bases by eye off those groups. */
-function sequenceBlock(residues, { width = 60, group = 10, covered = null } = {}) {
+function sequenceBlock(residues, {
+  width = 60, group = SEQ_GROUP, covered = null, offset = 0,
+} = {}) {
   const frag = document.createDocumentFragment();
   for (let i = 0; i < residues.length; i += width) {
     const line = document.createElement('div');
     line.className = 'seq-line';
+    line.dataset.start = offset + i;
 
     const num = document.createElement('span');
     num.className = 'seq-num';
-    num.textContent = String(i + 1);
+    num.textContent = String(offset + i + 1);
 
     const body = document.createElement('span');
     body.className = 'seq-bases';
     const chunk = residues.slice(i, i + width);
     for (let j = 0; j < chunk.length; j += group) {
       const span = document.createElement('span');
-      if (covered && covered.has(i + j)) span.className = 'hit';
-      span.textContent = chunk.slice(j, j + group) + ' ';
+      const text = chunk.slice(j, j + group);
+      // The group remembers its own text and position, so the selection
+      // renderer can rewrite it base by base and put it back again
+      // without going near the record.
+      span.className = 'seq-group';
+      span.dataset.start = offset + i + j;
+      span.dataset.text = text;
+      if (covered && covered.has(i + j)) span.classList.add('hit');
+      span.textContent = text + ' ';
       body.append(span);
     }
 
@@ -325,23 +674,17 @@ async function renderSequence() {
   const holder = $('sequence-holder');
   holder.innerHTML = '';
 
-  // Mark bases covered by the selected feature, so clicking the map and
-  // switching to this view shows the same span.
-  const feature = state.selectedFeature !== null
-    ? state.record.features[state.selectedFeature] : null;
-
-  const covered = new Set();
-  if (feature) {
-    const n = state.record.length;
-    if (feature.wraps_origin) {
-      for (let i = feature.start; i < n; i++) covered.add(i);
-      for (let i = 0; i < feature.end; i++) covered.add(i);
-    } else {
-      for (let i = feature.start; i < feature.end; i++) covered.add(i);
-    }
+  // No separate "covered" set any more: a selected feature sets the
+  // selection, and the selection is what gets drawn.  Two highlights that
+  // could disagree were one highlight too many.
+  holder.append(sequenceBlock(data.bases));
+  if (!holder.dataset.wired) {
+    holder.tabIndex = 0;
+    wireSequenceSelection(holder);
+    wireSequenceKeys(holder);
+    holder.dataset.wired = '1';
   }
-
-  holder.append(sequenceBlock(data.bases, { covered }));
+  renderSelection();
 }
 
 /* ── right panel ──────────────────────────────────────────────── */
@@ -493,13 +836,24 @@ function featureColors() {
 /* ── selection ────────────────────────────────────────────────── */
 
 function selectFeature(index) {
-  state.selectedFeature = (index === state.selectedFeature) ? null : index;
+  const chosen = (index === state.selectedFeature) ? null : index;
+  if (chosen === null) {
+    state.selectedFeature = null;
+    clearSelection();
+  } else {
+    // Picking a feature is picking its span.  The sequence view, the edit
+    // form and the mutagenesis form all read the selection, so they now
+    // agree without being told separately.
+    const f = state.record.features[chosen];
+    setSelection(f.start, f.end, { fromFeature: true });
+    state.selectedFeature = chosen;
+  }
   highlightSelection();
   syncMenuState();
   for (const li of $('feature-list').children) {
     li.classList.toggle('selected', Number(li.dataset.index) === state.selectedFeature);
   }
-  if (state.view === 'sequence') renderSequence();
+  renderSelection();
 }
 
 function highlightSelection() {
@@ -1077,18 +1431,26 @@ function syncEditForm() {
   bases.placeholder = op === 'insert' ? 'bases to insert' : 'bases to put there';
 }
 
-async function applyEdit(payload) {
+async function applyEdit(payload, { quiet = false } = {}) {
   try {
     const data = await postJSON('/api/edit', payload);
     state.canUndo = data.can_undo;
     adoptRecord(data.record);
     renderEditWarnings(data);
     const damage = data.warnings.length;
-    toast(damage
-      ? `Done, with ${damage} note${damage === 1 ? '' : 's'} below.`
-      : 'Done. No annotation was affected.');
+    // Typing reports only when it broke something: a toast per keystroke
+    // would bury the one message that matters.
+    if (!quiet) {
+      toast(damage
+        ? `Done, with ${damage} note${damage === 1 ? '' : 's'} below.`
+        : 'Done. No annotation was affected.');
+    } else if (damage) {
+      toast(`${damage} note${damage === 1 ? '' : 's'} below.`);
+    }
+    return true;
   } catch (err) {
     toast(err.message);
+    return false;
   }
 }
 
@@ -1470,6 +1832,8 @@ function init() {
   $('btn-demo').addEventListener('click', async () => {
     try {
       state.canUndo = false;
+      state.selection = null;
+      state.selectedFeature = null;
       adoptRecord(await getJSON('/api/demo'));
     } catch (err) { toast(err.message); }
   });

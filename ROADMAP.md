@@ -1,7 +1,8 @@
 # Phase 1 — "a lab can do a week's work in it"
 
 Written after engine v0.3 (FASTA I/O, ORF finding, sequence editing,
-mutagenesis primers; 359 tests). Item 1 is done; see its entry.
+mutagenesis primers; 359 tests). Items 1 and 3 are done, and item 2
+is blocked; see their entries.
 
 ---
 
@@ -83,39 +84,61 @@ molecule span costs a flag on `Span` and a pass over every consumer of
 `wraps`, and it is a phase-2 decision, not a patch to slip into an
 importer.
 
-### 2. Enzyme table: 71 → ~600
+### 2. Enzyme table: 71 → ~600 — **blocked**
 
 *Why:* 71 is a demo. The enzyme a lab has in its freezer is not on our
 list, and a map missing a site is worse than no map.
 
 *What:* generate from the REBASE download `tools/validate_enzymes.py`
 already parses, keeping the curated fields (end type, verified flag) and
-the startup check that reports disagreements. Check the REBASE licence
-terms for redistribution before shipping the table itself.
+the startup check that reports disagreements.
 
-*Done when:* every enzyme in the NEB and Thermo catalogues that has an
+*Blocked on two things, neither of them code:*
+
+- The data. `ftp.neb.com` is reachable from the build environment now,
+  but NEB's server resets the TLS handshake from a datacenter address, so
+  the download has to be fetched by hand and dropped in.
+- The licence. REBASE is free for academic use; redistributing the table
+  inside this repository is a separate question with a separate answer,
+  and it needs settling before the generated table is committed, not
+  after.
+
+*Done when:* every enzyme in the NEB and Thermo catalogues with an
 unambiguous recognition site is present, and the startup check reports
 zero disagreements against the current release.
 
-*Size:* ~1 session, mostly mechanical, plus the licence question.
+### 3. Click-and-type editing in the sequence view — **done**
 
-### 3. Click-and-type editing in the sequence view
+*Why:* `plasmid/edit.py` did the hard part correctly — feature
+bookkeeping, frameshift and stale-translation warnings — but the only way
+to reach it was a form with numeric positions. Nobody edits DNA by typing
+coordinates.
 
-*Why:* `plasmid/edit.py` does the hard part correctly — feature
-bookkeeping, frameshift and stale-translation warnings — but the only
-way to reach it is a form with numeric positions. Nobody edits DNA by
-typing coordinates.
+*What shipped:* one selection, shared. Click places a cursor, drag
+selects, shift-click extends, and the arrow keys move. Selecting a
+feature on the map or in the list selects its bases, and the edit and
+mutagenesis forms read the same selection rather than keeping their own.
+Typing, pasting, Backspace and Delete all go through `/api/edit`, so the
+warnings arrive whichever way the edit was made.
 
-*What:* a selection model shared by the map, the feature list and the
-sequence view (select on one, see it on the others), then typing,
-pasting and deleting at the cursor, routed through the existing edit
-engine so the warnings keep coming. Selection is the spine several later
-items hang off, which is why it is this early.
+Two things worth knowing about how it is built:
 
-*Done when:* a user can select a span on the map, press delete, and see
-both the shortened molecule and the list of features it damaged.
+- Keystrokes run through a single chain. Without it two quick Backspaces
+  both read the caret before either reply lands, and the second deletes a
+  base from a record the first already changed — a base the user never
+  pointed at. Each step reads the selection when it runs, not when the
+  key was pressed.
+- Bases are drawn in groups of ten, so a molecule costs a few hundred
+  nodes rather than one per base. Only the groups a selection edge falls
+  inside are split base by base. Highlighting whole groups instead would
+  be wrong by up to nine bases, which on a screen full of ACGT nobody
+  would catch.
 
-*Size:* 2–3 sessions.
+*Not covered:* the selection arithmetic has no automated test. It was
+checked by driving a real browser — click, drag, type, paste, delete,
+feature-to-selection — and the project has no JavaScript test runner, nor
+a reason to take on a dependency for one yet. A `/api/edit` regression
+would be caught by the Python suite; a wrong base index would not.
 
 ### 4. Chromatogram display
 
@@ -217,6 +240,8 @@ live in rather than as a project of their own:
 - The right-hand panel now holds six sections; they need collapsing.
 - The edit panel shows only the last edit's notes; a short history would
   be better.
+- The selection is not drawn on the circular or linear map, only in the
+  sequence view and the feature list.
 - The overlapping mutagenesis strategy quotes an uncorrected Tm and warns
   about it; a mismatch-corrected Tm would be better than a warning.
 - ORFs are kept one at a time; "keep all shown" is missing.

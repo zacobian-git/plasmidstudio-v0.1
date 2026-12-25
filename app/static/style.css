@@ -269,6 +269,17 @@ html, body {
 .seq-line { display: flex; gap: 12px; white-space: pre; }
 .seq-num { color: var(--muted); user-select: none; min-width: 62px; text-align: right; }
 .seq-bases span.hit { background: var(--accent-soft); }
+.seq-bases span.sel { background: var(--accent); color: #fff; }
+/* The cursor sits between two bases, so it is drawn as an edge, not a
+   block: a filled cell would read as a selected base. */
+.seq-bases span.seq-caret {
+  box-shadow: inset 1px 0 0 0 var(--accent);
+  animation: seq-blink 1.1s steps(1) infinite;
+}
+@keyframes seq-blink { 50% { box-shadow: inset 1px 0 0 0 transparent; } }
+.sequence-holder:focus { outline: none; }
+.sequence-holder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sequence-holder { cursor: text; }
 
 /* ── details ──────────────────────────────────────────────────── */
 
