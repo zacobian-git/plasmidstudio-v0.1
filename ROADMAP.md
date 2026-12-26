@@ -1,7 +1,7 @@
 # Phase 1 — "a lab can do a week's work in it"
 
 Written after engine v0.3 (FASTA I/O, ORF finding, sequence editing,
-mutagenesis primers; 359 tests). Items 1 and 3 are done, and item 2
+mutagenesis primers; 359 tests). Items 1, 3 and 4 are done, and item 2
 is blocked; see their entries.
 
 ---
@@ -140,20 +140,45 @@ feature-to-selection — and the project has no JavaScript test runner, nor
 a reason to take on a dependency for one yet. A `/api/edit` regression
 would be caught by the Python suite; a wrong base index would not.
 
-### 4. Chromatogram display
+### 4. Chromatogram display — **done**
 
 *Why:* clone checking is the feature most likely to make a lab switch,
-and it currently asks the user to trust a Phred score. The traces are
-already parsed and sitting unused in `io_ab1.Trace.channels`.
+and it asked the operator to trust a Phred score. A score is a summary;
+the trace is the evidence. One clean peak and a double peak under the
+same call mean completely different things — a real variant versus a
+mixed colony — and no number tells them apart.
 
-*What:* draw the four channels under the aligned read, scroll to a
-difference, and show the called base against the peak. Mark the
-trimmed ends rather than hiding them.
+*What shipped:* `plasmid/render_trace.py`, drawn on the server for the
+same reason the map is. The output is text, so it diffs and it can be
+tested, and peak-to-base arithmetic is exactly the sort of off-by-one
+that looks plausible on screen: the wrong peak under the right letter.
+Every reported difference in the clone check is now a button; clicking
+it opens the four channels around that base, with the base boxed, a line
+through its peak, the quality bars below, and the view scrolled to it —
+landing on the left edge of a forty-base window shows forty bases, none
+of them the one that was clicked.
 
-*Done when:* a disputed base can be judged by eye from the trace,
-without opening another program.
+Channel colours are ABI's: A green, C blue, G black, T red. A biologist
+reads those without being told, and a nicer palette would make this the
+one viewer whose traces have to be thought about. The trimmed ends are
+drawn greyed rather than hidden, because the low-quality head and tail
+are where a doubtful call most often sits.
 
-*Size:* ~1 session.
+*The arithmetic is the point.* A reverse-strand read is reverse
+complemented before alignment, so the position a difference reports
+counts from the other end of the read and starts after the trimmed head.
+That conversion now lives in one function, `align.read_index_of`, used
+both for the quality lookup it already fed and for the peak; each
+difference carries the result. The tests go end to end — build a read,
+plant a mutation, run `validate_clone`, and check that the base at the
+reported index in the *file* is the one the read called, which on a
+reverse read is its complement. Verified in a browser too: a reverse
+read of a C→A mutant marks a T.
+
+*Found on the way:* `io_ab1.write_ab1_bytes` did not write the PLOC tag,
+so a trace round-tripped through this project's own writer came back
+with channels and no peak positions — traces that cannot be drawn under
+their own base calls. Fixed, which is also what makes the route testable.
 
 ### 5. Primer specificity across the whole molecule
 
@@ -242,6 +267,8 @@ live in rather than as a project of their own:
   be better.
 - The selection is not drawn on the circular or linear map, only in the
   sequence view and the feature list.
+- The chromatogram is drawn inside the right-hand panel, which is narrow
+  enough that it always scrolls. It wants a wider home.
 - The overlapping mutagenesis strategy quotes an uncorrected Tm and warns
   about it; a mismatch-corrected Tm would be better than a warning.
 - ORFs are kept one at a time; "keep all shown" is missing.

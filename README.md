@@ -7,7 +7,7 @@ restriction analysis, GenBank and FASTA I/O, SnapGene `.dna` import,
 auto-annotation, ORF finding, cloning simulation, primer design,
 site-directed mutagenesis, sequence editing, Sanger clone validation and
 map rendering are implemented and tested, with a browser UI served from
-localhost. 427 tests.
+localhost. 461 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -105,6 +105,7 @@ plasmid/
   io_fasta.py   FASTA and multi-FASTA read/write; topology is never guessed
   io_snapgene.py  SnapGene .dna import (read only, by design)
   io_ab1.py     Sanger .ab1 (ABIF) reader, writer and quality trimming
+  render_trace.py  Sanger chromatogram -> SVG
   annotate.py   Auto-annotation: nucleotide and peptide-level matching
   orfs.py       Open reading frames, both strands, across the origin
   edit.py       Insert/delete/replace/renumber/flip, features kept honest
@@ -127,6 +128,7 @@ tests/
   test_cloning.py       Restriction/ligation, Golden Gate, Gibson
   test_fasta.py         FASTA import and export
   test_snapgene.py      SnapGene .dna import
+  test_chromatogram.py  Chromatogram drawing and its peak arithmetic
   test_orfs.py          Open reading frames
   test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
@@ -164,7 +166,9 @@ form does, so the feature warnings come either way.
 The right-hand panel also holds **Edit sequence** (insert, delete or
 replace bases, with every affected feature listed afterwards),
 **Mutagenesis primers** (a change, the oligos to make it, and the plasmid
-they will produce) and **Open reading frames** (found on both strands and
+they will produce), **Clone check** (where every reported difference
+opens the trace under that base, so a disputed call can be judged by eye
+instead of by its Phred score) and **Open reading frames** (found on both strands and
 across the origin; kept only when you ask, and marked as predictions).
 
 | menu | holds |

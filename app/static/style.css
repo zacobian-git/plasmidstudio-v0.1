@@ -586,3 +586,25 @@ table.data td.num { text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   .map-holder svg { transition: none; }
 }
+
+/* ── chromatogram ─────────────────────────────────────────────── */
+
+/* A difference is a claim; clicking it shows the evidence.  It is a
+   button rather than a line of text so it says so without a legend. */
+button.diff.trace-link {
+  display: block; width: 100%; text-align: left;
+  background: none; border: 0; padding: 1px 0;
+  font: inherit; color: inherit; cursor: pointer;
+  border-bottom: 1px dotted var(--muted);
+}
+button.diff.trace-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+.chromatogram {
+  margin-top: 8px;
+  overflow-x: auto;      /* the window is wider than the panel, on purpose */
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.chromatogram svg { display: block; }
+.chromatogram p { margin: 10px; }

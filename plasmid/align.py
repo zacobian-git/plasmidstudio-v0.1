@@ -61,6 +61,16 @@ class Difference:
     read_base: str       # "-" for a deletion in the read
     read_position: int   # 0-based position in the (trimmed) read
     quality: int | None = None   # Phred score of the read base; None if unknown
+    read_index: int | None = None
+    """Where this base sits in the full, untrimmed read, or None.
+
+    ``read_position`` counts along the aligned sequence, which for a
+    reverse-strand read runs the other way and starts after the trimmed
+    head.  Turning it into a position in the file is the arithmetic that
+    picks the peak a chromatogram draws, and getting it wrong shows the
+    operator the wrong peak for the right base -- so it is computed once,
+    in :func:`read_index_of`, and carried rather than recomputed.
+    """
 
     @property
     def is_confident(self) -> bool:
@@ -375,6 +385,8 @@ class ReadResult:
     alignment: Alignment | None
     differences: list[Difference] = field(default_factory=list)
     trimmed_length: int = 0
+    trim_start: int = 0
+    """Where the trimmed read begins in the file, so a peak can be found."""
     mean_quality: float = 0.0
     note: str = ""
     identity_ok: bool = True
@@ -462,6 +474,18 @@ class CloneReport:
         return "\n".join(lines)
 
 
+def read_index_of(difference: Difference, strand: int, trimmed_length: int) -> int:
+    """Where a difference sits in the trimmed read, counting along the file.
+
+    A reverse-strand read is reverse complemented before alignment, so
+    ``read_position`` counts from the other end.  Add a ReadResult's
+    ``trim_start`` to the answer to get a position in the whole read.
+    """
+    if strand == -1:
+        return trimmed_length - 1 - difference.read_position
+    return difference.read_position
+
+
 def validate_clone(
     record: Record | DnaSeq,
     traces: Iterable[Trace | tuple[str, str]],
@@ -486,13 +510,14 @@ def validate_clone(
     for item in traces:
         if isinstance(item, Trace):
             name = item.sample_name or item.path or "read"
-            sequence, start, _end = trimmed_bases(item, cutoff=quality_cutoff)
-            qualities = item.qualities[start:start + len(sequence)]
+            sequence, trim_start, _end = trimmed_bases(item, cutoff=quality_cutoff)
+            qualities = item.qualities[trim_start:trim_start + len(sequence)]
             mean_quality = (sum(qualities) / len(qualities)) if qualities else 0.0
         else:
             name, sequence = item
             sequence = sequence.upper()
             qualities = []
+            trim_start = 0
             mean_quality = 0.0
 
         if not sequence:
@@ -510,21 +535,19 @@ def validate_clone(
             ))
             continue
 
-        # Attach the read's quality at each difference.  On a reverse-strand
-        # read the trimmed sequence was reverse complemented before
-        # alignment, so the quality index runs the other way.  This happens
-        # before the identity check so that a poorly matching read is
-        # reported with the same evidence as a good one, rather than with a
-        # list of quality-less differences that nothing can act on.
+        # Attach the read's quality at each difference, and where it sits in
+        # the file.  This happens before the identity check so that a poorly
+        # matching read is reported with the same evidence as a good one,
+        # rather than with a list of quality-less differences that nothing
+        # can act on.
         enriched: list[Difference] = []
         for difference in alignment.differences:
-            index = difference.read_position
-            if alignment.strand == -1:
-                index = len(sequence) - 1 - index
+            index = read_index_of(difference, alignment.strand, len(sequence))
             quality = qualities[index] if 0 <= index < len(qualities) else None
             enriched.append(Difference(
                 difference.kind, difference.ref_position, difference.ref_base,
                 difference.read_base, difference.read_position, quality,
+                read_index=trim_start + index,
             ))
 
         identity_ok = alignment.identity >= min_identity
@@ -533,6 +556,7 @@ def validate_clone(
             alignment=alignment,
             differences=enriched,
             trimmed_length=len(sequence),
+            trim_start=trim_start,
             mean_quality=mean_quality,
             identity_ok=identity_ok,
             note="" if identity_ok else (

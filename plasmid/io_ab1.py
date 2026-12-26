@@ -348,6 +348,19 @@ def write_ab1_bytes(trace: Trace) -> bytes:
         name = trace.sample_name.encode("ascii", errors="replace")[:255]
         entries.append(("SMPL", 1, 18, 1, len(name) + 1,
                         bytes([len(name)]) + name))
+    if trace.peak_locations:
+        # Where each base call sits in the samples.  Without it a file
+        # round-tripped through here has traces that cannot be drawn
+        # under their own base calls -- which is most of what a
+        # chromatogram is.  ABIF stores these as signed shorts, so a read
+        # long enough to overflow one would need the real instrument's
+        # file; clamping keeps the output valid rather than silently
+        # corrupt.
+        peaks = struct.pack(
+            f">{len(trace.peak_locations)}h",
+            *[max(-32768, min(32767, int(v))) for v in trace.peak_locations],
+        )
+        entries.append(("PLOC", 2, 4, 2, len(peaks), peaks))
     for position, base in enumerate("GATC"):
         values = trace.channels.get(base)
         if not values:

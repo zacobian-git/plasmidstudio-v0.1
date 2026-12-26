@@ -1762,6 +1762,45 @@ async function checkClones(files) {
   }
 }
 
+/* A difference is a claim about one base; this is the evidence for it.
+ * The window is drawn by the server, like the map, so the peak-to-base
+ * arithmetic lives in Python where it is tested. */
+async function showTrace(readIndex, at, mark) {
+  const holder = document.querySelector(
+    `.chromatogram[data-read="${readIndex}"]`);
+  if (!holder) return;
+  holder.hidden = false;
+  holder.innerHTML = '<p class="muted">Loading trace…</p>';
+  const query = new URLSearchParams({ read: readIndex, at, bases: 41 });
+  if (mark !== null && mark !== undefined) query.set('mark', mark);
+  try {
+    const response = await fetch(`/api/trace.svg?${query}`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || 'the trace could not be drawn');
+    }
+    holder.innerHTML = await response.text();
+    const svg = holder.querySelector('svg');
+    const markX = svg && svg.dataset.markX;
+    if (markX) {
+      // Put the base that was clicked in the middle of the visible strip.
+      holder.scrollLeft = Number(markX) - holder.clientWidth / 2;
+    }
+  } catch (err) {
+    holder.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function wireTraceLinks(holder) {
+  for (const button of holder.querySelectorAll('.trace-link')) {
+    button.addEventListener('click', () => {
+      const at = Number(button.dataset.at);
+      const isDifference = button.classList.contains('diff');
+      showTrace(Number(button.dataset.read), at, isDifference ? at : null);
+    });
+  }
+}
+
 function renderClones(data) {
   const holder = $('clone-results');
   const blocks = [];
@@ -1793,11 +1832,19 @@ function renderClones(data) {
           ${result.trimmed_length} nt after trimming ·
           mean Q ${result.mean_quality.toFixed(0)}</div>
         ${result.note ? `<div class="meta muted">${result.note}</div>` : ''}
-        ${listed.map((d) => `<div class="diff">${d.describe}</div>`).join('')}
+        ${listed.map((d) => (result.has_trace && d.read_index !== null
+          ? `<button class="diff trace-link" data-read="${result.index}"
+                     data-at="${d.read_index}"
+                     title="Show the trace under this base">${d.describe}</button>`
+          : `<div class="diff">${d.describe}</div>`)).join('')}
         ${hidden > 0 ? `<div class="diff">and ${hidden} more</div>` : ''}
         ${faint.length ? `<div class="diff faint">${faint.length} low-quality
           mismatch${faint.length === 1 ? '' : 'es'} ignored as sequencing
           error</div>` : ''}
+        ${result.has_trace ? `<button class="btn ghost small trace-link"
+            data-read="${result.index}" data-at="${(result.trim_start || 0)
+              + Math.round((result.trimmed_length || 0) / 2)}">Show trace</button>` : ''}
+        <div class="chromatogram" data-read="${result.index}" hidden></div>
       </div>`);
   }
 
@@ -1818,6 +1865,7 @@ function renderClones(data) {
     : `<p class="muted">Whole construct covered.</p>`);
 
   holder.innerHTML = blocks.join('');
+  wireTraceLinks(holder);
 }
 
 /* ── wiring ───────────────────────────────────────────────────── */

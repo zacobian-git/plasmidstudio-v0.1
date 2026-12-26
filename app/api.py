@@ -460,9 +460,13 @@ def ligate_json(record: Record, names: list[str]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def validate_json(record: Record, reads: list[tuple[str, bytes]]) -> dict[str, Any]:
-    """Check uploaded .ab1 traces against the open construct."""
-    from plasmid.align import differences_as_features, validate_clone
+def parse_reads(reads: list[tuple[str, bytes]]) -> tuple[list, list[dict[str, str]]]:
+    """Uploaded .ab1 bytes as traces, with the unreadable ones listed.
+
+    Separate from :func:`validate_json` because the caller keeps the traces:
+    drawing a chromatogram for a difference later must use the very trace
+    that produced it, not a second upload that may not be the same file.
+    """
     from plasmid.io_ab1 import Ab1Error, read_ab1_bytes
 
     traces = []
@@ -475,6 +479,26 @@ def validate_json(record: Record, reads: list[tuple[str, bytes]]) -> dict[str, A
             traces.append(trace)
         except Ab1Error as exc:
             failures.append({"name": name, "error": str(exc)})
+    return traces, failures
+
+
+def validate_json(
+    record: Record,
+    reads: list[tuple[str, bytes]] | None = None,
+    *,
+    traces: list | None = None,
+    failures: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Check .ab1 traces against the open construct.
+
+    Give it either the uploaded bytes or traces already parsed by
+    :func:`parse_reads`.
+    """
+    from plasmid.align import differences_as_features, validate_clone
+
+    if traces is None:
+        traces, failures = parse_reads(reads or [])
+    failures = failures or []
 
     report = validate_clone(record, traces)
     return {
@@ -484,9 +508,16 @@ def validate_json(record: Record, reads: list[tuple[str, bytes]]) -> dict[str, A
         "results": [
             {
                 "name": result.name,
+                "index": index,
+                "has_trace": (index < len(traces)
+                              and bool(traces[index].channels)),
                 "passed": result.passed,
                 "note": result.note,
                 "trimmed_length": result.trimmed_length,
+                # Where the confident stretch sits in the file, so the
+                # viewer can open in the middle of it rather than in the
+                # noisy head.
+                "trim_start": result.trim_start,
                 "mean_quality": round(result.mean_quality, 1),
                 "aligned": result.alignment is not None,
                 "ref_start": result.alignment.ref_start if result.alignment else None,
@@ -504,11 +535,15 @@ def validate_json(record: Record, reads: list[tuple[str, bytes]]) -> dict[str, A
                         "quality": d.quality,
                         "confident": d.is_confident,
                         "describe": d.describe(),
+                        # Where to look in the file: the chromatogram needs
+                        # a position in the whole read, not in the trimmed
+                        # one, and on a reverse read they differ.
+                        "read_index": d.read_index,
                     }
                     for d in result.differences
                 ],
             }
-            for result in report.results
+            for index, result in enumerate(report.results)
         ],
     }
 

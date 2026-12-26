@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, urlparse
 
 from plasmid import (
     Record,
+    Trace,
     looks_like_fasta,
     looks_like_snapgene,
     read_fasta,
@@ -58,6 +59,11 @@ class Session:
         self.record: Record | None = None
         self.source_name: str = ""
         self._history: list[Record] = []
+        # The traces from the last clone check, so a chromatogram can be
+        # drawn for a difference without the browser uploading the file a
+        # second time.  They belong to the molecule that was checked, so a
+        # new molecule drops them.
+        self.traces: list[Trace] = []
         self._lock = threading.Lock()
 
     def set(self, record: Record, source_name: str) -> None:
@@ -67,6 +73,7 @@ class Session:
             # A different molecule is a different history; undoing from
             # this one back into the last file would be a surprise.
             self._history.clear()
+            self.traces = []
 
     def apply(self, record: Record) -> None:
         """Make ``record`` current, keeping the old one for undo."""
@@ -92,6 +99,19 @@ class Session:
             self.record = None
             self.source_name = ""
             self._history.clear()
+            self.traces = []
+
+    def set_traces(self, traces: list[Trace]) -> None:
+        with self._lock:
+            self.traces = traces
+
+    def trace(self, index: int) -> Trace:
+        with self._lock:
+            if not 0 <= index < len(self.traces):
+                raise LookupError(
+                    "that read is not loaded; run the clone check again"
+                )
+            return self.traces[index]
 
     def require(self) -> Record:
         record = self.record
@@ -192,6 +212,25 @@ class Handler(BaseHTTPRequestHandler):
                     rotation=float(query.get("rotation", ["0"])[0]),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
+            if route == "/api/trace.svg":
+                from plasmid.render_trace import TraceRenderError, chromatogram_svg
+
+                trace = SESSION.trace(int(query.get("read", ["0"])[0]))
+                at = int(query.get("at", ["0"])[0])
+                # A window has to stay readable: past a few hundred bases
+                # the peaks are a pixel wide and the letters overlap.
+                bases = max(6, min(int(query.get("bases", ["40"])[0]), 300))
+                mark = query.get("mark", [""])[0]
+                try:
+                    svg = chromatogram_svg(
+                        trace, centre=at, bases=bases,
+                        mark=int(mark) if mark else None,
+                    )
+                except TraceRenderError as exc:
+                    return self._error(str(exc))
+                return self._send(
+                    HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
+
             if route == "/api/export/genbank":
                 text = write_genbank(SESSION.require())
                 return self._send(
@@ -348,7 +387,13 @@ class Handler(BaseHTTPRequestHandler):
                     reads.append((item.get("name", "read"), blob))
                 if not reads:
                     return self._error("no traces were sent")
-                return self._json(api.validate_json(SESSION.require(), reads))
+                record = SESSION.require()
+                traces, failures = api.parse_reads(reads)
+                # Keep them: the chromatogram for a difference must come
+                # from the trace that reported it.
+                SESSION.set_traces(traces)
+                return self._json(api.validate_json(
+                    record, traces=traces, failures=failures))
 
         except LookupError as exc:
             return self._error(str(exc), HTTPStatus.NOT_FOUND)

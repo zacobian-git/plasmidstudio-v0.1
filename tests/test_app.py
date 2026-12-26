@@ -473,6 +473,68 @@ class TestServerRoutes(unittest.TestCase):
         after = json.loads(self.get("/api/record")[1])
         self.assertEqual(before, after)
 
+    def test_the_trace_route_draws_a_window_of_the_chromatogram(self):
+        """A difference is a claim; this is the route that shows the evidence."""
+        from tests.test_chromatogram import synthetic_trace
+        from plasmid.io_ab1 import write_ab1_bytes
+
+        record = json.loads(self.get("/api/record")[1])
+        bases = json.loads(self.get("/api/sequence?start=200&end=600")[1])["bases"]
+        trace = synthetic_trace(bases, [5] * 25 + [55] * 350 + [5] * 25, "colony-1")
+        blob = write_ab1_bytes(trace)
+        try:
+            status, body = self.post("/api/validate", {"reads": [
+                {"name": "colony-1.ab1",
+                 "data": base64.b64encode(blob).decode("ascii")},
+            ]})
+            self.assertEqual(status, 200)
+            result = json.loads(body)["results"][0]
+            self.assertTrue(result["aligned"])
+            self.assertTrue(result["has_trace"],
+                            "the browser must know a trace can be drawn")
+            self.assertEqual(result["index"], 0)
+
+            status, raw = self.get("/api/trace.svg?read=0&at=120&bases=21&mark=120")
+            self.assertEqual(status, 200)
+            svg = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+            self.assertTrue(svg.startswith("<svg "))
+            self.assertIn("channel-A", svg)
+            self.assertIn("stroke-dasharray", svg)   # the marked base
+        finally:
+            SESSION.set(build_demo.build(), "test")
+            self.assertEqual(record["length"], 5500)
+
+    def test_the_trace_route_refuses_a_read_that_is_not_loaded(self):
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get("/api/trace.svg?read=99&at=10")
+            self.assertEqual(caught.exception.code, 404)
+            self.assertIn("run the clone check again",
+                          json.loads(caught.exception.read())["error"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_opening_another_molecule_drops_its_traces(self):
+        """A trace checked against one construct is not evidence about another."""
+        from tests.test_chromatogram import synthetic_trace
+        from plasmid.io_ab1 import write_ab1_bytes
+
+        bases = json.loads(self.get("/api/sequence?start=200&end=600")[1])["bases"]
+        blob = write_ab1_bytes(synthetic_trace(bases, [50] * 400, "c1"))
+        try:
+            self.post("/api/validate", {"reads": [
+                {"name": "c1.ab1", "data": base64.b64encode(blob).decode("ascii")},
+            ]})
+            self.assertEqual(self.get("/api/trace.svg?read=0&at=100")[0], 200)
+            self.post("/api/open", {
+                "text": ">fresh\n" + "ACGTACGTAA" * 20 + "\n", "name": "fresh.fa",
+            })
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get("/api/trace.svg?read=0&at=100")
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
     def test_edit_route_applies_and_reports_the_damage(self):
         try:
             before = json.loads(self.get("/api/record")[1])
