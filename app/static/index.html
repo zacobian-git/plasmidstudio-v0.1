@@ -586,6 +586,7 @@
         <input id="rc-venz-search" type="search" placeholder="search…"
                autocomplete="off">
         <select id="rc-venz" size="6" multiple></select>
+        <span id="rc-venz-chosen" class="rc-chosen empty">none chosen</span>
       </label>
       <label class="ws-field">
         <span>Insert</span>
@@ -596,11 +597,26 @@
         <input id="rc-ienz-search" type="search" placeholder="search…"
                autocomplete="off">
         <select id="rc-ienz" size="6" multiple></select>
+        <span id="rc-ienz-chosen" class="rc-chosen empty">none chosen</span>
       </label>
       <p id="rc-hint" class="hint muted">Open at least two molecules to
         clone one into the other.</p>
     </div>
     <div class="ws-main">
+      <section class="ws-panel">
+        <h2>Pieces</h2>
+        <div class="rc-pieces">
+          <div>
+            <h3 class="rc-sub">From the vector</h3>
+            <div id="rc-vfrags"></div>
+          </div>
+          <div>
+            <h3 class="rc-sub">From the insert</h3>
+            <div id="rc-ifrags"></div>
+          </div>
+        </div>
+      </section>
+
       <section class="ws-panel">
         <h2>Compatibility</h2>
         <div id="rc-compat"></div>

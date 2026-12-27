@@ -274,6 +274,169 @@ def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
     }
 
 
+def _fragment_summary(fragment, index: int) -> dict[str, Any]:
+    return {
+        "index": index,
+        "name": fragment.name,
+        "length": len(fragment),
+        "left": {"overhang": fragment.left.overhang,
+                 "kind": fragment.left.kind,
+                 "enzyme": fragment.left.enzyme,
+                 "label": str(fragment.left)},
+        "right": {"overhang": fragment.right.overhang,
+                  "kind": fragment.right.kind,
+                  "enzyme": fragment.right.enzyme,
+                  "label": str(fragment.right)},
+    }
+
+
+def restriction_cloning_json(
+    vector: Record, vector_names: list[str], vector_piece: int | None,
+    insert: Record, insert_names: list[str], insert_piece: int | None,
+) -> dict[str, Any]:
+    """Put a piece of one molecule into another, and say what will
+    go wrong.
+
+    Cut-and-ligate already enumerates products. What it does not do
+    is answer the three questions that decide whether a cloning
+    actually works, and all three are about what the reaction does
+    BESIDES the thing you wanted:
+
+    Will the insert go in both ways round? Two ends with the same
+    overhang accept the insert in either orientation, so half the
+    colonies carry it backwards. That is not an error the product
+    list shows -- both products are real.
+
+    Will the vector close on its own? If the backbone's two ends are
+    compatible with each other it re-circularises without the insert,
+    and those are the colonies you pick.
+
+    Do the ends match at all? An incompatible pair gives no product
+    and the reason is worth naming, rather than an empty list.
+    """
+    from plasmid import cloning
+
+    vector_cuts = cloning.restriction_fragments(
+        vector.seq, _resolve(vector_names)) if vector_names else []
+    insert_cuts = cloning.restriction_fragments(
+        insert.seq, _resolve(insert_names)) if insert_names else []
+
+    out: dict[str, Any] = {
+        "vector": {
+            "name": vector.seq.name,
+            "enzymes": list(vector_names),
+            "fragments": [_fragment_summary(f, i)
+                          for i, f in enumerate(vector_cuts)],
+        },
+        "insert": {
+            "name": insert.seq.name,
+            "enzymes": list(insert_names),
+            "fragments": [_fragment_summary(f, i)
+                          for i, f in enumerate(insert_cuts)],
+        },
+        "ready": False,
+        "why": "",
+    }
+
+    if not vector_cuts or not insert_cuts:
+        out["why"] = (
+            "Choose enzymes that cut both molecules. "
+            + ("The vector is not cut by what is selected. "
+               if not vector_cuts else "")
+            + ("The insert is not cut by what is selected."
+               if not insert_cuts else "")
+        ).strip()
+        return out
+
+    # Largest by default: for a vector that is the backbone, and for
+    # an insert it is the usual intent. Both are overridable, because
+    # "largest" is a guess about what the user meant.
+    backbone_at = (vector_piece if vector_piece is not None
+                   else max(range(len(vector_cuts)),
+                            key=lambda i: len(vector_cuts[i])))
+    piece_at = (insert_piece if insert_piece is not None
+                else max(range(len(insert_cuts)),
+                         key=lambda i: len(insert_cuts[i])))
+    if not (0 <= backbone_at < len(vector_cuts)
+            and 0 <= piece_at < len(insert_cuts)):
+        out["why"] = "That fragment is not in the digest."
+        return out
+
+    backbone, piece = vector_cuts[backbone_at], insert_cuts[piece_at]
+    out["chosen"] = {"vector": backbone_at, "insert": piece_at}
+
+    forward = (backbone.right.compatible_with(piece.left)
+               and piece.right.compatible_with(backbone.left))
+    flipped = piece.flipped()
+    reverse = (backbone.right.compatible_with(flipped.left)
+               and flipped.right.compatible_with(backbone.left))
+    self_closing = backbone.right.compatible_with(backbone.left)
+
+    out["ends"] = {
+        "vector_left": str(backbone.left),
+        "vector_right": str(backbone.right),
+        "insert_left": str(piece.left),
+        "insert_right": str(piece.right),
+    }
+
+    warnings = []
+    if self_closing:
+        warnings.append({
+            "kind": "self-ligation",
+            "text": (
+                f"The {len(backbone):,} bp backbone's own two ends "
+                f"({backbone.left} and {backbone.right}) are compatible, "
+                f"so it will re-circularise without the insert. Those are "
+                f"the colonies you would pick. Dephosphorylate the vector, "
+                f"or cut with two enzymes leaving different ends."
+            ),
+        })
+    if forward and reverse:
+        warnings.append({
+            "kind": "orientation",
+            "text": (
+                "Both ends accept the insert the same way round, so it "
+                "will go in either orientation and about half the clones "
+                "will carry it backwards. Screen them, or use two enzymes "
+                "leaving different overhangs for a directional ligation."
+            ),
+        })
+
+    if not forward and not reverse:
+        out["why"] = (
+            f"The ends do not match. The backbone offers {backbone.left} "
+            f"and {backbone.right}; the insert offers {piece.left} and "
+            f"{piece.right}. Nothing will ligate."
+        )
+        out["warnings"] = warnings
+        return out
+
+    products = cloning.ligate([backbone, piece], circular=True)
+    out.update({
+        "ready": True,
+        "directional": forward != reverse,
+        "self_ligation": self_closing,
+        "warnings": warnings,
+        "products": [
+            {
+                "length": len(p.seq),
+                "circular": p.circular,
+                "order": list(p.order),
+                # +1 or -1 per fragment: which way round each went in.
+                "orientations": list(p.orientations),
+            }
+            for p in products
+        ],
+        "summary": (
+            f"{len(piece):,} bp insert into a {len(backbone):,} bp "
+            f"backbone gives {len(backbone) + len(piece):,} bp"
+            + (", one orientation only." if forward != reverse
+               else ", in either orientation.")
+        ),
+    })
+    return out
+
+
 def enzyme_catalogue() -> dict[str, Any]:
     """Every enzyme, with the verification state the README insists we show."""
     table = all_enzymes()

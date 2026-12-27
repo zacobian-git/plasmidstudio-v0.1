@@ -470,6 +470,37 @@ missing warning means the enzyme was not looked at, not that it is well
 behaved, and the note in the dialog says exactly that rather than
 leaving a reader to assume the generous reading.
 
+**Workspaces, and more than one molecule.** The app held a single
+record. A double digest asks which plasmid before it asks which
+enzymes, so the session now holds a list with one active, and the undo
+history moved onto the molecule rather than the window -- a shared
+stack would let an undo reach into whatever was edited most recently
+somewhere else. Every tool kept working untouched, because they ask
+for the active molecule exactly as they did before.
+
+Two bugs from that work are worth keeping on the record, because
+neither raised an error:
+
+The workspace markup went in before `</body>`, which is after the
+script tag. The wiring ran, found nothing, and returned early; the
+menu item simply did nothing. A test now asserts the markup precedes
+the script.
+
+The new SVG gel reused the old side-panel gel's class names, and
+`.gel-lane { height: 170px }` cut its lanes off halfway down -- valid
+CSS beating the rect's own height attribute, with nothing in the
+console. The classes are namespaced and a test asserts the two gels
+share none.
+
+**Restriction cloning is about the reactions you did not want.**
+Cut-and-ligate already enumerated products, and that is the easy part.
+What it cannot tell you is that a ligation will succeed and give you
+the wrong thing: a backbone whose ends match each other closes without
+the insert, and an insert with matching ends goes in either way round.
+Every product in the list is real in both cases, so the list itself is
+no warning. Those two checks, and naming the ends when nothing
+ligates, are what the view adds.
+
 **And then the percent-activity data arrived too.** Not as a REBASE
 file -- that part was right -- but as NEB's own buffer performance
 chart, which carries percent activity in each of their four buffers,

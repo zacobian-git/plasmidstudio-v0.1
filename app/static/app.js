@@ -3458,7 +3458,9 @@ async function refreshWorkspaceMolecules() {
     : 'Open at least two molecules to clone one into the other.';
 
   fillWorkspaceEnzymes();
-  if (enough && openWorkspaceName === 'dd') runWorkbench();
+  if (!enough) return;
+  if (openWorkspaceName === 'dd') runWorkbench();
+  if (openWorkspaceName === 'rc') runCloning();
 }
 
 /* The enzyme lists are long -- 652 -- so each has a search box over
@@ -3760,3 +3762,191 @@ function wireWorkspaces() {
 }
 
 wireWorkspaces();
+
+/* ── the restriction cloning workspace ───────────────────────────── */
+
+let cloningChoice = { vector: null, insert: null };
+
+function selectedMulti(id) {
+  const sel = $(id);
+  return sel ? [...sel.selectedOptions].map(o => o.value) : [];
+}
+
+async function runCloning() {
+  const vector = $('rc-vector').value, insert = $('rc-insert').value;
+  const venz = selectedMulti('rc-venz'), ienz = selectedMulti('rc-ienz');
+  if (!vector || !insert) return;
+
+  const parts = [`/api/cloning?vector=${encodeURIComponent(vector)}`,
+                 `&insert=${encodeURIComponent(insert)}`];
+  for (const n of venz) parts.push(`&venz=${encodeURIComponent(n)}`);
+  for (const n of ienz) parts.push(`&ienz=${encodeURIComponent(n)}`);
+  if (cloningChoice.vector !== null) parts.push(`&vpiece=${cloningChoice.vector}`);
+  if (cloningChoice.insert !== null) parts.push(`&ipiece=${cloningChoice.insert}`);
+
+  let d;
+  try {
+    d = await getJSON(parts.join(''));
+  } catch (err) {
+    $('rc-compat').textContent = String(err.message || err);
+    return;
+  }
+
+  renderCloningPieces('rc-vfrags', d.vector, 'vector', d.chosen);
+  renderCloningPieces('rc-ifrags', d.insert, 'insert', d.chosen);
+  renderCloningResult(d);
+  await drawCloningMap(vector, venz);
+}
+
+/* The chosen fragment is a guess about intent, so it is shown as a
+   choice rather than applied quietly. "Largest" is a fair default for
+   a backbone and a weak one for an insert -- an insert excised from a
+   carrier is usually the smaller piece. */
+function renderCloningPieces(boxId, side, which, chosen) {
+  const box = $(boxId);
+  box.innerHTML = '';
+  if (!side.fragments.length) {
+    const p = document.createElement('p');
+    p.className = 'muted small';
+    p.textContent = side.enzymes.length
+      ? 'Not cut by those enzymes.'
+      : 'Pick enzymes.';
+    box.append(p);
+    return;
+  }
+  const picked = chosen ? chosen[which] : null;
+  const list = document.createElement('ul');
+  list.className = 'rc-frags';
+  /* Largest first, keeping each fragment's real index: a backbone
+     and an insert are usually among the big pieces, and a digest with
+     a repeated site can produce dozens of small ones that would bury
+     them in positional order. */
+  const ordered = [...side.fragments].sort((a, b) => b.length - a.length);
+  for (const f of ordered) {
+    const li = document.createElement('li');
+    li.className = 'rc-frag' + (f.index === picked ? ' picked' : '');
+    const size = document.createElement('span');
+    size.className = 'rc-size';
+    size.textContent = `${f.length.toLocaleString()} bp`;
+    const ends = document.createElement('span');
+    ends.className = 'rc-ends';
+    ends.textContent = `${f.left.label} … ${f.right.label}`;
+    li.append(size, ends);
+    li.addEventListener('click', () => {
+      cloningChoice[which] = f.index;
+      runCloning();
+    });
+    list.append(li);
+  }
+  box.append(list);
+}
+
+function renderCloningResult(d) {
+  const compat = $('rc-compat');
+  const product = $('rc-product');
+  compat.innerHTML = '';
+  product.innerHTML = '';
+
+  if (d.why) {
+    const p = document.createElement('p');
+    p.className = d.ready ? 'muted' : 'dd-verdict none';
+    p.textContent = d.why;
+    compat.append(p);
+  }
+
+  if (d.ends) {
+    const dl = document.createElement('dl');
+    dl.className = 'fd-meta';
+    for (const [k, v] of [['Vector ends', `${d.ends.vector_left} … ${d.ends.vector_right}`],
+                          ['Insert ends', `${d.ends.insert_left} … ${d.ends.insert_right}`]]) {
+      const dt = document.createElement('dt');
+      dt.textContent = k;
+      const dd = document.createElement('dd');
+      dd.textContent = v;
+      dl.append(dt, dd);
+    }
+    compat.append(dl);
+  }
+
+  /* The warnings are the point of this view. Both describe reactions
+     that succeed and give you the wrong thing, which a product list
+     cannot show you -- every product in it is real. */
+  for (const w of d.warnings || []) {
+    const p = document.createElement('p');
+    p.className = 'warn-line';
+    p.textContent = w.text;
+    compat.append(p);
+  }
+
+  if (!d.ready) {
+    if (!d.why) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'Pick a vector, an insert and the enzymes for each.';
+      product.append(p);
+    }
+    return;
+  }
+
+  const verdict = document.createElement('p');
+  verdict.className = 'dd-verdict ' + (d.directional ? 'ok' : 'none');
+  verdict.textContent = d.summary;
+  product.append(verdict);
+
+  const list = document.createElement('ul');
+  list.className = 'rc-products';
+  for (const p of d.products) {
+    const li = document.createElement('li');
+    const flipped = p.orientations.some(o => o < 0);
+    li.textContent =
+      `${p.length.toLocaleString()} bp ${p.circular ? 'circular' : 'linear'}`
+      + ` — ${p.order.join(' + ')}`
+      + (flipped ? ' (insert reversed)' : '');
+    list.append(li);
+  }
+  product.append(list);
+}
+
+async function drawCloningMap(key, names) {
+  const parts = [`/api/map?key=${encodeURIComponent(key)}`];
+  for (const n of names) parts.push(`&enzymes=${encodeURIComponent(n)}`);
+  try {
+    const res = await fetch(parts.join(''));
+    $('rc-map').innerHTML = await res.text();
+  } catch (err) {
+    $('rc-map').textContent = String(err.message || err);
+  }
+}
+
+/* A multi-select of 652 names shows six at a time, so what is
+   actually chosen can be off-screen in either direction. The line
+   under each list is the only place the selection is visible without
+   scrolling. */
+function showChosenEnzymes() {
+  for (const [list, out] of [['rc-venz', 'rc-venz-chosen'],
+                             ['rc-ienz', 'rc-ienz-chosen']]) {
+    const box = $(out);
+    if (!box) continue;
+    const names = selectedMulti(list);
+    box.textContent = names.length ? names.join(' + ') : 'none chosen';
+    box.classList.toggle('empty', !names.length);
+  }
+}
+
+function wireCloning() {
+  for (const id of ['rc-vector', 'rc-insert', 'rc-venz', 'rc-ienz']) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('change', () => {
+      // A different molecule or digest makes the old fragment index
+      // meaningless: fragment 2 of one digest is not fragment 2 of
+      // another, and keeping it would silently clone the wrong piece.
+      if (id === 'rc-vector' || id === 'rc-venz') cloningChoice.vector = null;
+      if (id === 'rc-insert' || id === 'rc-ienz') cloningChoice.insert = null;
+      showChosenEnzymes();
+      runCloning();
+    });
+  }
+}
+
+wireCloning();

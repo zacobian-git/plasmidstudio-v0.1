@@ -1284,3 +1284,41 @@ body.in-workspace { overflow: hidden; }
 .wsg-band.sample.lit { fill: var(--danger); height: 5px; }
 .wsg-size { font-size: 8.5px; fill: var(--text); font-family: var(--mono); }
 .wsg-rung { font-size: 8px; fill: var(--muted); font-family: var(--mono); }
+
+/* ── restriction cloning ─────────────────────────────────────────── */
+
+.rc-pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rc-sub {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rc-frags { list-style: none; margin: 0; padding: 0; }
+.rc-frag {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.rc-frag:hover { background: var(--surface-2); }
+.rc-frag.picked { background: var(--accent-soft); }
+.rc-size { font-weight: 600; min-width: 74px; }
+.rc-ends { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+.rc-products { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; }
+.rc-products li { padding: 4px 0; border-bottom: 1px solid var(--border); }
+
+/* A digest with a repeated site can give dozens of pieces; the list
+   scrolls rather than pushing everything below it off the panel. */
+.rc-frags { max-height: 220px; overflow-y: auto; }
+
+/* Cloning shows two maps' worth of detail, so its right column is
+   wider than the digest workspace's. */
+#ws-rc { grid-template-columns: 260px minmax(0, 1fr) 420px; }
+
+.rc-chosen { font-size: 12px; font-family: var(--mono); color: var(--accent); }
+.rc-chosen.empty { color: var(--muted); font-family: var(--sans); }

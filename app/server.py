@@ -423,6 +423,23 @@ class Handler(BaseHTTPRequestHandler):
                     query.get("enzymes", []),
                 ))
 
+            if route == "/api/cloning":
+                def piece(name):
+                    raw = query.get(name, [""])[0]
+                    return int(raw) if raw.lstrip("-").isdigit() else None
+
+                def molecule(name):
+                    raw = query.get(name, [""])[0]
+                    return (SESSION.get(int(raw)) if raw.isdigit()
+                            else SESSION.require())
+
+                return self._json(api.restriction_cloning_json(
+                    molecule("vector"), query.get("venz", []),
+                    piece("vpiece"),
+                    molecule("insert"), query.get("ienz", []),
+                    piece("ipiece"),
+                ))
+
             if route == "/api/molecules":
                 return self._json({"molecules": SESSION.listing()})
 

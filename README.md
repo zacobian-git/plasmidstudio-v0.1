@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-723 tests.
+735 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -435,6 +435,29 @@ them. This is the part that cannot be worked out from the sequence.
 GGATCC always contains GATC, so overlap alone marks BamHI as
 Dam-sensitive; it is not, and the table says `Dam: cut`. MboI and
 Sau3AI recognise the very same GATC and differ, blocked against cut.
+**A restriction cloning workspace** — Tools, Restriction cloning.
+Pick a vector and an insert from the molecules you have open, pick the
+enzymes for each, and choose which piece of each digest you mean. It
+answers the three questions that decide whether a cloning works, two
+of which are about what the reaction does *besides* the thing you
+wanted:
+
+*Will the vector close on its own?* If the backbone's two ends are
+compatible with each other it re-circularises without the insert, and
+those are the colonies you would pick. The product list cannot show
+this — empty vector is not a product of vector-plus-insert.
+
+*Will the insert go in both ways round?* Two matching ends accept it
+in either orientation, so about half the clones carry it backwards.
+Both products are real, so neither is an error; it is worth knowing
+before the ligation rather than after the sequencing.
+
+*Do the ends match at all?* If not, it says which ends each side
+offers instead of showing an empty list.
+
+It does not yet carry the vector's features into the product, or draw
+the product's own map.
+
 **A double digestion workspace** — Tools, Double digestion. A
 full-screen view with its own plasmid: pick one of the molecules you
 have open, pick two enzymes from searchable lists, and the map, the
