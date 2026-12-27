@@ -3291,8 +3291,8 @@ function fillDoubleDigestPickers() {
   }
 }
 
-function renderDoubleDigest(d) {
-  const box = $('dd-results');
+function renderDoubleDigest(d, into) {
+  const box = into || $('dd-results');
   box.innerHTML = '';
 
   if (!d.answerable) {
@@ -3380,3 +3380,383 @@ function wireDoubleDigest() {
 }
 
 wireDoubleDigest();
+
+/* ── Workspaces ──────────────────────────────────────────────────── */
+
+/* A full-screen view that takes over the window. The main page is a
+   molecule with tools beside it; a double digest is a job of its own,
+   with its own plasmid, and squeezing it into the side panel would
+   make the map and the gel fight for the same column. */
+
+const WORKSPACES = {
+  dd: { pane: 'ws-dd', title: 'Double digestion' },
+  rc: { pane: 'ws-rc', title: 'Restriction cloning' },
+};
+
+let openWorkspaceName = '';
+
+function openWorkspace(which) {
+  const spec = WORKSPACES[which];
+  if (!spec) return;
+  openWorkspaceName = which;
+  for (const [name, s] of Object.entries(WORKSPACES)) {
+    $(s.pane).hidden = name !== which;
+  }
+  $('ws-title').textContent = spec.title;
+  $('workspace').hidden = false;
+  document.body.classList.add('in-workspace');
+  refreshWorkspaceMolecules();
+}
+
+function closeWorkspace() {
+  openWorkspaceName = '';
+  $('workspace').hidden = true;
+  document.body.classList.remove('in-workspace');
+}
+
+/* ── molecule and enzyme pickers ─────────────────────────────────── */
+
+async function refreshWorkspaceMolecules() {
+  let molecules = [];
+  try {
+    molecules = (await getJSON('/api/molecules')).molecules;
+  } catch (err) {
+    molecules = [];
+  }
+
+  const fill = (id, preferred) => {
+    const sel = $(id);
+    if (!sel) return;
+    const had = sel.value;
+    sel.innerHTML = '';
+    for (const m of molecules) {
+      const opt = document.createElement('option');
+      opt.value = String(m.key);
+      opt.textContent =
+        `${m.name} — ${m.length.toLocaleString()} bp `
+        + `${m.circular ? 'circular' : 'linear'}`;
+      sel.append(opt);
+    }
+    if (had && molecules.some(m => String(m.key) === had)) sel.value = had;
+    else if (preferred !== undefined && molecules[preferred]) {
+      sel.value = String(molecules[preferred].key);
+    }
+  };
+
+  fill('ws-molecule');
+  fill('rc-vector', 0);
+  /* Vector and insert default to different molecules, because
+     cloning something into itself is not the common case. */
+  fill('rc-insert', molecules.length > 1 ? 1 : 0);
+
+  const enough = molecules.length > 0;
+  $('ws-hint').textContent = enough
+    ? 'Pick a plasmid and two enzymes.'
+    : 'Nothing is open. Open or paste a sequence first.';
+  $('rc-hint').textContent = molecules.length > 1
+    ? 'Pick the enzymes that cut each one.'
+    : 'Open at least two molecules to clone one into the other.';
+
+  fillWorkspaceEnzymes();
+  if (enough && openWorkspaceName === 'dd') runWorkbench();
+}
+
+/* The enzyme lists are long -- 652 -- so each has a search box over
+   it. A dropdown of 652 names is a list you scroll past, not one you
+   choose from. */
+function enzymeOptionsFor(select, filter) {
+  const want = (filter || '').trim().toLowerCase();
+  const had = select.value;
+  select.innerHTML = '';
+  let shown = 0;
+  for (const e of state.enzymes) {
+    if (want && !e.name.toLowerCase().includes(want)) continue;
+    const opt = document.createElement('option');
+    opt.value = opt.textContent = e.name;
+    if (!e.available) opt.classList.add('unsold');
+    select.append(opt);
+    shown += 1;
+  }
+  if (had && [...select.options].some(o => o.value === had)) {
+    select.value = had;
+  }
+  return shown;
+}
+
+function fillWorkspaceEnzymes() {
+  for (const [list, box] of [['ws-enz1', 'ws-enz1-search'],
+                             ['ws-enz2', 'ws-enz2-search'],
+                             ['rc-venz', 'rc-venz-search'],
+                             ['rc-ienz', 'rc-ienz-search']]) {
+    const select = $(list);
+    if (select) enzymeOptionsFor(select, $(box) ? $(box).value : '');
+  }
+  const first = $('ws-enz1'), second = $('ws-enz2');
+  if (first && !first.value && [...first.options].some(o => o.value === 'EcoRI')) {
+    first.value = 'EcoRI';
+  }
+  if (second && !second.value
+      && [...second.options].some(o => o.value === 'BamHI')) {
+    second.value = 'BamHI';
+  }
+}
+
+/* ── the double digestion workspace ──────────────────────────────── */
+
+let workbenchData = null;
+
+async function runWorkbench() {
+  const key = $('ws-molecule').value;
+  const names = [$('ws-enz1').value, $('ws-enz2').value].filter(Boolean);
+  if (!key || !names.length) return;
+
+  let data;
+  try {
+    data = await getJSON(
+      `/api/workbench?key=${encodeURIComponent(key)}`
+      + names.map(n => `&enzymes=${encodeURIComponent(n)}`).join(''));
+  } catch (err) {
+    $('ws-fragments').textContent = String(err.message || err);
+    return;
+  }
+  workbenchData = data;
+
+  $('ws-sub').textContent =
+    `${data.molecule.name} — ${data.molecule.length.toLocaleString()} bp`;
+  await drawWorkbenchMap(key, names, null);
+  renderWorkbenchFragments(data);
+  fillLadderPicker(data);
+  renderWorkbenchGel(data, data.ladder.name);
+  renderWorkbenchConditions(data);
+}
+
+async function drawWorkbenchMap(key, names, selection) {
+  const parts = [`/api/map?key=${encodeURIComponent(key)}`];
+  for (const n of names) parts.push(`&enzymes=${encodeURIComponent(n)}`);
+  if (selection) {
+    parts.push(`&sel_start=${selection[0]}&sel_end=${selection[1]}`);
+  }
+  try {
+    const res = await fetch(parts.join(''));
+    $('ws-map').innerHTML = await res.text();
+  } catch (err) {
+    $('ws-map').textContent = String(err.message || err);
+  }
+}
+
+function renderWorkbenchFragments(d) {
+  const box = $('ws-fragments');
+  box.innerHTML = '';
+
+  if (d.uncut) {
+    const p = document.createElement('p');
+    p.className = 'warn-line';
+    p.textContent =
+      `${d.enzymes.join(' and ')} do not cut this molecule, so there is `
+      + 'nothing to run on a gel.';
+    box.append(p);
+    return;
+  }
+
+  const table = document.createElement('table');
+  table.className = 'dd-table ws-frags';
+  const head = document.createElement('tr');
+  for (const h of ['Size', 'From', 'To', 'Cut by', '']) {
+    const th = document.createElement('th');
+    th.textContent = h;
+    head.append(th);
+  }
+  table.append(head);
+
+  /* Sorted as the gel runs them, so the table and the lane beside it
+     read in the same order. */
+  const ordered = [...d.fragments].sort((a, b) => b.length - a.length);
+  for (const f of ordered) {
+    const tr = document.createElement('tr');
+    tr.className = 'frag-row';
+    const cells = [
+      `${f.length.toLocaleString()} bp`,
+      (f.start + 1).toLocaleString(),
+      f.end.toLocaleString(),
+      `${f.left_enzyme || '—'} / ${f.right_enzyme || '—'}`,
+      f.wraps_origin ? 'crosses the origin' : '',
+    ];
+    for (const text of cells) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.append(td);
+    }
+    /* Clicking a fragment shows it apart on the map. This is the
+       "dikhao us part ko alag" part: the size alone does not tell
+       you which piece of the plasmid you are looking at. */
+    tr.addEventListener('click', () => {
+      for (const other of table.querySelectorAll('.frag-row')) {
+        other.classList.remove('picked');
+      }
+      tr.classList.add('picked');
+      drawWorkbenchMap($('ws-molecule').value, d.enzymes,
+                       [f.start, f.end]);
+      highlightGelBand(f.length);
+    });
+    table.append(tr);
+  }
+  box.append(table);
+}
+
+function fillLadderPicker(d) {
+  const sel = $('ws-ladder');
+  sel.innerHTML = '';
+  for (const l of d.ladder.choices) {
+    const opt = document.createElement('option');
+    opt.value = opt.textContent = l.name;
+    sel.append(opt);
+  }
+  sel.value = d.ladder.name;
+  $('ws-ladder-why').textContent = d.ladder.why;
+}
+
+/* ── the gel ─────────────────────────────────────────────────────── */
+
+/* Distance travelled goes with the log of the size: that is what a gel
+   does, and a linear axis would put every plasmid-sized band in a heap
+   at the top. The scale is set from the ladder and the sample together
+   so the two lanes can be read against each other. */
+function gelPosition(size, low, high, top, bottom) {
+  const span = Math.log10(high) - Math.log10(low) || 1;
+  const along = (Math.log10(high) - Math.log10(size)) / span;
+  return top + along * (bottom - top);
+}
+
+function renderWorkbenchGel(d, ladderName) {
+  const box = $('ws-gel');
+  box.innerHTML = '';
+  if (d.uncut || !d.bands.length) return;
+
+  const ladder = d.ladder.choices.find(l => l.name === ladderName)
+    || d.ladder.choices[0];
+  const all = [...ladder.bands, ...d.bands];
+  const low = Math.min(...all), high = Math.max(...all);
+  /* Room on the left for the rung labels ("10,000" is six
+     characters) and on the right for the fragment sizes. Sized for
+     the widest each can be, not for the first example that fitted. */
+  const TOP = 26, BOTTOM = 290, W = 300;
+  const MARKER_X = 44, DIGEST_X = 148, LANE_W = 74;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} 310`);
+  svg.setAttribute('class', 'wsg');
+
+  const lane = (x, w, label) => {
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', x); rect.setAttribute('y', TOP - 8);
+    rect.setAttribute('width', w);
+    rect.setAttribute('height', BOTTOM - TOP + 20);
+    rect.setAttribute('class', 'wsg-lane');
+    svg.append(rect);
+    const text = document.createElementNS(ns, 'text');
+    text.setAttribute('x', x + w / 2); text.setAttribute('y', TOP - 14);
+    text.setAttribute('class', 'wsg-lane-label');
+    text.setAttribute('text-anchor', 'middle');
+    text.textContent = label;
+    svg.append(text);
+  };
+
+  lane(MARKER_X, LANE_W, 'marker');
+  lane(DIGEST_X, LANE_W, 'digest');
+
+  const band = (x, w, size, cls, label) => {
+    const y = gelPosition(size, low, high, TOP, BOTTOM);
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', x + 4); rect.setAttribute('y', y - 1.6);
+    rect.setAttribute('width', w - 8); rect.setAttribute('height', 3.2);
+    rect.setAttribute('class', cls);
+    if (label) rect.setAttribute('data-size', String(size));
+    svg.append(rect);
+    if (label) {
+      const text = document.createElementNS(ns, 'text');
+      text.setAttribute('x', x + w + 6);
+      text.setAttribute('y', y + 3.5);
+      text.setAttribute('class', 'wsg-size');
+      text.textContent = label;
+      svg.append(text);
+    }
+  };
+
+  for (const size of ladder.bands) {
+    band(MARKER_X, LANE_W, size, 'wsg-band marker', null);
+    const text = document.createElementNS(ns, 'text');
+    text.setAttribute('x', MARKER_X - 6);
+    text.setAttribute('y', gelPosition(size, low, high, TOP, BOTTOM) + 3.5);
+    text.setAttribute('class', 'wsg-rung');
+    text.setAttribute('text-anchor', 'end');
+    text.textContent = size.toLocaleString();
+    svg.append(text);
+  }
+  for (const size of d.bands) {
+    band(DIGEST_X, LANE_W, size, 'wsg-band sample',
+         `${size.toLocaleString()} bp`);
+  }
+  box.append(svg);
+}
+
+function highlightGelBand(size) {
+  for (const rect of document.querySelectorAll('#ws-gel .wsg-band.sample')) {
+    rect.classList.toggle('lit', rect.dataset.size === String(size));
+  }
+}
+
+function renderWorkbenchConditions(d) {
+  const box = $('ws-conditions');
+  box.innerHTML = '';
+  if (!d.conditions) {
+    const p = document.createElement('p');
+    p.className = 'muted small';
+    p.textContent = 'Pick two enzymes to see which buffer runs both.';
+    box.append(p);
+    return;
+  }
+  renderDoubleDigest(d.conditions, box);
+}
+
+/* ── wiring ──────────────────────────────────────────────────────── */
+
+function wireWorkspaces() {
+  const back = $('ws-back');
+  if (!back) return;
+  back.addEventListener('click', closeWorkspace);
+  const dd = $('open-dd'), rc = $('open-rc');
+  if (dd) dd.addEventListener('click', () => openWorkspace('dd'));
+  if (rc) rc.addEventListener('click', () => openWorkspace('rc'));
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && openWorkspaceName
+        && !document.querySelector('dialog[open]')) {
+      closeWorkspace();
+    }
+  });
+
+  for (const id of ['ws-molecule', 'ws-enz1', 'ws-enz2']) {
+    const el = $(id);
+    if (el) el.addEventListener('change', runWorkbench);
+  }
+  for (const [box, list] of [['ws-enz1-search', 'ws-enz1'],
+                             ['ws-enz2-search', 'ws-enz2'],
+                             ['rc-venz-search', 'rc-venz'],
+                             ['rc-ienz-search', 'rc-ienz']]) {
+    const input = $(box);
+    if (input) {
+      input.addEventListener('input', () => {
+        enzymeOptionsFor($(list), input.value);
+      });
+    }
+  }
+  const ladder = $('ws-ladder');
+  if (ladder) {
+    ladder.addEventListener('change', () => {
+      if (workbenchData) renderWorkbenchGel(workbenchData, ladder.value);
+    });
+  }
+}
+
+wireWorkspaces();

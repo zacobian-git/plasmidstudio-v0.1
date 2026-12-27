@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from dataclasses import dataclass, field
 import json
 import mimetypes
 import threading
@@ -52,72 +53,184 @@ MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 MAX_UNDO = 25
 
 
-class Session:
-    """The open record.  One per process: this is a single-document app."""
+@dataclass
+class OpenMolecule:
+    """One molecule the user has open, with its own undo history.
 
-    def __init__(self) -> None:
-        self.record: Record | None = None
-        self.source_name: str = ""
-        self._history: list[Record] = []
-        # The traces from the last clone check, so a chromatogram can be
-        # drawn for a difference without the browser uploading the file a
-        # second time.  They belong to the molecule that was checked, so a
-        # new molecule drops them.
-        self.traces: list[Trace] = []
-        self._lock = threading.Lock()
+    The history belongs to the molecule, not to the window. Undoing
+    after switching away and back should undo THIS molecule's last
+    edit, not whatever was edited most recently somewhere else.
+    """
 
-    def set(self, record: Record, source_name: str) -> None:
-        with self._lock:
-            self.record = record
-            self.source_name = source_name
-            # A different molecule is a different history; undoing from
-            # this one back into the last file would be a surprise.
-            self._history.clear()
-            self.traces = []
-
-    def apply(self, record: Record) -> None:
-        """Make ``record`` current, keeping the old one for undo."""
-        with self._lock:
-            if self.record is not None:
-                self._history.append(self.record)
-                del self._history[:-MAX_UNDO]
-            self.record = record
-
-    def undo(self) -> Record:
-        with self._lock:
-            if not self._history:
-                raise LookupError("there is nothing to undo")
-            self.record = self._history.pop()
-            return self.record
+    key: int
+    record: Record
+    source_name: str
+    history: list[Record] = field(default_factory=list)
+    #: Traces from the last clone check on this molecule, so a
+    #: chromatogram can be drawn without uploading the file again.
+    traces: list[Trace] = field(default_factory=list)
 
     @property
-    def can_undo(self) -> bool:
-        return bool(self._history)
+    def label(self) -> str:
+        return self.record.seq.name or self.source_name or "untitled"
 
-    def clear(self) -> None:
-        with self._lock:
-            self.record = None
-            self.source_name = ""
-            self._history.clear()
-            self.traces = []
 
-    def set_traces(self, traces: list[Trace]) -> None:
-        with self._lock:
-            self.traces = traces
+class Session:
+    """Every open molecule, and which one the tools act on.
 
-    def trace(self, index: int) -> Trace:
-        with self._lock:
-            if not 0 <= index < len(self.traces):
-                raise LookupError(
-                    "that read is not loaded; run the clone check again"
-                )
-            return self.traces[index]
+    This was a single-document app. The tools still are: each one asks
+    for `require()` and gets the active molecule, exactly as before.
+    What changed is that there can now be more than one to choose
+    from, which is what a double digest needs -- you pick the plasmid
+    you mean before you pick the enzymes.
+
+    The old interface is kept in full and delegates to the active
+    molecule, so no route or tool had to be rewritten to allow this.
+    """
+
+    def __init__(self) -> None:
+        self._molecules: list[OpenMolecule] = []
+        self._active: int = -1
+        self._next_key: int = 1
+        self._lock = threading.Lock()
+
+    # -- what the active molecule is -------------------------------
+
+    @property
+    def _current(self) -> OpenMolecule | None:
+        if 0 <= self._active < len(self._molecules):
+            return self._molecules[self._active]
+        return None
+
+    @property
+    def record(self) -> Record | None:
+        here = self._current
+        return here.record if here else None
+
+    @property
+    def source_name(self) -> str:
+        here = self._current
+        return here.source_name if here else ""
+
+    @property
+    def traces(self) -> list[Trace]:
+        here = self._current
+        return here.traces if here else []
 
     def require(self) -> Record:
         record = self.record
         if record is None:
             raise LookupError("no sequence is open")
         return record
+
+    # -- opening, closing, switching -------------------------------
+
+    def set(self, record: Record, source_name: str) -> int:
+        """Open a molecule alongside the others and make it active."""
+        with self._lock:
+            molecule = OpenMolecule(self._next_key, record, source_name)
+            self._next_key += 1
+            self._molecules.append(molecule)
+            self._active = len(self._molecules) - 1
+            return molecule.key
+
+    def switch(self, key: int) -> Record:
+        with self._lock:
+            for index, molecule in enumerate(self._molecules):
+                if molecule.key == key:
+                    self._active = index
+                    return molecule.record
+            raise LookupError("that molecule is not open")
+
+    def close(self, key: int) -> None:
+        """Close one molecule and fall back to its neighbour."""
+        with self._lock:
+            for index, molecule in enumerate(self._molecules):
+                if molecule.key == key:
+                    del self._molecules[index]
+                    self._active = min(self._active, len(self._molecules) - 1)
+                    if index < self._active:
+                        self._active -= 1
+                    return
+            raise LookupError("that molecule is not open")
+
+    def clear(self) -> None:
+        """Close everything: back to the start screen.
+
+        Not "close the active one". The File menu's Close means the
+        user is done, and a start screen with three plasmids still
+        loaded behind it would be a lie.
+        """
+        with self._lock:
+            self._molecules.clear()
+            self._active = -1
+
+    def listing(self) -> list[dict[str, object]]:
+        """What the molecule pickers show."""
+        return [
+            {
+                "key": m.key,
+                "name": m.label,
+                "source": m.source_name,
+                "length": len(m.record.seq),
+                "circular": m.record.seq.circular,
+                "active": index == self._active,
+            }
+            for index, m in enumerate(self._molecules)
+        ]
+
+    def get(self, key: int) -> Record:
+        """One molecule's record WITHOUT making it active.
+
+        A double digest reads a plasmid the user picked in a dropdown;
+        that is not the same as switching the whole window to it.
+        """
+        for molecule in self._molecules:
+            if molecule.key == key:
+                return molecule.record
+        raise LookupError("that molecule is not open")
+
+    # -- editing the active molecule -------------------------------
+
+    def apply(self, record: Record) -> None:
+        """Make ``record`` current, keeping the old one for undo."""
+        with self._lock:
+            here = self._current
+            if here is None:
+                raise LookupError("no sequence is open")
+            here.history.append(here.record)
+            del here.history[:-MAX_UNDO]
+            here.record = record
+
+    def undo(self) -> Record:
+        with self._lock:
+            here = self._current
+            if here is None or not here.history:
+                raise LookupError("there is nothing to undo")
+            here.record = here.history.pop()
+            return here.record
+
+    @property
+    def can_undo(self) -> bool:
+        here = self._current
+        return bool(here and here.history)
+
+    # -- traces ----------------------------------------------------
+
+    def set_traces(self, traces: list[Trace]) -> None:
+        with self._lock:
+            here = self._current
+            if here is not None:
+                here.traces = traces
+
+    def trace(self, index: int) -> Trace:
+        with self._lock:
+            traces = self.traces
+            if not 0 <= index < len(traces):
+                raise LookupError(
+                    "that read is not loaded; run the clone check again"
+                )
+            return traces[index]
 
 
 SESSION = Session()
@@ -220,8 +333,12 @@ class Handler(BaseHTTPRequestHandler):
                 end = int(end_values[0]) if end_values else None
                 return self._json(api.sequence_json(SESSION.require(), start, end))
             if route == "/api/map":
+                # A workspace can show a molecule other than the
+                # active one, so the map has to be askable by key.
+                key = query.get("key", [""])[0]
                 svg = api.map_svg(
-                    SESSION.require(),
+                    SESSION.get(int(key)) if key.isdigit()
+                    else SESSION.require(),
                     query.get("enzymes"),
                     linear=query.get("linear", ["0"])[0] == "1",
                     rotation=float(query.get("rotation", ["0"])[0]),
@@ -298,6 +415,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(
                     api.ligate_json(SESSION.require(), query.get("enzymes", []))
                 )
+            if route == "/api/workbench":
+                key = query.get("key", [""])[0]
+                return self._json(api.workbench_json(
+                    SESSION.get(int(key)) if key.isdigit()
+                    else SESSION.require(),
+                    query.get("enzymes", []),
+                ))
+
+            if route == "/api/molecules":
+                return self._json({"molecules": SESSION.listing()})
+
             if route == "/api/doubledigest":
                 names = query.get("name", [])
                 if len(names) != 2 or not all(names):
@@ -391,6 +519,16 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/close":
                 SESSION.clear()
                 return self._json({"closed": True})
+            if route == "/api/switch":
+                raw = self._read_body().decode("utf-8", errors="replace") or "{}"
+                payload = json.loads(raw)
+                record = SESSION.switch(int(payload.get("key", 0)))
+                return self._json(api.record_json(record))
+            if route == "/api/closeone":
+                raw = self._read_body().decode("utf-8", errors="replace") or "{}"
+                payload = json.loads(raw)
+                SESSION.close(int(payload.get("key", 0)))
+                return self._json({"molecules": SESSION.listing()})
             if route == "/api/annotate":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
                 payload = json.loads(raw)

@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-685 tests.
+723 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -435,6 +435,25 @@ them. This is the part that cannot be worked out from the sequence.
 GGATCC always contains GATC, so overlap alone marks BamHI as
 Dam-sensitive; it is not, and the table says `Dam: cut`. MboI and
 Sau3AI recognise the very same GATC and differ, blocked against cut.
+**A double digestion workspace** — Tools, Double digestion. A
+full-screen view with its own plasmid: pick one of the molecules you
+have open, pick two enzymes from searchable lists, and the map, the
+fragment table, the gel and the buffer advice all follow. Clicking a
+fragment shows that piece apart on the map and lights its band on the
+gel, because a size on its own does not tell you which part of the
+plasmid you are holding.
+
+The gel runs a marker lane beside the sample, with the ladder chosen
+for these fragments — a 1 kb ladder beside a 180 and a 240 bp fragment
+puts both below its lowest useful rung, which is no help at all. You
+can override the choice; what a gel actually resolves depends on the
+gel.
+
+**Several molecules open at once** — the app held one. A double digest
+asks which plasmid before it asks which enzymes, so now it holds as
+many as you open, each with its own undo history. The tools are
+unchanged: they still act on whichever is active.
+
 **Which buffer to use for two enzymes at once** — the Double digest
 buffer tool, for the 266 enzymes New England Biolabs charts. This is
 the question the earlier sources could not answer, because none of

@@ -1197,3 +1197,90 @@ body.no-record #banner { display: none; }
 .dd-table tr.works td { background: var(--accent-soft); }
 .dd-ok   { color: var(--accent); font-size: 12px; }
 .dd-warn { color: var(--warn-text); font-size: 12px; }
+
+/* ── Workspaces ──────────────────────────────────────────────────── */
+
+.workspace {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body.in-workspace { overflow: hidden; }
+
+.ws-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex: 0 0 auto;
+}
+.ws-bar h1 { margin: 0; font-size: 15px; font-weight: 600; }
+
+.ws-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 300px;
+  gap: 18px;
+  padding: 18px;
+  overflow: auto;
+  align-items: start;
+}
+.ws-main { display: grid; gap: 18px; min-width: 0; }
+.ws-side { display: grid; gap: 18px; }
+
+.ws-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.ws-panel h2 {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ws-controls { display: grid; gap: 14px; }
+.ws-field { display: grid; gap: 5px; font-size: 12.5px; }
+.ws-field > span { color: var(--muted); }
+.ws-field select[size] { font-family: var(--mono); font-size: 12.5px; }
+.ws-field option.unsold { color: var(--muted); }
+
+.ws-map { display: flex; justify-content: center; }
+.ws-map svg { max-width: 100%; height: auto; }
+
+.ws-ladder { display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
+.ws-ladder > span { color: var(--muted); }
+.ws-ladder select { flex: 1 1 auto; }
+
+.ws-frags .frag-row { cursor: pointer; }
+.ws-frags .frag-row:hover td { background: var(--surface-2); }
+.ws-frags .frag-row.picked td { background: var(--accent-soft); }
+
+/* ── the gel ─────────────────────────────────────────────────────── */
+
+.ws-gel { margin-top: 10px; }
+.wsg { width: 100%; height: auto; }
+.wsg-lane { fill: var(--surface-2); stroke: var(--border); }
+.wsg-lane-label {
+  font-size: 9px;
+  fill: var(--muted);
+  font-family: var(--sans);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.wsg-band { fill: var(--text); }
+.wsg-band.marker { fill: var(--muted); opacity: .55; }
+.wsg-band.sample { fill: var(--accent); }
+.wsg-band.sample.lit { fill: var(--danger); height: 5px; }
+.wsg-size { font-size: 8.5px; fill: var(--text); font-family: var(--mono); }
+.wsg-rung { font-size: 8px; fill: var(--muted); font-family: var(--mono); }

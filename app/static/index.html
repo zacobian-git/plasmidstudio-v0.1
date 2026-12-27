@@ -74,6 +74,9 @@
       <ul class="menu-list" role="menu">
         <li><button class="checkable" role="menuitemradio" data-tool="digest">Restriction digest</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="gel">Virtual gel</button></li>
+        <li><button id="open-dd" role="menuitem">Double digestion…</button></li>
+        <li><button id="open-rc" role="menuitem">Restriction cloning…</button></li>
+        <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="doubledigest">Double digest buffer</button></li>
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="primers">Primer design</button></li>
@@ -505,6 +508,116 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
+
+<!-- ── Workspaces ───────────────────────────────────────────────────
+     Full-screen views that take over the window. Each is its own job
+     with its own molecule, rather than a pane squeezed beside the
+     main one: a double digest has a plasmid, two enzymes, a map and a
+     gel to show at once, and none of them is a side note. -->
+
+<div id="workspace" class="workspace" hidden>
+  <header class="ws-bar">
+    <button id="ws-back" class="btn ghost small">&larr; Back</button>
+    <h1 id="ws-title">Double digestion</h1>
+    <span id="ws-sub" class="muted"></span>
+  </header>
+
+  <!-- Double digestion -->
+  <div id="ws-dd" class="ws-body" hidden>
+    <div class="ws-controls">
+      <label class="ws-field">
+        <span>Plasmid</span>
+        <select id="ws-molecule"></select>
+      </label>
+      <label class="ws-field">
+        <span>First enzyme</span>
+        <input id="ws-enz1-search" type="search" placeholder="search…"
+               autocomplete="off">
+        <select id="ws-enz1" size="8"></select>
+      </label>
+      <label class="ws-field">
+        <span>Second enzyme</span>
+        <input id="ws-enz2-search" type="search" placeholder="search…"
+               autocomplete="off">
+        <select id="ws-enz2" size="8"></select>
+      </label>
+      <p id="ws-hint" class="hint muted">Pick a plasmid and two enzymes.</p>
+    </div>
+
+    <div class="ws-main">
+      <section class="ws-panel">
+        <h2>Map</h2>
+        <div id="ws-map" class="ws-map"></div>
+      </section>
+
+      <section class="ws-panel">
+        <h2>Fragments</h2>
+        <div id="ws-fragments"></div>
+      </section>
+    </div>
+
+    <aside class="ws-side">
+      <section class="ws-panel">
+        <h2>Gel</h2>
+        <label class="ws-ladder">
+          <span>Marker</span>
+          <select id="ws-ladder"></select>
+        </label>
+        <p id="ws-ladder-why" class="muted small"></p>
+        <div id="ws-gel" class="ws-gel"></div>
+      </section>
+
+      <section class="ws-panel">
+        <h2>Buffer</h2>
+        <div id="ws-conditions"></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Restriction cloning -->
+  <div id="ws-rc" class="ws-body" hidden>
+    <div class="ws-controls">
+      <label class="ws-field">
+        <span>Vector</span>
+        <select id="rc-vector"></select>
+      </label>
+      <label class="ws-field">
+        <span>Vector enzymes</span>
+        <input id="rc-venz-search" type="search" placeholder="search…"
+               autocomplete="off">
+        <select id="rc-venz" size="6" multiple></select>
+      </label>
+      <label class="ws-field">
+        <span>Insert</span>
+        <select id="rc-insert"></select>
+      </label>
+      <label class="ws-field">
+        <span>Insert enzymes</span>
+        <input id="rc-ienz-search" type="search" placeholder="search…"
+               autocomplete="off">
+        <select id="rc-ienz" size="6" multiple></select>
+      </label>
+      <p id="rc-hint" class="hint muted">Open at least two molecules to
+        clone one into the other.</p>
+    </div>
+    <div class="ws-main">
+      <section class="ws-panel">
+        <h2>Compatibility</h2>
+        <div id="rc-compat"></div>
+      </section>
+      <section class="ws-panel">
+        <h2>Product</h2>
+        <div id="rc-product"></div>
+      </section>
+    </div>
+    <aside class="ws-side">
+      <section class="ws-panel">
+        <h2>Map</h2>
+        <div id="rc-map" class="ws-map"></div>
+      </section>
+    </aside>
+  </div>
+</div>
 
 <script src="/static/app.js"></script>
 </body>

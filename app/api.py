@@ -30,6 +30,7 @@ from plasmid.enzymes import (
     unverified,
 )
 from plasmid import __version__
+from plasmid import ladders
 from plasmid import neb
 from plasmid.render import CircularMap, LinearMap
 
@@ -217,6 +218,59 @@ def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
         ],
         # Gel order: a lane runs largest at the top.
         "bands": sorted((f.length for f in fragments), reverse=True),
+    }
+
+
+def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
+    """Everything the double digestion workspace shows, in one call.
+
+    One call rather than five, because the pieces have to agree. The
+    gel, the fragment list, the ladder and the map highlight are four
+    views of a single digest; fetching them separately lets the user
+    see a gel from one pair of enzymes beside a map from another while
+    the requests land.
+
+    The buffer advice is only asked for when exactly two enzymes are
+    chosen -- that is the question it answers, and offering it for one
+    enzyme or for five would be inventing a reply.
+    """
+    enzymes = _resolve(names)
+    fragments = digest(record.seq, enzymes)
+    sizes = [f.length for f in fragments]
+    marker = ladders.best_for(sizes)
+
+    return {
+        "molecule": {
+            "name": record.seq.name,
+            "length": len(record.seq),
+            "circular": record.seq.circular,
+        },
+        "enzymes": [e.name for e in enzymes],
+        "uncut": not fragments,
+        "fragments": [
+            {
+                "start": f.start,
+                "end": f.end,
+                "length": f.length,
+                "left_enzyme": f.left_enzyme,
+                "right_enzyme": f.right_enzyme,
+                "wraps_origin": f.wraps_origin,
+            }
+            for f in fragments
+        ],
+        "bands": sorted(sizes, reverse=True),
+        "ladder": {
+            "name": marker.name,
+            "bands": list(marker.bands),
+            "note": marker.note,
+            "why": ladders.why(marker, sizes),
+            "choices": [
+                {"name": l.name, "bands": list(l.bands), "note": l.note}
+                for l in ladders.LADDERS
+            ],
+        },
+        "conditions": (double_digest_json(names[0], names[1])
+                       if len(names) == 2 else None),
     }
 
 
