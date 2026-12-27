@@ -2,12 +2,13 @@
 
 An open desktop alternative to SnapGene, for molecular biology labs.
 
-Status: **engine v0.4 plus a working local viewer.** Sequence model,
+Status: **engine v0.5 plus a working local viewer.** Sequence model,
 restriction analysis, GenBank and FASTA I/O, SnapGene `.dna` import,
-auto-annotation, ORF finding, cloning simulation, primer design,
-site-directed mutagenesis, sequence editing, Sanger clone validation and
-map rendering are implemented and tested, with a browser UI served from
-localhost. 461 tests.
+auto-annotation, ORF finding, cloning simulation, primer design with a
+whole-molecule specificity screen, site-directed mutagenesis, sequence
+editing, Sanger clone validation with chromatograms and map rendering
+are implemented and tested, with a browser UI served from localhost.
+560 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -106,6 +107,7 @@ plasmid/
   io_snapgene.py  SnapGene .dna import (read only, by design)
   io_ab1.py     Sanger .ab1 (ABIF) reader, writer and quality trimming
   render_trace.py  Sanger chromatogram -> SVG
+  specificity.py  where else a primer binds, and what it makes there
   annotate.py   Auto-annotation: nucleotide and peptide-level matching
   orfs.py       Open reading frames, both strands, across the origin
   edit.py       Insert/delete/replace/renumber/flip, features kept honest
@@ -129,6 +131,9 @@ tests/
   test_fasta.py         FASTA import and export
   test_snapgene.py      SnapGene .dna import
   test_chromatogram.py  Chromatogram drawing and its peak arithmetic
+  test_specificity.py   Second binding sites and spurious products
+  test_fast_paths.py    The optimised paths against the ones they replaced
+  test_tuning.py        The small fixes, so they stay fixed
   test_orfs.py          Open reading frames
   test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
@@ -295,6 +300,40 @@ for DNA restriction and modification. http://rebase.neb.com
 
 ---
 
+## Speed
+
+Measured on this machine with `python3 -m unittest discover -s tests`
+passing, for a synthetic circular molecule with 40 features:
+
+| | 5.5 kb | 50 kb | 250 kb |
+|---|---|---|---|
+| Digest, common set | 0.5 ms | 4 ms | 21 ms |
+| Digest, all 71 enzymes | 2.5 ms | 24 ms | 126 ms |
+| Auto-annotation | 5 ms | 39 ms | 165 ms |
+| ORF finding (>=50 aa) | 1.5 ms | 15 ms | 79 ms |
+| Circular map render | 2 ms | 14 ms | — |
+| Primer design, screened | 11 ms | 27 ms | — |
+| One specificity scan | 0.1 ms | 0.3 ms | 1.1 ms |
+
+Everything is linear in molecule length. Three things made the difference
+and each is commented where it lives, because each is a place where a
+later reader would otherwise be tempted to write the obvious thing again:
+
+- auto-annotation translated the molecule six times *per library entry*;
+  it now translates once for the whole library, padded for the longest
+  element (8× on a 250 kb record);
+- unambiguous search patterns go through `str.find` rather than a
+  lookahead regex, which is most of the cost of a digest (2.4–4×);
+- primer design scored every reverse candidate once per forward
+  candidate; it scores each once (4×).
+
+All three are covered by tests that compare them against the
+implementations they replaced, in `tests/test_fast_paths.py`. Speed is
+not asserted there — a timing assertion fails on a loaded machine and
+says nothing when it passes — but equivalence is.
+
+---
+
 ## Honest limits
 
 **The auto-annotation library is short elements only.** Promoters, tags,
@@ -325,6 +364,21 @@ verified clone.
 **Multi-segment GenBank locations are approximated.** A spliced CDS is
 imported with its outer bounds and the original location string kept in
 `/_original_location`, since the engine's feature model holds one span.
+
+**Specificity is checked against one molecule, not a genome.** The screen
+reports where else a primer binds on the sequence in front of it. A primer
+unique on your plasmid is not unique in the organism you are putting it
+into, and nothing here can tell you otherwise. It is also a screen rather
+than a prediction: it does not model annealing temperature or what else is
+in the tube, and the Tm it reports for a site is that of the annealed
+stretch as if perfectly matched — an upper bound, chosen deliberately,
+because the useful error for a screen is to flag something harmless rather
+than stay quiet about something real.
+
+**A repetitive primer gets no product list.** Above a few hundred binding
+sites the enumeration is quadratic and meaningless, so `pcr` raises
+`TooRepetitive` instead. The screen reports that the products are unknown,
+which is not the same as reporting none.
 
 ---
 

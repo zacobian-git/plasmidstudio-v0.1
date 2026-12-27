@@ -167,6 +167,25 @@ def tm(seq: str, conditions: Conditions = DEFAULT_CONDITIONS) -> float:
 # ---------------------------------------------------------------------------
 
 
+def mismatch_penalty(length: int, mismatched: int) -> float:
+    """How much a mismatch bubble costs the melting temperature, in C.
+
+    ``100 * mismatched / length``: the %mismatch term from the Stratagene
+    QuikChange formula, which is where this rule of thumb comes from.  It
+    is a rule of thumb -- the real cost depends on which bases mispair and
+    what surrounds them -- but a mutagenic primer whose Tm is quoted as if
+    its bubble were not there is wrong by several degrees in the direction
+    that makes a reaction fail, and a rough correction in the right
+    direction beats a precise answer to the wrong question.
+
+    Applied on top of the nearest-neighbour Tm rather than replacing it,
+    so the number stays comparable with every other Tm in the program.
+    """
+    if length <= 0 or mismatched <= 0:
+        return 0.0
+    return 100.0 * min(mismatched, length) / length
+
+
 def _complement_run(a: str, b: str) -> int:
     """Longest run of complementary bases between two sequences, aligned."""
     best = run = 0
@@ -246,6 +265,24 @@ class Primer:
     @property
     def length(self) -> int:
         return len(self.full)
+
+    def three_prime(self, n: int) -> int:
+        """Where this primer's 3' end sits, in top-strand coordinates.
+
+        The same convention as ``Binding.three_prime``, so a designed
+        primer can be matched against the sites a scan finds.  It lives
+        here because two callers needed it and a second copy of this
+        arithmetic is a second chance to get the strand backwards -- which
+        would report every primer's own site as an off-target, and teach
+        everyone to ignore the warnings.
+
+        The tail is excluded: it does not pair, so it is not part of the
+        footprint a scan reports.
+        """
+        if self.start < 0:
+            raise ValueError("this primer has no recorded binding position")
+        return ((self.start + len(self.seq)) % n if self.strand == 1
+                else self.start % n)
 
     def tm(self, conditions: Conditions = DEFAULT_CONDITIONS) -> float:
         """Tm of the annealing region only.
@@ -448,6 +485,25 @@ class PcrProduct:
         return f"{len(self.seq)} bp ({self.start + 1}..{self.end})"
 
 
+class TooRepetitive(ValueError):
+    """A primer binds in too many places to enumerate its products.
+
+    Raised rather than returning a shortened list, because ``pcr``
+    promises *every* product the pair can make.  A truncated list of
+    bands looks exactly like a complete one, and a caller deciding
+    whether a pair is specific would read it as good news.
+    """
+
+
+#: Above this many sites on one side, give up rather than grind.  The
+#: work is sites-forward times sites-reverse, so a primer that lands
+#: everywhere -- a poly-A tail, a microsatellite, a tandem repeat --
+#: turns a lookup into millions of substring builds.  Found by a test
+#: that handed the designer a poly-A molecule and watched it consume
+#: the machine.
+MAX_BINDING_SITES = 400
+
+
 def pcr(
     mol: DnaSeq,
     forward: str,
@@ -455,6 +511,7 @@ def pcr(
     anchor: int = 12,
     max_mismatches: int = 4,
     max_product: int = 20000,
+    max_sites: int = MAX_BINDING_SITES,
 ) -> list[PcrProduct]:
     """Predict the products of a PCR.
 
@@ -462,12 +519,25 @@ def pcr(
     a second band is usually the thing you wanted to know about.  Primer
     5' tails are included in the product, because they end up in the
     amplicon, which is the whole point of adding them.
+
+    Raises :class:`TooRepetitive` when either primer has more than
+    ``max_sites`` binding sites.  Such a primer has no useful product
+    list -- it would prime everywhere -- and the honest answer is to say
+    so, not to spend a minute building millions of strings nobody can
+    read.
     """
     n = len(mol)
     forward_sites = [b for b in find_binding_sites(mol, forward, anchor, max_mismatches)
                      if b.strand == 1]
     reverse_sites = [b for b in find_binding_sites(mol, reverse, anchor, max_mismatches)
                      if b.strand == -1]
+
+    for sites, side in ((forward_sites, "forward"), (reverse_sites, "reverse")):
+        if len(sites) > max_sites:
+            raise TooRepetitive(
+                f"the {side} primer binds at {len(sites):,} places on this "
+                f"molecule; it is not specific enough to predict products for"
+            )
 
     products: list[PcrProduct] = []
     for f in forward_sites:
@@ -513,6 +583,10 @@ class PrimerPair:
     reverse: Primer
     product_length: int
     penalty: float = 0.0
+    #: Where else these two bind, once design_primers has looked.  None
+    #: means nobody looked, which is not the same as "nowhere else" --
+    #: the display has to be able to tell those apart.
+    specificity: object | None = None
 
     @property
     def tm_difference(self) -> float:
@@ -577,6 +651,7 @@ def design_primers(
     reverse_tail: str = "",
     conditions: Conditions = DEFAULT_CONDITIONS,
     limit: int = 10,
+    check_specificity: bool = True,
 ) -> list[PrimerPair]:
     """Design primer pairs that amplify ``[start, end)``.
 
@@ -584,6 +659,13 @@ def design_primers(
     ``end``, so the product contains the requested region exactly; lengths
     are varied to find the best Tm match.  Tails are carried through to the
     ordered oligo but excluded from Tm, as they must be.
+
+    With ``check_specificity`` the survivors are screened against the whole
+    molecule and a pair that also primes elsewhere is ranked below one that
+    does not, with the second sites attached for display.  Pass False only
+    when the caller is screening itself; a pair ranked without the check
+    carries ``specificity=None`` so nothing can mistake "not looked at" for
+    "clean".
     """
     n = len(mol)
     if not mol.circular and not (0 <= start < end <= n):
@@ -609,15 +691,23 @@ def design_primers(
 
     product_length = (end - start) % n if mol.circular else end - start
 
+    # Score each candidate once.  Scoring the reverses inside the forward
+    # loop re-derived the same Tm for every one of them, once per forward
+    # primer -- a hundred nearest-neighbour calculations where ten would
+    # do, and the count is the product of the two lists, so it got worse
+    # the more candidates there were.
+    scored_forwards = [
+        (f, penalty) for f in forwards
+        if not math.isinf(penalty := _score(f, target_tm, conditions))
+    ]
+    scored_reverses = [
+        (r, penalty) for r in reverses
+        if not math.isinf(penalty := _score(r, target_tm, conditions))
+    ]
+
     pairs: list[PrimerPair] = []
-    for f in forwards:
-        f_penalty = _score(f, target_tm, conditions)
-        if math.isinf(f_penalty):
-            continue
-        for r in reverses:
-            r_penalty = _score(r, target_tm, conditions)
-            if math.isinf(r_penalty):
-                continue
+    for f, f_penalty in scored_forwards:
+        for r, r_penalty in scored_reverses:
             pair = PrimerPair(f, r, product_length)
             if pair.tm_difference > max_tm_difference:
                 continue
@@ -629,7 +719,34 @@ def design_primers(
             pairs.append(pair)
 
     pairs.sort(key=lambda p: p.penalty)
-    return pairs[:limit]
+    if not check_specificity or not pairs:
+        return pairs[:limit]
+
+    # Imported here, not at the top: specificity builds on this module, so
+    # importing it at module scope would be a cycle.  The alternative --
+    # making the caller apply the screen -- was rejected because then the
+    # ranking this function returns would be a ranking that ignores the
+    # worst fault a primer can have.
+    from .specificity import pair_specificity, specificity_penalty
+
+    # Screen the best few rather than every candidate: scanning is cheap
+    # but not free, and a pair that was already ranked 200th is not going
+    # to win because the top ones turned out to be promiscuous.
+    shortlist = pairs[:max(limit * 2, 10)]
+    for pair in shortlist:
+        report = pair_specificity(
+            mol, pair.forward.full, pair.reverse.full,
+            intended_length=pair.product_length,
+            forward_3prime=pair.forward.three_prime(n),
+            reverse_3prime=pair.reverse.three_prime(n),
+            forward_tail=len(pair.forward.tail),
+            reverse_tail=len(pair.reverse.tail),
+            conditions=conditions,
+        )
+        pair.specificity = report
+        pair.penalty += specificity_penalty(report)
+    shortlist.sort(key=lambda p: p.penalty)
+    return shortlist[:limit]
 
 
 def primers_as_features(pairs: Iterable[PrimerPair], mol: DnaSeq) -> list[Feature]:

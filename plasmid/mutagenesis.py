@@ -51,6 +51,7 @@ from .primers import (
     DEFAULT_CONDITIONS,
     Primer,
     _complement_run,
+    mismatch_penalty,
     score,
 )
 from .seq import DnaSeq, reverse_complement
@@ -126,14 +127,46 @@ class MutagenesisDesign:
     product_length: int
     penalty: float = 0.0
     warnings: list[str] = field(default_factory=list)
+    #: Bases of each oligo that do not pair with the template -- the
+    #: mismatch bubble of an overlapping design.  Zero for back-to-back,
+    #: where the change sits on a 5' tail and the annealing region is a
+    #: perfect match.
+    mismatched: int = 0
+    #: Where else these oligos bind, once design_mutagenesis has looked.
+    #: None means nobody looked -- not the same as nowhere else.
+    specificity: object | None = None
 
     @property
     def tm_difference(self) -> float:
-        return abs(self.forward.tm() - self.reverse.tm())
+        return abs(self.annealing_tm(self.forward) - self.annealing_tm(self.reverse))
+
+    def annealing_tm(self, primer: Primer,
+                     conditions: Conditions = DEFAULT_CONDITIONS) -> float:
+        """The Tm this primer will really anneal at, bubble included.
+
+        ``Primer.tm`` answers a different question -- what this sequence
+        would melt at against a perfect complement -- and for an
+        overlapping design that is several degrees optimistic, in the
+        direction that makes somebody set the block too high and get
+        nothing.
+        """
+        value = primer.tm(conditions)
+        if not self.mismatched or value != value:    # NaN
+            return value
+        return value - mismatch_penalty(len(primer.seq), self.mismatched)
 
     def all_warnings(self, conditions: Conditions = DEFAULT_CONDITIONS) -> list[str]:
-        """Everything worth saying, the primers' own problems included."""
-        out = list(self.warnings)
+        """Everything worth saying, the primers' own problems included.
+
+        Second binding sites come first.  A bad Tm wastes a reaction; a
+        back-to-back pair that primes somewhere else makes a deletion
+        nobody asked for, and the product sequences cleanly, so nothing
+        downstream catches it.
+        """
+        out: list[str] = []
+        if self.specificity is not None:
+            out += self.specificity.warnings()
+        out += list(self.warnings)
         for primer, side in ((self.forward, "forward"), (self.reverse, "reverse")):
             out += [f"{side}: {w}" for w in primer.warnings(conditions)]
         return out
@@ -264,7 +297,14 @@ def _overlapping(
         forward = Primer(oligo, "F", 1, (mutation.start - flank) % n)
         reverse = Primer(reverse_complement(oligo), "R", -1,
                          (mutation.start - flank) % n)
-        penalty = score(forward, target_tm, conditions) * 2
+        # The bubble: an insertion contributes its new bases, a deletion
+        # the ones it skips, a substitution the ones it changes.
+        bubble = max(len(mutation.new_bases), mutation.end - mutation.start)
+        # Rank on the Tm the reaction will actually see.  Ranking on the
+        # uncorrected one puts the longest oligo first on the strength of
+        # a temperature it does not have.
+        corrected = forward.tm(conditions) - mismatch_penalty(len(oligo), bubble)
+        penalty = _score_at_tm(forward, corrected, target_tm, conditions) * 2
         designs.append(MutagenesisDesign(
             mutation=mutation,
             strategy="overlapping",
@@ -272,9 +312,29 @@ def _overlapping(
             reverse=reverse,
             product_length=product,
             penalty=penalty,
+            mismatched=bubble,
             warnings=_strategy_warnings("overlapping", mutation),
         ))
     return designs
+
+
+def _score_at_tm(primer: Primer, actual_tm: float, target_tm: float,
+                 conditions: Conditions) -> float:
+    """``primers.score``, but judging the Tm the primer really has.
+
+    ``score`` recomputes the Tm from the sequence, which for a mutagenic
+    oligo is the Tm of a duplex that does not exist.  Everything else it
+    weighs -- GC, clamp, dimers, hairpins -- is a property of the
+    sequence and is unaffected, so the simplest honest correction is to
+    re-aim its Tm term at the corrected value.
+    """
+    base = score(primer, target_tm, conditions)
+    if base != base or base == float("inf"):
+        return base
+    quoted = primer.tm(conditions)
+    if quoted != quoted or actual_tm != actual_tm:
+        return base
+    return base - abs(quoted - target_tm) + abs(actual_tm - target_tm)
 
 
 def _strategy_warnings(strategy: str, mutation: Mutation) -> list[str]:
@@ -286,8 +346,9 @@ def _strategy_warnings(strategy: str, mutation: Mutation) -> list[str]:
         )
         changed = len(mutation.new_bases) or (mutation.end - mutation.start)
         out.append(
-            f"the quoted Tm ignores the {changed} mismatched base"
-            f"{'' if changed == 1 else 's'} in the middle; the real Tm is lower"
+            f"the Tm shown is corrected for the {changed} mismatched base"
+            f"{'' if changed == 1 else 's'} in the middle (roughly "
+            f"-100/length per base); treat it as approximate"
         )
     else:
         out.append(
@@ -312,6 +373,7 @@ def design_mutagenesis(
     min_anneal: int = MIN_ANNEAL,
     max_anneal: int = MAX_ANNEAL,
     limit: int = 5,
+    check_specificity: bool = True,
 ) -> list[MutagenesisDesign]:
     """Primer pairs that make ``mutation``, best first.
 
@@ -336,4 +398,35 @@ def design_mutagenesis(
     build = _back_to_back if strategy == "back_to_back" else _overlapping
     designs = build(mol, mutation, target_tm, conditions, min_anneal, max_anneal)
     designs.sort(key=lambda d: d.penalty)
-    return designs[:limit]
+    if not check_specificity or not designs:
+        return designs[:limit]
+
+    # Deferred for the same reason as in primers.design_primers: the
+    # screen is built on the primer module, so importing it at the top
+    # would close a cycle.
+    from .specificity import pair_specificity, specificity_penalty
+
+    # The whole plasmid is the intended product here: these pairs amplify
+    # outwards from the edit and the ends are ligated.  Anything shorter
+    # is a piece of the plasmid that came back without the rest.
+    intended = len(mol) + mutation.net_change
+    shortlist = designs[:max(limit * 2, 8)]
+    for design in shortlist:
+        report = pair_specificity(
+            mol, design.forward.full, design.reverse.full,
+            intended_length=None,
+            forward_3prime=design.forward.three_prime(len(mol)),
+            reverse_3prime=design.reverse.three_prime(len(mol)),
+            forward_tail=len(design.forward.tail),
+            reverse_tail=len(design.reverse.tail),
+            max_product=len(mol),
+        )
+        # A back-to-back pair's own product wraps the origin and is the
+        # whole molecule; pcr() reports it as such.  Only the short ones
+        # are news.
+        report.products = [p for p in report.products
+                           if len(p) not in (intended, len(mol))]
+        design.specificity = report
+        design.penalty += specificity_penalty(report)
+    shortlist.sort(key=lambda d: d.penalty)
+    return shortlist[:limit]

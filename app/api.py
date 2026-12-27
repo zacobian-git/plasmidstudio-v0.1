@@ -295,17 +295,24 @@ def map_svg(
     names: list[str] | None = None,
     linear: bool = False,
     rotation: float = 0.0,
+    selection: tuple[int, int] | None = None,
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
 
     A linear map has no rotation to apply, so the argument is ignored
     there rather than quietly producing a tilted axis.
+
+    ``selection`` is drawn on the map so that the map and the sequence
+    view agree about what is selected.  They did not before, and the map
+    is the view people navigate by.
     """
     enzymes = _resolve(names)
     sites = unique_cutters(record.seq, enzymes)
     if linear or not record.seq.circular:
-        return LinearMap(linear_view(record)).render(sites=sites)
-    return CircularMap(record, rotation=rotation).render(sites=sites)
+        return LinearMap(linear_view(record)).render(
+            sites=sites, selection=selection)
+    return CircularMap(record, rotation=rotation).render(
+        sites=sites, selection=selection)
 
 
 # ---------------------------------------------------------------------------
@@ -342,8 +349,61 @@ def annotate_json(record: Record, replace: bool = True) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _primer_json(primer, conditions) -> dict[str, Any]:
-    value = primer.tm(conditions)
+def _without_specificity(design, conditions) -> list[str]:
+    """``all_warnings`` minus the ones the specificity key already carries."""
+    duplicates = set(design.specificity.warnings()) if design.specificity else set()
+    return [w for w in design.all_warnings(conditions) if w not in duplicates]
+
+
+def _specificity_json(report) -> dict[str, Any] | None:
+    """What a pair does elsewhere on the molecule.
+
+    ``None`` means nobody looked, and the display has to say so rather
+    than show an empty list, which reads as "nothing there".
+    """
+    if report is None:
+        return None
+
+    def sites(one):
+        return [
+            {
+                "start": site.start,
+                "display_start": site.start + 1,
+                "end": site.end,
+                "strand": site.strand,
+                "risk": site.risk,
+                "exact_3prime": site.exact_3prime,
+                "mismatches": site.mismatches,
+                "unpaired": site.unpaired,
+                "tm": None if site.tm != site.tm else round(site.tm, 1),
+                "describe": site.describe(),
+            }
+            for site in one.plausible
+        ]
+
+    return {
+        "clean": report.clean,
+        "forward_sites": sites(report.forward),
+        "reverse_sites": sites(report.reverse),
+        "extra_products": [
+            {"length": len(product),
+             "start": product.start,
+             "display_start": product.start + 1,
+             "end": product.end}
+            for product in report.extra_products[:6]
+        ],
+        "warnings": report.warnings(),
+    }
+
+
+def _primer_json(primer, conditions, tm_override: float | None = None) -> dict[str, Any]:
+    """``tm_override`` is for a primer whose Tm is not its sequence's Tm.
+
+    A mutagenic oligo anneals over a mismatch bubble, so the number that
+    belongs on the screen is the corrected one the design computed, not
+    the one this function would work out from the bases alone.
+    """
+    value = primer.tm(conditions) if tm_override is None else tm_override
     return {
         "seq": primer.seq,
         "full": primer.full,
@@ -384,6 +444,7 @@ def design_json(
                 "forward": _primer_json(pair.forward, conditions),
                 "reverse": _primer_json(pair.reverse, conditions),
                 "product_length": pair.product_length,
+                "specificity": _specificity_json(pair.specificity),
                 "tm_difference": round(pair.tm_difference, 2),
                 "penalty": round(pair.penalty, 2),
             }
@@ -693,7 +754,35 @@ def apply_edit(record: Record, operation: str, params: dict[str, Any]):
     return editing.reverse_complement_record(record)
 
 
-def edit_json(result, operation: str, can_undo: bool = False) -> dict[str, Any]:
+def describe_edit(operation: str, payload: dict[str, Any]) -> str:
+    """A one-line label for an edit, for the history list.
+
+    "insert" three times over tells nobody which insert left the note
+    they are reading; "insert 4 at 300" does.  Built from the request
+    rather than from prose, so it cannot describe an edit that did not
+    happen.
+    """
+    try:
+        start = int(payload.get("start", 0)) + 1
+    except (TypeError, ValueError):
+        start = 1
+    bases = str(payload.get("bases", "") or "")
+    if operation == "insert":
+        return f"insert {len(bases)} at {start:,}"
+    try:
+        end = int(payload.get("end", 0))
+    except (TypeError, ValueError):
+        end = start
+    span = f"{start:,}..{end:,}"
+    if operation == "delete":
+        return f"delete {span}"
+    if operation == "replace":
+        return f"replace {span} with {len(bases)}"
+    return f"{operation or 'edit'} {span}"
+
+
+def edit_json(result, operation: str, can_undo: bool = False,
+              label: str = "") -> dict[str, Any]:
     """What the viewer is told after an edit.
 
     The warnings are not decoration.  A feature that was removed, shortened
@@ -702,6 +791,7 @@ def edit_json(result, operation: str, can_undo: bool = False) -> dict[str, Any]:
     """
     return {
         "operation": operation,
+        "label": label or operation,
         "record": record_json(result.record),
         "warnings": list(result.warnings),
         "removed": list(result.removed),
@@ -760,12 +850,22 @@ def mutagenesis_json(
         },
         "designs": [
             {
-                "forward": _primer_json(design.forward, conditions),
-                "reverse": _primer_json(design.reverse, conditions),
+                "forward": _primer_json(
+                    design.forward, conditions,
+                    design.annealing_tm(design.forward, conditions)),
+                "reverse": _primer_json(
+                    design.reverse, conditions,
+                    design.annealing_tm(design.reverse, conditions)),
+                "mismatched": design.mismatched,
                 "product_length": design.product_length,
+                "specificity": _specificity_json(design.specificity),
                 "tm_difference": round(design.tm_difference, 2),
                 "penalty": round(design.penalty, 3),
-                "warnings": design.all_warnings(conditions),
+                # Everything except the second-site warnings, which have
+                # their own structured key above.  Printing both put the
+                # same sentence on the screen twice, and a warning list
+                # that repeats itself is one people learn to skim.
+                "warnings": _without_specificity(design, conditions),
             }
             for design in designs
         ],

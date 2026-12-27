@@ -178,7 +178,40 @@ class TestOverlapping(unittest.TestCase):
             self.mol, substitution(300, "G"), strategy="overlapping")[0]
         joined = "; ".join(design.warnings)
         self.assertIn("anneal to each other", joined)
-        self.assertIn("real Tm is lower", joined)
+        self.assertIn("corrected", joined)
+        self.assertIn("approximate", joined)
+
+    def test_the_mismatch_bubble_is_counted(self):
+        design = design_mutagenesis(
+            self.mol, substitution(300, "G"), strategy="overlapping")[0]
+        self.assertEqual(design.mismatched, 1)
+
+    def test_an_insertions_whole_bubble_is_counted(self):
+        design = design_mutagenesis(
+            self.mol, insertion(300, "GGGGGGGGGG"), strategy="overlapping")[0]
+        self.assertEqual(design.mismatched, 10)
+
+    def test_the_quoted_tm_is_corrected_for_the_bubble(self):
+        """The Tm of a duplex that does not exist is not the Tm."""
+        design = design_mutagenesis(
+            self.mol, insertion(300, "GGGGGGGGGG"), strategy="overlapping")[0]
+        raw = design.forward.tm()
+        corrected = design.annealing_tm(design.forward)
+        self.assertLess(corrected, raw - 10,
+                        "a ten-base bubble costs more than ten degrees")
+
+    def test_the_correction_moves_the_ranking_not_just_the_label(self):
+        """Ranking on the uncorrected Tm picks an oligo it has not got."""
+        best = design_mutagenesis(
+            self.mol, insertion(300, "GGGGGGGGGG"), strategy="overlapping")[0]
+        self.assertLess(abs(best.annealing_tm(best.forward) - 60.0), 6.0)
+
+    def test_a_back_to_back_design_has_no_bubble_to_correct(self):
+        design = design_mutagenesis(
+            self.mol, substitution(300, "G"), strategy="back_to_back")[0]
+        self.assertEqual(design.mismatched, 0)
+        self.assertEqual(design.annealing_tm(design.forward),
+                         design.forward.tm())
 
     def test_it_works_on_a_linear_template(self):
         designs = design_mutagenesis(

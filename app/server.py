@@ -137,6 +137,21 @@ def _demo_record() -> Record:
         sys.path.remove(str(demo_dir))
 
 
+def _selection_from(query) -> tuple[int, int] | None:
+    """Read a selection off the query string, or None if there is none.
+
+    Both bounds or neither: half a selection is a bug somewhere, and
+    guessing the other half would draw a span nobody asked for.
+    """
+    start, end = query.get("sel_start"), query.get("sel_end")
+    if not start or not end:
+        return None
+    try:
+        return int(start[0]), int(end[0])
+    except ValueError:
+        return None
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PlasmidStudio"
 
@@ -210,6 +225,7 @@ class Handler(BaseHTTPRequestHandler):
                     query.get("enzymes"),
                     linear=query.get("linear", ["0"])[0] == "1",
                     rotation=float(query.get("rotation", ["0"])[0]),
+                    selection=_selection_from(query),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
             if route == "/api/trace.svg":
@@ -346,9 +362,10 @@ class Handler(BaseHTTPRequestHandler):
                 operation = str(payload.get("op", ""))
                 result = api.apply_edit(SESSION.require(), operation, payload)
                 SESSION.apply(result.record)
-                return self._json(
-                    api.edit_json(result, operation, SESSION.can_undo)
-                )
+                return self._json(api.edit_json(
+                    result, operation, SESSION.can_undo,
+                    api.describe_edit(operation, payload),
+                ))
             if route == "/api/undo":
                 record = SESSION.undo()
                 return self._json({

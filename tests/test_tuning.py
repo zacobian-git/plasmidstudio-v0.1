@@ -1,0 +1,204 @@
+"""Tests for the tuning pass: the small things that were wrong.
+
+Each of these was a note in ROADMAP.md rather than a bug report, which
+is exactly why they are worth tests -- nobody was going to notice them
+coming back.
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app import api  # noqa: E402
+from plasmid.edit import delete, insert, replace  # noqa: E402
+from plasmid.features import Feature, Record  # noqa: E402
+from plasmid.render import CircularMap, LinearMap  # noqa: E402
+from plasmid.seq import DnaSeq  # noqa: E402
+
+STATIC = ROOT / "app" / "static"
+
+
+def plasmid() -> Record:
+    seq = DnaSeq("ACGTAGGCTA" * 200, circular=True, name="p")
+    record = Record(seq)
+    record.features.append(Feature(100, 400, 1, "CDS", "thing"))
+    return record
+
+
+class TestTheVerbIsNotTakenOnTrust(unittest.TestCase):
+    """_splice used to be told what it was doing; insert lied to it."""
+
+    def test_a_deletion_says_deleted(self):
+        record = plasmid()
+        result = delete(record, 100, 400)
+        self.assertTrue(any("deleted entirely" in w for w in result.warnings),
+                        result.warnings)
+
+    def test_a_replacement_says_replaced(self):
+        record = plasmid()
+        result = replace(record, 100, 400, "AC")
+        self.assertTrue(any("replaced entirely" in w for w in result.warnings),
+                        result.warnings)
+
+    def test_an_insertion_never_claims_a_deletion(self):
+        """It removes nothing, so nothing it says may be "deleted"."""
+        record = plasmid()
+        result = insert(record, 200, "ACGTACGT")
+        self.assertFalse(any("deleted" in w for w in result.warnings),
+                         result.warnings)
+
+
+class TestTheSelectionIsOnTheMap(unittest.TestCase):
+    """The map and the sequence view used to disagree silently."""
+
+    def test_a_circular_selection_is_drawn(self):
+        svg = CircularMap(plasmid()).render(selection=(100, 400))
+        self.assertIn('class="selection"', svg)
+
+    def test_a_caret_is_drawn_rather_than_nothing(self):
+        svg = CircularMap(plasmid()).render(selection=(100, 100))
+        self.assertIn("selection-caret", svg)
+
+    def test_an_absent_selection_draws_nothing(self):
+        self.assertNotIn("selection", CircularMap(plasmid()).render())
+
+    def test_a_selection_across_the_origin_is_drawn(self):
+        svg = CircularMap(plasmid()).render(selection=(1900, 100))
+        self.assertIn('class="selection"', svg)
+
+    def test_an_out_of_range_selection_is_ignored_not_drawn_wrong(self):
+        svg = CircularMap(plasmid()).render(selection=(100, 99999))
+        self.assertNotIn('class="selection"', svg)
+
+    def test_a_linear_selection_is_drawn(self):
+        record = Record(DnaSeq("ACGTAGGCTA" * 50, circular=False, name="l"))
+        svg = LinearMap(record).render(selection=(100, 300))
+        self.assertIn('class="selection"', svg)
+
+    def test_a_backwards_linear_selection_is_not_a_wrap(self):
+        """A linear molecule has no origin to go round."""
+        record = Record(DnaSeq("ACGTAGGCTA" * 50, circular=False, name="l"))
+        svg = LinearMap(record).render(selection=(300, 100))
+        self.assertNotIn('class="selection"', svg)
+
+    def test_the_api_passes_it_through(self):
+        self.assertIn('class="selection"',
+                      api.map_svg(plasmid(), selection=(100, 400)))
+        self.assertIn('class="selection"',
+                      api.map_svg(plasmid(), linear=True, selection=(100, 400)))
+
+
+class TestEditLabels(unittest.TestCase):
+    """An edit history of "insert, insert, insert" names nothing."""
+
+    def test_an_insertion_says_how_many_and_where(self):
+        self.assertEqual(
+            api.describe_edit("insert", {"start": 299, "bases": "ACGT"}),
+            "insert 4 at 300")
+
+    def test_a_deletion_names_its_span(self):
+        self.assertEqual(
+            api.describe_edit("delete", {"start": 99, "end": 400}),
+            "delete 100..400")
+
+    def test_a_replacement_names_both_sides(self):
+        self.assertEqual(
+            api.describe_edit("replace",
+                              {"start": 99, "end": 400, "bases": "ACG"}),
+            "replace 100..400 with 3")
+
+    def test_rubbish_in_the_payload_does_not_raise(self):
+        """A label is cosmetic; it must never be the thing that fails."""
+        self.assertIsInstance(
+            api.describe_edit("insert", {"start": "nonsense"}), str)
+        self.assertIsInstance(api.describe_edit("", {}), str)
+
+    def test_the_route_payload_carries_the_label(self):
+        record = plasmid()
+        result = insert(record, 200, "ACGT")
+        payload = api.edit_json(result, "insert", False, "insert 4 at 201")
+        self.assertEqual(payload["label"], "insert 4 at 201")
+
+    def test_an_unlabelled_edit_falls_back_to_the_operation(self):
+        result = insert(plasmid(), 200, "ACGT")
+        self.assertEqual(api.edit_json(result, "insert")["label"], "insert")
+
+
+class TestTheStaticFilesThemselves(unittest.TestCase):
+    """Markup and stylesheet facts that no Python test would catch."""
+
+    def setUp(self):
+        self.html = (STATIC / "index.html").read_text()
+        self.css = (STATIC / "style.css").read_text()
+        self.js = (STATIC / "app.js").read_text()
+
+    def test_there_is_a_favicon_so_the_browser_stops_asking(self):
+        self.assertIn('rel="icon"', self.html)
+
+    def test_the_favicon_is_inline_not_another_file_to_lose(self):
+        self.assertIn('href="data:image/svg+xml', self.html)
+
+    def test_the_panel_sections_collapse(self):
+        self.assertGreaterEqual(self.html.count('<details class="section"'), 6)
+        self.assertEqual(self.html.count('<details class="section"'),
+                         self.html.count("</details>"))
+
+    def test_the_sections_people_look_at_first_start_open(self):
+        self.assertIn('<details class="section" open>', self.html)
+
+    def test_the_markup_nests_correctly(self):
+        """<details> replaced <div>; the closing tags had to follow."""
+        from html.parser import HTMLParser
+
+        void = {"br", "img", "input", "link", "meta", "hr", "source", "area",
+                "base", "col", "embed", "param", "track", "wbr"}
+        problems: list[str] = []
+
+        class Check(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack: list[str] = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag not in void:
+                    self.stack.append(tag)
+
+            def handle_endtag(self, tag):
+                if not self.stack:
+                    problems.append(f"stray </{tag}>")
+                    return
+                top = self.stack.pop()
+                if top != tag:
+                    problems.append(f"</{tag}> closes <{top}>")
+
+        checker = Check()
+        checker.feed(self.html)
+        self.assertEqual(problems, [])
+        self.assertEqual(checker.stack, [])
+
+    def test_hidden_cannot_be_overridden_by_a_layout_rule(self):
+        """A display rule once beat the attribute and showed a dead toolbar."""
+        self.assertIn("[hidden] { display: none !important; }", self.css)
+
+    def test_the_trace_has_the_canvas_not_the_panel(self):
+        self.assertIn('id="trace-holder"', self.html)
+        self.assertIn('id="trace-canvas"', self.html)
+        self.assertNotIn("class=\"chromatogram\"", self.js)
+
+    def test_every_element_the_script_wires_exists_in_the_markup(self):
+        """A typo'd id is a silent no-op until somebody clicks it."""
+        import re
+
+        ids = set(re.findall(r'id="([^"]+)"', self.html))
+        wired = set(re.findall(r"\$\('([a-z0-9-]+)'\)", self.js))
+        self.assertEqual(wired - ids, set(),
+                         "script reaches for ids the page does not have")
+
+
+if __name__ == "__main__":
+    unittest.main()

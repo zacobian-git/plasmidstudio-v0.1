@@ -25,6 +25,7 @@ from . import (
     mutagenesis,
     orfs,
     primers,
+    specificity,
 )
 from .align import Alignment, CloneReport, Difference, ReadResult, validate_clone
 from .annotate import KnownFeature, find_known, load_library_from_genbank
@@ -64,10 +65,25 @@ from .mutagenesis import (
     mutant_record,
 )
 from .orfs import Orf, find_orfs, longest_orf, orfs_as_features
-from .primers import Conditions, Primer, PrimerPair, design_primers, pcr, tm
+from .specificity import (
+    PairSpecificity,
+    PrimingSite,
+    Specificity,
+    pair_specificity,
+    specificity_penalty,
+)
+from .primers import (
+    Conditions,
+    Primer,
+    PrimerPair,
+    TooRepetitive,
+    design_primers,
+    pcr,
+    tm,
+)
 from .seq import DnaSeq, reverse_complement, translate
 
-__version__ = "0.1.0-dev"
+__version__ = "0.5.0"
 
 __all__ = [
     "Ab1Error",
@@ -108,6 +124,12 @@ __all__ = [
     "looks_like_snapgene",
     "orfs_as_features",
     "pcr",
+    "TooRepetitive",
+    "pair_specificity",
+    "specificity_penalty",
+    "PairSpecificity",
+    "PrimingSite",
+    "Specificity",
     "io_ab1",         # the module
     "io_fasta",       # the module
     "io_genbank",     # the module
@@ -115,6 +137,7 @@ __all__ = [
     "mutagenesis",    # the module
     "orfs",           # the module
     "primers",        # the module
+    "specificity",    # the module
     "read_ab1",
     "read_ab1_bytes",
     "read_fasta",

@@ -21,6 +21,14 @@
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* `hidden` means not rendered, and no layout rule gets to disagree.
+   Learned the hard way: .trace-holder { display: flex } quietly beat the
+   attribute and put a toolbar for a trace nobody had opened on the
+   canvas.  A rule per element would be one more thing to forget, so this
+   is global -- the one place !important is the correct answer, because
+   the whole point is that nothing may override it. */
+[hidden] { display: none !important; }
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -375,7 +383,6 @@ table.data td.num { text-align: right; }
 .primer-form label { font-size: 11px; color: var(--muted); display: flex; gap: 3px; align-items: center; }
 /* display:flex above would otherwise beat the hidden attribute, leaving
    an input on screen that the form has switched off. */
-.primer-form label[hidden], .primer-form input[hidden] { display: none; }
 .primer-form input {
   width: 62px; font: inherit; font-size: 12px;
   padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px;
@@ -599,12 +606,93 @@ button.diff.trace-link {
 }
 button.diff.trace-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
 
-.chromatogram {
-  margin-top: 8px;
-  overflow-x: auto;      /* the window is wider than the panel, on purpose */
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+/* The trace lives on the main canvas; see .trace-holder below. */
+
+/* ── primer specificity ───────────────────────────────────────── */
+
+.ok-inline { color: var(--accent); }
+.risk-likely { font-weight: 600; }
+.primer-pair .warn { margin-top: 6px; }
+.primer-pair .warn .edit-notes { margin: 4px 0 0; }
+
+/* ── collapsible panel sections ───────────────────────────────── */
+
+/* <details> rather than a toggle of our own: keyboard accessible for
+   free, works with JavaScript off, and it is one element instead of a
+   state machine.  The marker is restyled but never removed -- a heading
+   that collapses has to look like one that does. */
+details.section > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
 }
-.chromatogram svg { display: block; }
-.chromatogram p { margin: 10px; }
+details.section > summary::-webkit-details-marker { display: none; }
+details.section > summary::before {
+  content: "▸";
+  color: var(--muted);
+  font-size: 10px;
+  transition: transform 120ms ease;
+}
+details.section[open] > summary::before { transform: rotate(90deg); }
+details.section > summary > h3 { margin: 0; }
+details.section > summary:hover > h3 { color: var(--accent); }
+details.section > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ── edit history and ORF picking ─────────────────────────────── */
+
+/* Every edit's notes, not just the last one's: a session is a run of
+   small edits and the note that explains the map is usually two edits
+   back. */
+.edit-history { list-style: none; margin: 0; padding: 0; }
+.edit-history > li { margin-bottom: 8px; }
+.edit-history > li > .muted { font-size: 11px; }
+.edit-history .edit-notes { margin: 2px 0 0; }
+
+.orf-bulk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.orf-bulk label { font-size: 12px; color: var(--muted); }
+.orf-pick { display: flex; align-items: center; }
+.orf-row { display: flex; align-items: center; gap: 6px; }
+.orf-row > div:first-child { flex: 1; }
+
+/* ── the trace on the canvas ──────────────────────────────────── */
+
+.trace-holder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+.trace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.trace-actions { display: flex; gap: 6px; }
+.trace-canvas {
+  flex: 1;
+  overflow: auto;        /* a long window still scrolls, but now it fits */
+  padding: 12px;
+}
+.trace-canvas svg { display: block; }
+.trace-canvas p { margin: 12px; }

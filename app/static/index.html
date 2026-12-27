@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%232f6f4f' stroke-width='3'/%3E%3Ccircle cx='16' cy='5' r='3' fill='%232f6f4f'/%3E%3C/svg%3E">
 <title>PlasmidStudio</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -113,6 +114,20 @@
     </div>
 
     <div id="sequence-holder" class="sequence-holder" hidden></div>
+
+    <!-- The trace gets the canvas, not the 280px panel: the panel is
+         where you pick a disputed base, this is where you look at it. -->
+    <div id="trace-holder" class="trace-holder" hidden>
+      <div class="trace-bar">
+        <span id="trace-title"></span>
+        <span class="trace-actions">
+          <button id="trace-narrower" class="btn ghost small">Fewer bases</button>
+          <button id="trace-wider" class="btn ghost small">More bases</button>
+          <button id="trace-close" class="btn ghost small">Close</button>
+        </span>
+      </div>
+      <div id="trace-canvas" class="trace-canvas"></div>
+    </div>
   </section>
 
   <!-- ── right: details ────────────────────────────────────────── -->
@@ -120,28 +135,28 @@
     <div class="panel-head"><h2>Details</h2></div>
     <div id="summary" class="summary"></div>
 
-    <div class="section">
-      <h3>Digest</h3>
+    <details class="section" open>
+      <summary><h3>Digest</h3></summary>
       <div id="digest" class="digest"><p class="muted">Select enzymes.</p></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Virtual gel</h3>
+    <details class="section">
+      <summary><h3>Virtual gel</h3></summary>
       <div id="gel" class="gel"></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Primers</h3>
+    <details class="section">
+      <summary><h3>Primers</h3></summary>
       <div class="primer-form">
         <label>from <input id="primer-start" type="number" min="1" value="1"></label>
         <label>to <input id="primer-end" type="number" min="1" value="500"></label>
         <button id="btn-design" class="btn ghost small" disabled>Design</button>
       </div>
       <div id="primer-results"></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Edit sequence</h3>
+    <details class="section">
+      <summary><h3>Edit sequence</h3></summary>
       <p id="selection-readout" class="muted hint">Nothing selected.</p>
       <div class="primer-form">
         <select id="edit-op" aria-label="Edit operation">
@@ -157,10 +172,10 @@
         <button id="btn-edit" class="btn ghost small" disabled>Apply</button>
       </div>
       <div id="edit-results"></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Mutagenesis primers</h3>
+    <details class="section">
+      <summary><h3>Mutagenesis primers</h3></summary>
       <div class="primer-form">
         <select id="mut-kind" aria-label="Kind of change">
           <option value="substitution">Change</option>
@@ -179,10 +194,10 @@
         <button id="btn-mutagenesis" class="btn ghost small" disabled>Design</button>
       </div>
       <div id="mut-results"></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Open reading frames</h3>
+    <details class="section">
+      <summary><h3>Open reading frames</h3></summary>
       <div class="primer-form">
         <label>at least <input id="orf-min-aa" type="number" min="1" value="50"
                                style="width:4.5em"> aa</label>
@@ -191,20 +206,20 @@
         <button id="btn-orfs" class="btn ghost small" disabled>Find</button>
       </div>
       <div id="orf-results"><p class="muted">Not searched yet.</p></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Clone check</h3>
+    <details class="section" open>
+      <summary><h3>Clone check</h3></summary>
       <div id="clone-results"><p class="muted">No traces loaded.</p></div>
-    </div>
+    </details>
 
-    <div class="section">
-      <h3>Features</h3>
+    <details class="section" open>
+      <summary><h3>Features</h3></summary>
       <p class="muted hint">Click to select, double-click for the sequence.
          In the Sequence view, click to place a cursor, drag to select, and
          type to edit.</p>
       <ul id="feature-list" class="feature-list"></ul>
-    </div>
+    </details>
   </aside>
 </main>
 

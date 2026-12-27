@@ -172,9 +172,15 @@ def set_origin(record: Record, new_origin: int) -> EditResult:
 
 
 def _splice(
-    record: Record, start: int, end: int, addition: str, verb: str
+    record: Record, start: int, end: int, addition: str
 ) -> EditResult:
     """Replace ``[start, end)`` with ``addition``.
+
+    The word used when a feature does not survive is worked out here from
+    what actually happened, not passed in.  It used to be an argument,
+    and ``insert`` passed "deleted" -- harmless only because an insertion
+    removes nothing, so the branch could not fire.  A caller cannot be
+    trusted to describe an operation it is delegating.
 
     Insertion, deletion and replacement are this one operation with
     different arguments, and they go through one boundary map so that
@@ -198,6 +204,18 @@ def _splice(
       what is left -- the surviving part of a partly replaced feature,
       without claiming the new bases that a human did not annotate.
     """
+    removed_count = (end - start) % len(record.seq) if record.seq.circular \
+        else end - start
+    if removed_count > 0 and addition:
+        verb = "replaced"
+    elif removed_count > 0:
+        verb = "deleted"
+    else:
+        # Nothing was taken out, so nothing can have been deleted.  If a
+        # feature still fails to survive, say what is true -- that it did
+        # not come through -- rather than name an operation that did not
+        # happen.
+        verb = "lost"
     seq = record.seq
     n = len(seq)
     removed = end - start
@@ -338,7 +356,7 @@ def insert(record: Record, at: int, bases: str) -> EditResult:
     elif not 0 <= at <= n:
         raise IndexError(f"position {at} outside a {n} bp linear sequence")
 
-    return _splice(record, at, at, addition, "deleted")
+    return _splice(record, at, at, addition)
 
 
 # ---------------------------------------------------------------------------
@@ -371,7 +389,7 @@ def delete(record: Record, start: int, end: int) -> EditResult:
     record, start, end, shift, prefix = _unwrap(record, start, end)
     if end - start >= len(record.seq):
         raise ValueError("that would delete the whole molecule")
-    return _with_prefix(_splice(record, start, end, "", "deleted"), prefix, shift)
+    return _with_prefix(_splice(record, start, end, ""), prefix, shift)
 
 
 # ---------------------------------------------------------------------------
@@ -405,7 +423,7 @@ def replace(record: Record, start: int, end: int, bases: str) -> EditResult:
     if end - start >= len(record.seq):
         raise ValueError("that would replace the whole molecule")
     return _with_prefix(
-        _splice(record, start, end, addition, "replaced"), prefix, shift
+        _splice(record, start, end, addition), prefix, shift
     )
 
 

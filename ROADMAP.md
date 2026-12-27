@@ -1,8 +1,8 @@
 # Phase 1 — "a lab can do a week's work in it"
 
 Written after engine v0.3 (FASTA I/O, ORF finding, sequence editing,
-mutagenesis primers; 359 tests). Items 1, 3 and 4 are done, and item 2
-is blocked; see their entries.
+mutagenesis primers; 359 tests). Items 1, 3, 4 and 5 are done, and
+item 2 is blocked; see their entries.
 
 ---
 
@@ -180,22 +180,54 @@ so a trace round-tripped through this project's own writer came back
 with channels and no peak positions — traces that cannot be drawn under
 their own base calls. Fixed, which is also what makes the route testable.
 
-### 5. Primer specificity across the whole molecule
+### 5. Primer specificity across the whole molecule — **done**
 
-*Why:* every primer we design is currently reported as if its intended
-site were its only site. For the mutagenesis designer this is not a
-missing nicety: a back-to-back pair that also primes elsewhere makes a
-deletion nobody asked for.
+*Why:* every primer we designed was reported as if its intended site
+were its only site. For the mutagenesis designer that was not a missing
+nicety: a back-to-back pair that also primes elsewhere makes a deletion
+nobody asked for, and the product sequences cleanly, so nothing
+downstream catches it.
 
-*What:* scan each designed primer against both strands, 3'-anchored as
-`primers.find_binding_sites` already does, and report second sites with
-their mismatch count and the product they would give. Fold the result
-into the design ranking.
+*What shipped:* `plasmid/specificity.py`. Every designed pair is screened
+against both strands of the whole molecule and the second sites travel
+with the design, into the ranking and onto the screen. A likely second
+site is priced above the range the Tm and dimer terms occupy, because it
+is worse than any of them.
 
-*Done when:* a primer with a plausible second site cannot be presented
-without that site being shown.
+*What the screen is built around:* a polymerase extends from the 3' end
+and will not extend a mismatched terminus, so what decides whether a
+second site primes is the length of the perfectly matched run at the 3'
+end — not overall identity, which is what a BLAST-style search reports. A
+primer with ten mismatches in its 5' half and a clean 3' dozen will prime;
+one with a single mismatch at its last base will not.
 
-*Size:* ~1 session.
+Two gates, not one. The 3' run says the polymerase *can* extend; enough
+overall pairing says the oligo is *there* to extend from. Gating on the 3'
+run alone reported chance eight-mers with six mismatches, which on a 4 kb
+plasmid happens often enough to bury the real hits — and a warning list
+nobody reads is worse than no warning list.
+
+*Found on the way, and the more valuable half of the item:*
+
+- A primer's own site was being reported as an off-target, because the
+  intended position was not passed in. Every design looked promiscuous.
+  The arithmetic now lives in one place, `Primer.three_prime`, for the
+  same reason `align.read_index_of` does.
+- `digest.Site` and a new `Site` in this module collided in
+  `plasmid/__init__.py`, and the new one silently shadowed the
+  restriction site. Renamed `PrimingSite`: in this field an unqualified
+  "site" means a restriction site to nearly everybody.
+- `pcr()` is quadratic in binding sites, and on a repetitive molecule —
+  a poly-A tail, a microsatellite, a tandem repeat — that is millions of
+  substring builds. A test handed it a poly-A circle and it consumed the
+  machine. It now raises `TooRepetitive` rather than returning a
+  shortened list, because a truncated list of bands looks exactly like a
+  complete one, and the screen reports that the products are *unknown*,
+  which is not the same as reporting none.
+
+*Checked:* 42 tests of its own, plus a browser run on a plasmid with a
+deliberate 90 bp repeat, where the designer names both unintended
+deletions by size.
 
 ### 6. Feature library: the pipeline, not the hand-curation **(not code-bound)**
 
@@ -256,24 +288,65 @@ paperwork in week one, not week ten.
 
 ---
 
-## Carried-over nits
+## Carried-over nits — **cleared**
 
-Small, known, and worth clearing while passing through the files they
-live in rather than as a project of their own:
+All of these are done. Kept here with what each turned out to be,
+because two of them were not cosmetic.
 
-- `/favicon.ico` returns 404.
-- The right-hand panel now holds six sections; they need collapsing.
-- The edit panel shows only the last edit's notes; a short history would
-  be better.
-- The selection is not drawn on the circular or linear map, only in the
-  sequence view and the feature list.
-- The chromatogram is drawn inside the right-hand panel, which is narrow
-  enough that it always scrolls. It wants a wider home.
-- The overlapping mutagenesis strategy quotes an uncorrected Tm and warns
-  about it; a mismatch-corrected Tm would be better than a warning.
-- ORFs are kept one at a time; "keep all shown" is missing.
-- `edit.insert` passes the verb `"deleted"` into `_splice`, which would
-  word one unreachable edge case wrongly.
+- `/favicon.ico` returned 404. Now an inline SVG data URI: no second
+  request, and no binary asset in a repository whose point is that it
+  has none.
+- The right-hand panel held six sections that could not be collapsed.
+  Now `<details>`/`<summary>` — keyboard accessible for free, works with
+  JavaScript off, one element instead of a state machine. The three
+  people look at first start open.
+- The edit panel showed only the last edit's notes. Now a history,
+  newest first, each labelled with what the edit was and where. A
+  session is a run of small edits and the note explaining the map is
+  usually two edits back.
+- The selection was not drawn on either map. Now drawn by the renderer,
+  in the molecule's own coordinates, wrapping selections included, with
+  a caret where the span is empty. The map is the view people navigate
+  by and it was the one that stayed silent.
+- The chromatogram lived in a 280px panel and always scrolled sideways.
+  It has the main canvas now, with a width control; the panel is where
+  you pick a disputed base, the canvas is where you look at it.
+- The overlapping mutagenesis strategy quoted an uncorrected Tm and
+  warned about it. It now applies the %mismatch term from the Stratagene
+  formula on top of the nearest-neighbour Tm — **and ranks on the
+  corrected value**, which is the part that mattered: a ten-base
+  insertion was being handed an oligo whose quoted Tm was 83 °C and
+  whose real one was 59.
+- ORFs could only be kept one at a time, each with a round trip and a
+  re-search. Checkboxes and a bulk keep; 16 in one click.
+- `edit.insert` passed the verb `"deleted"` into `_splice`. Rather than
+  correct the argument, `_splice` now derives the word from what
+  actually happened: a caller cannot be trusted to describe an operation
+  it is delegating.
+
+Two more found and fixed while in there:
+
+- `[hidden]` could be overridden by any layout rule, and
+  `.trace-holder { display: flex }` duly put a toolbar for a trace
+  nobody had opened on the canvas. Now global, with `!important` — the
+  one place it is the correct answer, since the whole point is that
+  nothing may override it.
+- The viewer fetched `/api/record` on every fresh load and took a 404 as
+  "nothing open". Correct, caught, and a red line in the console every
+  time, which is how people learn to ignore the console. It asks
+  `/api/about` first, which answers 200 either way.
+
+## Still open
+
+- `find_orfs` is the one thing that did not get faster in the
+  optimisation pass; at 250 kb it is now the second slowest operation
+  after annotation. Nobody has profiled it.
+- The trace viewer draws one read at a time. Comparing a forward and a
+  reverse read of the same base means opening each in turn.
+- `Span` still cannot represent a feature covering every base of a
+  circular molecule; the importers report such a feature rather than
+  storing one that measures zero. See the docstring in `seq.py` for what
+  fixing it would cost.
 
 ## What is explicitly out of phase 1
 

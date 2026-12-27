@@ -200,11 +200,23 @@ def _six_frame(mol: DnaSeq, pad: int = 0) -> tuple[list[tuple[str, int, int]], i
     return out, len(bases)
 
 
-def _find_peptide(mol: DnaSeq, known: KnownFeature) -> list[Hit]:
+def _find_peptide(
+    mol: DnaSeq,
+    known: KnownFeature,
+    frames: tuple[list[tuple[str, int, int]], int] | None = None,
+) -> list[Hit]:
     """Find a peptide in any of the six frames, mapped back to DNA coords.
 
     This is what makes tags findable at all: the DNA spelling of a His6 tag
     is not fixed, but the protein is.
+
+    ``frames`` is a six-frame translation already computed by the caller,
+    with whatever padding it chose.  Translating a molecule six times per
+    library entry was most of the cost of auto-annotation -- seventeen
+    peptides meant a hundred and two translations of the same sequence --
+    and the padding only has to be at least as long as the element being
+    searched for, so one translation padded for the longest serves them
+    all.  Passing nothing keeps the function usable on its own.
     """
     n = len(mol)
     peptide = known.sequence.upper()
@@ -213,7 +225,10 @@ def _find_peptide(mol: DnaSeq, known: KnownFeature) -> list[Hit]:
 
     # Pad by the full length of the element plus a codon, so a tag lying
     # across the origin is present whole in at least one frame.
-    frames, padded = _six_frame(mol, pad=nt_len + 2 if mol.circular else 0)
+    if frames is None:
+        frames, padded = _six_frame(mol, pad=nt_len + 2 if mol.circular else 0)
+    else:
+        frames, padded = frames
 
     for protein, offset, strand in frames:
         for match in re.finditer(f"(?={re.escape(peptide)})", protein):
@@ -248,12 +263,25 @@ def find_known(
 ) -> list[Hit]:
     """All library matches on a molecule, sorted by position."""
     entries = list(entries) if entries is not None else library()
+    usable = [k for k in entries
+              if k.length and k.length <= len(mol)]
+
+    # One six-frame translation for every peptide in the library, padded
+    # for the longest of them.  A shorter element searched in a
+    # longer-padded string is still found; the extra tail only repeats
+    # bases that are already there, and every hit is reduced modulo the
+    # molecule's length and de-duplicated, so the padding cannot invent a
+    # site.
+    peptides = [k for k in usable if k.kind == "peptide"]
+    frames = None
+    if peptides:
+        longest = max(len(k.sequence) for k in peptides) * 3
+        frames = _six_frame(mol, pad=longest + 2 if mol.circular else 0)
+
     hits: list[Hit] = []
-    for known in entries:
-        if known.length == 0 or known.length > len(mol):
-            continue
+    for known in usable:
         if known.kind == "peptide":
-            hits.extend(_find_peptide(mol, known))
+            hits.extend(_find_peptide(mol, known, frames))
         else:
             hits.extend(_find_dna(mol, known))
     return sorted(hits, key=lambda h: (h.start, -h.length))

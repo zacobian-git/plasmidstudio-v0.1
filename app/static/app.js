@@ -237,6 +237,7 @@ async function openFile(file) {
     state.canUndo = false;
     state.selection = null;      // a position in the old molecule means nothing here
     state.selectedFeature = null;
+    clearEditLog();              // nor does a note about the old one's features
     adoptRecord(record);
   } catch (err) {
     toast(err.message);
@@ -342,10 +343,24 @@ function renderSelectionReadout() {
  * one holding a caret -- are split into per-base spans.  Highlighting the
  * whole group instead would be wrong by up to nine bases, which on a
  * screen full of ACGT nobody would catch. */
+/* Guards the map redraw below: renderView() eventually calls back here,
+ * and without this the two would chase each other. */
+let redrawingMap = false;
+
 function renderSelection() {
   renderSelectionReadout();
   const holder = $('sequence-holder');
-  if (holder.hidden) return;
+  if (holder.hidden) {
+    // The map is showing, and the selection is drawn into the SVG by the
+    // renderer, so the only way to update it is to ask for the map
+    // again.  That happens on a feature click, not on every drag step --
+    // dragging happens in the sequence view, where the map is hidden.
+    if (!redrawingMap && !$('map-holder').hidden) {
+      redrawingMap = true;
+      renderView().finally(() => { redrawingMap = false; });
+    }
+    return;
+  }
   const sel = state.selection;
   const width = selectionLength();
   const caretAt = sel && width === 0 ? sel.start : null;
@@ -586,6 +601,8 @@ function deleteAtSelection(backwards) {
 async function renderView() {
   const mapHolder = $('map-holder');
   const seqHolder = $('sequence-holder');
+  // Choosing a view means leaving the trace; the canvas shows one thing.
+  if (trace.read !== null) { trace.read = null; $('trace-holder').hidden = true; }
 
   if (state.view === 'sequence') {
     mapHolder.hidden = true;
@@ -598,8 +615,12 @@ async function renderView() {
   mapHolder.hidden = false;
   const linear = state.view === 'linear' ? '1' : '0';
   const rotation = state.view === 'linear' ? 0 : state.rotation;
+  // The selection travels with the request so the map and the sequence
+  // view cannot disagree about what is selected.
+  const sel = state.selection
+    ? `&sel_start=${state.selection.start}&sel_end=${state.selection.end}` : '';
   const response = await fetch(
-    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}`);
+    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}`);
   const svg = await response.text();
   mapHolder.innerHTML = svg;
   const drawn = mapHolder.firstElementChild;
@@ -1325,9 +1346,15 @@ function restoreUiState() {
 /** Re-adopt whatever the server still holds open. */
 async function restoreRecord() {
   try {
+    // Ask /api/about first, which answers 200 whether or not anything is
+    // open.  Going straight to /api/record put a red 404 in the console
+    // on every fresh load: harmless, caught, and exactly the sort of
+    // noise that teaches people to ignore the console.
+    const about = await getJSON('/api/about');
+    if (!about.open) return;
     adoptRecord(await getJSON('/api/record'));
   } catch (err) {
-    // 404 is the ordinary "nothing open yet" case, not a failure.
+    // Nothing open, or the server went away between the two calls.
   }
 }
 
@@ -1436,7 +1463,8 @@ async function applyEdit(payload, { quiet = false } = {}) {
     const data = await postJSON('/api/edit', payload);
     state.canUndo = data.can_undo;
     adoptRecord(data.record);
-    renderEditWarnings(data);
+    recordEdit(data);
+    renderEditWarnings();
     const damage = data.warnings.length;
     // Typing reports only when it broke something: a toast per keystroke
     // would bury the one message that matters.
@@ -1454,17 +1482,51 @@ async function applyEdit(payload, { quiet = false } = {}) {
   }
 }
 
-function renderEditWarnings(data) {
+/* Every edit's notes, newest first, not just the last one's.
+ *
+ * A session is a run of small edits, and the note that matters -- "CMV
+ * promoter: shortened from 588 to 586 bp" -- used to be wiped by the
+ * next keystroke.  By the time somebody looked at the map and wondered,
+ * the explanation was gone and there was nothing to scroll back to. */
+const editLog = [];
+const EDIT_LOG_LIMIT = 40;
+
+function recordEdit(data) {
+  editLog.unshift({
+    label: data.label || data.operation || 'edit',
+    warnings: data.warnings || [],
+    at: new Date(),
+  });
+  editLog.length = Math.min(editLog.length, EDIT_LOG_LIMIT);
+}
+
+function clearEditLog() {
+  editLog.length = 0;
+  renderEditWarnings();
+}
+
+function renderEditWarnings() {
   const holder = $('edit-results');
-  if (!data.warnings.length) {
-    holder.innerHTML = '<p class="muted">Last edit affected no annotation.</p>';
+  if (!editLog.length) {
+    holder.innerHTML = '<p class="muted">No edits yet.</p>';
     return;
   }
-  // What an edit did to the features is the part the map does not show,
-  // so it is stated rather than left to be noticed.
-  holder.innerHTML = '<ul class="edit-notes">'
-    + data.warnings.map((w) => `<li>${w}</li>`).join('')
-    + '</ul>';
+  const quiet = editLog.filter((e) => !e.warnings.length).length;
+  const noisy = editLog.filter((e) => e.warnings.length);
+  const time = (d) => d.toLocaleTimeString([], { hour12: false });
+  const blocks = noisy.map((entry) => `
+    <li><span class="muted">${time(entry.at)} · ${escapeHtml(entry.label)}</span>
+      <ul class="edit-notes">
+        ${entry.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}
+      </ul></li>`).join('');
+  const tail = quiet
+    ? `<p class="muted">${quiet} other edit${quiet === 1 ? '' : 's'}
+       affected no annotation.</p>`
+    : '';
+  holder.innerHTML = noisy.length
+    ? `<ul class="edit-history">${blocks}</ul>${tail}`
+    : `<p class="muted">No annotation affected by
+       ${editLog.length} edit${editLog.length === 1 ? '' : 's'}.</p>`;
 }
 
 function editFromForm() {
@@ -1548,6 +1610,33 @@ async function designMutagenesis() {
   }
 }
 
+/* Where else a pair binds.  Rendered for every pair, including clean
+ * ones: "checked, one site" and "not checked" are different facts and
+ * a blank space says neither.  A pair with a second site must not be
+ * presentable without it, which is the whole point of the screen. */
+function specificityBlock(spec) {
+  if (!spec) {
+    return '<div class="meta muted">Second sites: not checked.</div>';
+  }
+  if (spec.clean) {
+    return '<div class="meta ok-inline">✓ One site each, no extra product.</div>';
+  }
+  const sites = [];
+  for (const [side, list] of [['Forward', spec.forward_sites],
+                              ['Reverse', spec.reverse_sites]]) {
+    for (const site of list) {
+      sites.push(`<li class="${site.risk === 'likely' ? 'risk-likely' : ''}">
+        ${side}: ${escapeHtml(site.describe)}</li>`);
+    }
+  }
+  for (const product of spec.extra_products) {
+    sites.push(`<li class="risk-likely">Also makes ${bp(product.length)} bp
+      at ${bp(product.display_start)}..${bp(product.end)}</li>`);
+  }
+  return `<div class="warn">⚠ Binds elsewhere on this molecule
+      <ul class="edit-notes">${sites.join('')}</ul></div>`;
+}
+
 function renderMutagenesis(data) {
   const holder = $('mut-results');
   if (!data.designs.length) {
@@ -1577,6 +1666,7 @@ function renderMutagenesis(data) {
           ${bp(design.product_length)} bp product</div>
         ${primerRow(design.forward, 'F')}
         ${primerRow(design.reverse, 'R')}
+        ${specificityBlock(design.specificity)}
         ${notes}
       </div>`;
   }).join('');
@@ -1634,6 +1724,10 @@ function renderOrfs(data) {
         <div><strong>${orf.aa_length} aa</strong>
           <span class="muted">${bp(orf.display_start)}..${bp(orf.display_end)}${strand}
           · ${orf.start_codon}${nested}${wrap}</span>${partial}</div>
+        <label class="orf-pick">
+          <input type="checkbox" class="orf-check" value="${index}"
+                 aria-label="Keep this ORF">
+        </label>
         <button class="btn ghost small" data-keep-orf="${index}">Keep</button>
       </div>`;
   }).join('');
@@ -1642,19 +1736,54 @@ function renderOrfs(data) {
     ? `<p class="muted">${data.truncated} shorter one${data.truncated === 1 ? '' : 's'}
        not shown.</p>`
     : '';
-  holder.innerHTML = rows + more;
+  // Keeping one ORF almost always means keeping several -- a frame at a
+  // time, or everything over a length.  One at a time meant one round
+  // trip and one re-search each, and the list jumping under the cursor.
+  const bulk = data.orfs.length > 1 ? `
+    <div class="orf-bulk">
+      <label><input type="checkbox" id="orf-all"> All ${data.orfs.length}</label>
+      <button class="btn ghost small" id="btn-keep-orfs" disabled>Keep selected</button>
+    </div>` : '';
+  holder.innerHTML = bulk + rows + more;
 
   for (const button of holder.querySelectorAll('[data-keep-orf]')) {
     button.addEventListener('click',
-      () => keepOrf(Number(button.dataset.keepOrf)));
+      () => keepOrfs([Number(button.dataset.keepOrf)]));
+  }
+
+  const checks = [...holder.querySelectorAll('.orf-check')];
+  const all = holder.querySelector('#orf-all');
+  const keep = holder.querySelector('#btn-keep-orfs');
+  const sync = () => {
+    const picked = checks.filter((c) => c.checked);
+    if (keep) {
+      keep.disabled = !picked.length;
+      keep.textContent = picked.length > 1
+        ? `Keep ${picked.length}` : 'Keep selected';
+    }
+    if (all) {
+      all.checked = picked.length === checks.length && checks.length > 0;
+      all.indeterminate = picked.length > 0 && picked.length < checks.length;
+    }
+  };
+  for (const check of checks) check.addEventListener('change', sync);
+  if (all) {
+    all.addEventListener('change', () => {
+      for (const check of checks) check.checked = all.checked;
+      sync();
+    });
+  }
+  if (keep) {
+    keep.addEventListener('click', () => keepOrfs(
+      checks.filter((c) => c.checked).map((c) => Number(c.value))));
   }
 }
 
-async function keepOrf(index) {
-  if (!state.orfQuery) return;
+async function keepOrfs(indexes) {
+  if (!state.orfQuery || !indexes.length) return;
   try {
     const data = await postJSON('/api/orfs/keep', {
-      indexes: [index],
+      indexes,
       min_aa: state.orfQuery.min_aa,
       alt_starts: state.orfQuery.alt_starts,
     });
@@ -1665,7 +1794,9 @@ async function keepOrf(index) {
     await findOrfs();
     // An ORF is a prediction; the feature it becomes says so in its note,
     // and the user should know that is what landed in their file.
-    toast('Kept as a CDS feature, noted as predicted.');
+    toast(indexes.length === 1
+      ? 'Kept as a CDS feature, noted as predicted.'
+      : `Kept ${indexes.length} as CDS features, each noted as predicted.`);
   } catch (err) {
     toast(err.message);
   }
@@ -1728,6 +1859,7 @@ function renderPrimers(data) {
       ${primerRow(pair.reverse, 'R')}
       <div class="meta">product ${bp(pair.product_length)} bp ·
         ΔTm ${pair.tm_difference.toFixed(1)} C</div>
+      ${specificityBlock(pair.specificity)}
     </div>`).join('')
     + `<p class="muted">${data.conditions}</p>`;
 }
@@ -1764,31 +1896,71 @@ async function checkClones(files) {
 
 /* A difference is a claim about one base; this is the evidence for it.
  * The window is drawn by the server, like the map, so the peak-to-base
- * arithmetic lives in Python where it is tested. */
+ * arithmetic lives in Python where it is tested.
+ *
+ * It opens on the main canvas rather than inside the results panel.  The
+ * panel is 280px wide and a forty-base window is a thousand, so there it
+ * was always a sideways scroll through a letterbox; here a whole window
+ * fits and the eye can compare neighbouring peaks, which is the entire
+ * reason for looking at a trace. */
+const trace = { read: null, at: 0, mark: null, bases: 41 };
+const TRACE_MIN = 11;
+const TRACE_MAX = 201;
+
 async function showTrace(readIndex, at, mark) {
-  const holder = document.querySelector(
-    `.chromatogram[data-read="${readIndex}"]`);
-  if (!holder) return;
+  trace.read = readIndex;
+  trace.at = at;
+  trace.mark = mark === undefined ? null : mark;
+  await drawTrace();
+}
+
+async function drawTrace() {
+  const holder = $('trace-holder');
+  const canvas = $('trace-canvas');
+  if (trace.read === null) { holder.hidden = true; return; }
+
+  // The canvas shows one thing at a time.
+  $('map-holder').hidden = true;
+  $('sequence-holder').hidden = true;
   holder.hidden = false;
-  holder.innerHTML = '<p class="muted">Loading trace…</p>';
-  const query = new URLSearchParams({ read: readIndex, at, bases: 41 });
-  if (mark !== null && mark !== undefined) query.set('mark', mark);
+  canvas.innerHTML = '<p class="muted">Loading trace…</p>';
+
+  const query = new URLSearchParams({
+    read: trace.read, at: trace.at, bases: trace.bases,
+  });
+  if (trace.mark !== null) query.set('mark', trace.mark);
   try {
     const response = await fetch(`/api/trace.svg?${query}`);
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || 'the trace could not be drawn');
     }
-    holder.innerHTML = await response.text();
-    const svg = holder.querySelector('svg');
+    canvas.innerHTML = await response.text();
+    const svg = canvas.querySelector('svg');
+    $('trace-title').textContent = svg
+      ? svg.getAttribute('aria-label') : 'Sanger trace';
     const markX = svg && svg.dataset.markX;
     if (markX) {
       // Put the base that was clicked in the middle of the visible strip.
-      holder.scrollLeft = Number(markX) - holder.clientWidth / 2;
+      canvas.scrollLeft = Number(markX) - canvas.clientWidth / 2;
     }
   } catch (err) {
-    holder.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    canvas.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    $('trace-title').textContent = '';
   }
+}
+
+function closeTrace() {
+  trace.read = null;
+  $('trace-holder').hidden = true;
+  renderView();
+}
+
+function zoomTrace(factor) {
+  if (trace.read === null) return;
+  trace.bases = Math.max(TRACE_MIN,
+    Math.min(TRACE_MAX, Math.round(trace.bases * factor)));
+  drawTrace();
 }
 
 function wireTraceLinks(holder) {
@@ -1844,7 +2016,6 @@ function renderClones(data) {
         ${result.has_trace ? `<button class="btn ghost small trace-link"
             data-read="${result.index}" data-at="${(result.trim_start || 0)
               + Math.round((result.trimmed_length || 0) / 2)}">Show trace</button>` : ''}
-        <div class="chromatogram" data-read="${result.index}" hidden></div>
       </div>`);
   }
 
@@ -1877,11 +2048,16 @@ function init() {
     e.target.value = '';
   });
 
+  $('trace-close').addEventListener('click', closeTrace);
+  $('trace-wider').addEventListener('click', () => zoomTrace(1.6));
+  $('trace-narrower').addEventListener('click', () => zoomTrace(1 / 1.6));
+
   $('btn-demo').addEventListener('click', async () => {
     try {
       state.canUndo = false;
       state.selection = null;
       state.selectedFeature = null;
+      clearEditLog();
       adoptRecord(await getJSON('/api/demo'));
     } catch (err) { toast(err.message); }
   });

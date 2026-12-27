@@ -56,6 +56,11 @@ STYLE_COLORS: dict[str, str] = {
 }
 
 BACKBONE = "#333333"
+# The selection, drawn on the map as well as in the sequence view.
+# Without it the two views disagree about what is selected, and
+# the map -- the view people navigate by -- is the one that is
+# silent.
+SELECTION = "#2f6f4f"
 TICK = "#9aa0a6"
 LEADER = "#aeb3b8"
 TEXT = "#1a1a1a"
@@ -272,6 +277,36 @@ class CircularMap:
     def _arc_flags(self, start: int, end: int) -> tuple[int, int]:
         extent = (end - start) % self.n
         return (1 if extent > self.n / 2 else 0, 1)
+
+    def _selection_arc(self, selection: tuple[int, int] | None) -> str:
+        """The selected span, thickened onto the backbone.
+
+        An empty selection -- a caret, where start == end -- is drawn as
+        a tick rather than as nothing, because "the cursor is here" is
+        exactly what somebody looking at the map wants to know.  A whole
+        molecule cannot be told from an empty one in this coordinate
+        system, which is a limitation of Span recorded in seq.py; the
+        caller resolves it, not this method.
+        """
+        if selection is None:
+            return ""
+        start, end = selection
+        n = self.n
+        if not (0 <= start <= n and 0 <= end <= n):
+            return ""
+        r = self.st.backbone_radius
+        if start == end:
+            inner, outer = self.point(start, r - 7), self.point(start, r + 7)
+            return (f'<line class="selection-caret" x1="{inner[0]:.2f}" '
+                    f'y1="{inner[1]:.2f}" x2="{outer[0]:.2f}" y2="{outer[1]:.2f}" '
+                    f'stroke="{SELECTION}" stroke-width="2"/>')
+        extent = (end - start) % n or n
+        large = 1 if extent > n / 2 else 0
+        p1, p2 = self.point(start, r), self.point(end, r)
+        return (f'<path class="selection" fill="none" stroke="{SELECTION}" '
+                f'stroke-width="7" stroke-opacity="0.3" stroke-linecap="butt" '
+                f'd="M {p1[0]:.2f} {p1[1]:.2f} '
+                f'A {r:.2f} {r:.2f} 0 {large} 1 {p2[0]:.2f} {p2[1]:.2f}"/>')
 
     # -- feature arrows -------------------------------------------------
 
@@ -511,7 +546,13 @@ class CircularMap:
         sites: list[Site] | None = None,
         show_ticks: bool = True,
         tick_count: int = 12,
+        selection: tuple[int, int] | None = None,
     ) -> str:
+        """``selection`` is a half-open span in the molecule's own
+        coordinates, ``start > end`` meaning it crosses the origin --
+        the same convention as everywhere else, so a selection that
+        wraps is drawn wrapping rather than inside out.
+        """
         st = self.st
         rec = self.record
         if sites is None:
@@ -525,6 +566,9 @@ class CircularMap:
             f'<circle cx="0" cy="0" r="{st.backbone_radius:.1f}" fill="none" '
             f'stroke="{BACKBONE}" stroke-width="1.6"/>'
         )
+
+        # -- selection, over the backbone and under everything else -----
+        body.append(self._selection_arc(selection))
 
         # -- coordinate ticks, drawn inside the backbone ----------------
         if show_ticks:
@@ -768,7 +812,8 @@ class LinearMap:
         self.record = record
         self.st = style or MapStyle()
 
-    def render(self, sites: list[Site] | None = None, **_kwargs) -> str:
+    def render(self, sites: list[Site] | None = None,
+               selection: tuple[int, int] | None = None, **_kwargs) -> str:
         st = self.st
         rec = self.record
         n = len(rec.seq)
@@ -820,6 +865,25 @@ class LinearMap:
             f'fill="{SUBTLE}" text-anchor="middle">'
             f'{n:,} bp  {rec.seq.gc_fraction * 100:.1f}% GC</text>',
         ]
+
+        # The selection, over the axis and under everything else.  A
+        # linear molecule has no origin to wrap around, so a span given
+        # backwards is a caller's mistake rather than a wrap, and is
+        # drawn as the empty thing it describes.
+        if selection is not None:
+            start, end = selection
+            if 0 <= start <= n and 0 <= end <= n:
+                if start == end:
+                    body.append(
+                        f'<line class="selection-caret" x1="{x(start):.1f}" '
+                        f'y1="{axis_y - 8:.1f}" x2="{x(start):.1f}" '
+                        f'y2="{axis_y + 8:.1f}" stroke="{SELECTION}" '
+                        f'stroke-width="2"/>')
+                elif end > start:
+                    body.append(
+                        f'<rect class="selection" x="{x(start):.1f}" '
+                        f'y="{axis_y - 5:.1f}" width="{x(end) - x(start):.1f}" '
+                        f'height="10" fill="{SELECTION}" fill-opacity="0.3"/>')
         for i in range(0, n + 1, max(1, n // 10)):
             px = x(i)
             body.append(
