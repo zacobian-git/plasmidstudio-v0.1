@@ -456,6 +456,32 @@ Its `-` means NOT TESTED, which its own header spells out, and which is
 not the same claim as "not blocked". Untested systems are dropped
 rather than recorded as safe.
 
+**Star activity came from a third file.** `staract` is on REBASE's own
+formats index, which is worth saying because `msbuffmoretabs` is not --
+so that index is not the whole of what REBASE publishes, and a negative
+answer drawn from it is worth less than it looks. 64 of the 652 have
+observed star activity, EcoRI among them, which is where the phenomenon
+was first described.
+
+It is stored as a single flag and reported in one direction. The file
+says not all enzymes have been tested, and that most, under extreme
+enough conditions, can be persuaded to cut non-canonical sites. So a
+missing warning means the enzyme was not looked at, not that it is well
+behaved, and the note in the dialog says exactly that rather than
+leaving a reader to assume the generous reading.
+
+**There is no percent-activity file, and that was checked properly this
+time.** Three ways: REBASE's formats index, the `.txt` namespace where
+`msbuffmoretabs` lives (fifteen candidate names, all 404), and a web
+search. Percent activity per buffer is each vendor's own product data --
+Promega, Takara, NEB and Sigma each publish their own chart. So the
+double-digest question stays open, and for the same reason as before.
+
+A practical note for next time: REBASE serves over plain HTTP at
+`http://rebase.neb.com/rebase/link_<format>`, and the extra files at
+`/rebase/<name>.txt`. HTTPS resets the connection, which is what made
+the database look unreachable earlier.
+
 What it still does not give: incubation temperature, heat inactivation,
 and activity in buffers other than the recommended one. A double digest
 turns on that last number, so the question of which single buffer suits

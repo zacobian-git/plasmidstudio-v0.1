@@ -292,6 +292,56 @@ REBASE version 612                                             withref.612
 from tools import build_enzyme_table  # noqa: E402
 
 
+STARACT = """
+Enzymes exhibiting star activity
+
+<1>enzyme name
+<2>prototype
+<3>recognition sequence
+<4>commercial suppliers
+<5>references related to star activity
+<>
+
+<1>EcoRI
+<2>EcoRI
+<3>G^AATTC
+<4>BN
+<5>Polisky, B., Greene, P., Garfin, D.E., Unpublished observations.
+<>
+
+<1>AgeI
+<2>AgeI
+<3>A^CCGGT
+<4>JNRSVZ
+<5>Wei, H., Therrien, C., Unpublished observations.
+<>
+"""
+
+
+class TestTheStarActivityFile(unittest.TestCase):
+
+    def test_the_format_description_is_not_read_as_an_enzyme(self):
+        """The file documents its fields using the same <1> marker.
+
+        A reader that just collects every <1> line picks up the string
+        "enzyme name" and files it next to EcoRI.
+        """
+        names = build_enzyme_table.read_star_file(STARACT)
+        self.assertEqual(names, {"EcoRI", "AgeI"})
+        self.assertNotIn("enzyme name", names)
+
+    def test_a_file_that_is_not_staract_yields_nothing(self):
+        self.assertEqual(
+            build_enzyme_table.read_star_file("no records here"), set())
+
+    def test_only_names_are_kept(self):
+        """Deliberately: absence from the list carries no information,
+        so there is nothing to weigh up per enzyme -- it either was
+        observed or it was not looked at."""
+        names = build_enzyme_table.read_star_file(STARACT)
+        self.assertTrue(all(isinstance(n, str) for n in names))
+
+
 class TestTheReferenceFormats(unittest.TestCase):
     """Two layouts, and nothing inside a record says which you have.
 

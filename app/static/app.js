@@ -2979,6 +2979,18 @@ function renderEnzymeBuffers(d) {
 
   renderEnzymeMethylation(box, d);
 
+  if (d.star_activity) {
+    const star = document.createElement('div');
+    star.className = 'ed-sub';
+    const h = document.createElement('h4');
+    h.textContent = 'Star activity';
+    const p = document.createElement('p');
+    p.className = 'warn-line';
+    p.textContent = d.star_note;
+    star.append(h, p);
+    box.append(star);
+  }
+
   if (d.blocked_by.length) {
     const warn = document.createElement('p');
     warn.className = 'warn-line';

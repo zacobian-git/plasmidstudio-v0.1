@@ -208,6 +208,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "blocked"), ("EcoBI", "cut"), ("EcoKI", "cut")),
         buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Promega", "Promega K"), ("Nippon Gene", "Nippon M")),
+        star_activity=True,
     ),
     "AgsI": Enzyme(
         "AgsI", "TTSAA", 3, 2,
@@ -260,6 +261,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific",),
         organism="Acinetobacter lwoffi Ks 4-8",
         methylation=(("Dcm", "cut"), ("CpG", "variable")),
+        star_activity=True,
     ),
     "AluI": Enzyme(
         "AluI", "AGCT", 2, 2,
@@ -341,6 +343,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "cut"), ("EcoBI", "some blocked")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"),),
+        star_activity=True,
     ),
     "ApyPI": Enzyme(
         "ApyPI", "ATCGAC", 26, 24,
@@ -472,6 +475,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "blocked"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon M")),
+        star_activity=True,
     ),
     "AvaII": Enzyme(
         "AvaII", "GGWCC", 1, 4,
@@ -482,6 +486,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("Dcm", "CpG"),
         methylation=(("Dcm", "blocked"), ("CpG", "blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon M")),
+        star_activity=True,
     ),
     "AvaIII": Enzyme(
         "AvaIII", "ATGCAT", -1, -1,
@@ -502,6 +507,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("New England Biolabs", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Anabaena variabilis uw",
         buffers=(("New England Biolabs", "rCutSmart Buffer"),),
+        star_activity=True,
     ),
     "Awo1030IV": Enzyme(
         "Awo1030IV", "GCCRAG", -1, -1,
@@ -542,6 +548,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Bacillus amyloliquefaciens H",
         methylation=(("Dam", "cut"), ("Dcm", "cut"), ("CpG", "cut")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega E"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "BanLI": Enzyme(
         "BanLI", "RTCAGG", -1, -1,
@@ -689,6 +696,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "Promega", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Bacillus caldolyticus",
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega C"), ("Nippon Gene", "Nippon H")),
+        star_activity=True,
     ),
     "Bco11035III": Enzyme(
         "Bco11035III", "GAAGCY", -1, -1,
@@ -738,6 +746,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Bacillus globigii",
         methylation=(("Dcm", "cut"), ("CpG", "variable")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "BglII": Enzyme(
         "BglII", "AGATCT", 1, 5,
@@ -800,6 +809,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific",),
         organism="Bacillus pumilus",
         methylation=(("CpG", "cut"),),
+        star_activity=True,
     ),
     "Bps6700III": Enzyme(
         "Bps6700III", "TACCNAG", -1, -1,
@@ -815,6 +825,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Bacillus pumilus 10",
         methylation=(("CpG", "cut"), ("EcoBI", "cut")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme K")),
+        star_activity=True,
     ),
     "BsaAI": Enzyme(
         "BsaAI", "YACGTR", 3, 3,
@@ -1040,6 +1051,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI", "EcoKI"),
         methylation=(("CpG", "cut"), ("EcoBI", "blocked"), ("EcoKI", "blocked")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"),),
+        star_activity=True,
     ),
     "BspMII": Enzyme(
         "BspMII", "TCCGGA", 1, 5,
@@ -1073,6 +1085,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "cut"), ("EcoBI", "some blocked")),
         buffers=(("New England Biolabs", "NEBuffer r2.1"),),
+        star_activity=True,
     ),
     "BsrGI": Enzyme(
         "BsrGI", "TGTACA", 1, 5,
@@ -1110,6 +1123,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Bacillus stearothermophilus ET",
         methylation=(("Dcm", "cut"), ("CpG", "cut"), ("EcoBI", "impaired"), ("EcoKI", "impaired")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Nippon Gene", "Nippon H")),
+        star_activity=True,
     ),
     "BstXI": Enzyme(
         "BstXI", "CCANNNNNNTGG", 8, 4,
@@ -1119,6 +1133,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Bacillus stearothermophilus X1",
         methylation=(("Dcm", "variable"),),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 2")),
+        star_activity=True,
     ),
     "BtgZI": Enzyme(
         "BtgZI", "GCGATG", 16, 20,
@@ -1312,6 +1327,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Citrobacter freundii RFL10",
         blocked_by=("CpG",),
         methylation=(("CpG", "blocked"),),
+        star_activity=True,
     ),
     "CfrI": Enzyme(
         "CfrI", "YGGCCR", 1, 5,
@@ -1320,6 +1336,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Citrobacter freundii RFL2",
         blocked_by=("Dcm", "CpG"),
         methylation=(("Dcm", "blocked"), ("CpG", "blocked")),
+        star_activity=True,
     ),
     "CfrMH13II": Enzyme(
         "CfrMH13II", "AGCANCC", -1, -1,
@@ -1533,6 +1550,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("CHIMERx", "EURx"),
         organism="Chlorella virus IL-3A",
         buffers=(("EURx", "EURx 6"),),
+        star_activity=True,
     ),
     "CviRI": Enzyme(
         "CviRI", "TGCA", 2, 2,
@@ -1684,6 +1702,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "blocked"),),
         buffers=(("New England Biolabs", "NEBuffer r3.1"),),
+        star_activity=True,
     ),
     "Eam1105I": Enzyme(
         "Eam1105I", "GACNNNNNGTC", 6, 5,
@@ -1692,6 +1711,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific", "Vivantis Technologies"),
         organism="Enterobacter amnigenus RFL1105",
         methylation=(("CpG", "cut"),),
+        star_activity=True,
     ),
     "EciI": Enzyme(
         "EciI", "GGCGGA", 17, 15,
@@ -1728,6 +1748,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific", "Vivantis Technologies"),
         organism="Escherichia coli RFL31",
         methylation=(("Dcm", "impaired"), ("CpG", "some impaired")),
+        star_activity=True,
     ),
     "Eco4174I": Enzyme(
         "Eco4174I", "GCACAG", -1, -1,
@@ -1762,6 +1783,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Escherichia coli RFL57",
+        star_activity=True,
     ),
     "Eco57MI": Enzyme(
         "Eco57MI", "CTGRAG", 22, 20,
@@ -1836,6 +1858,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Escherichia coli RY13",
         methylation=(("CpG", "variable"), ("EcoBI", "variable")),
         buffers=(("New England Biolabs", "NEBuffer EcoRI"), ("Promega", "Promega H"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "EcoRII": Enzyme(
         "EcoRII", "CCWGG", 0, 5,
@@ -1856,6 +1879,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "some impaired"), ("EcoBI", "some blocked")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "Ehi46392I": Enzyme(
         "Ehi46392I", "CCCNNAG", -1, -1,
@@ -2089,6 +2113,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Haemophilus aegyptius",
         methylation=(("Dcm", "some impaired"), ("CpG", "some impaired")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega C"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
+        star_activity=True,
     ),
     "HaeIV": Enzyme(
         "HaeIV", "GAYNNNNNRTC", 25, 20,
@@ -2165,6 +2190,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Haemophilus haemolyticus",
         methylation=(("CpG", "variable"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon A")),
+        star_activity=True,
     ),
     "Hin4I": Enzyme(
         "Hin4I", "GAYNNNNNVTC", 24, 19,
@@ -2209,6 +2235,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("EcoBI", "some blocked"),),
         buffers=(("New England Biolabs", "NEBuffer r2.1"), ("Promega", "Promega E"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 2")),
+        star_activity=True,
     ),
     "HinfI": Enzyme(
         "HinfI", "GANTC", 1, 4,
@@ -2219,6 +2246,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "variable"), ("EcoBI", "blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega B"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 2")),
+        star_activity=True,
     ),
     "HpaI": Enzyme(
         "HpaI", "GTTAAC", 3, 3,
@@ -2228,6 +2256,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Haemophilus parainfluenzae",
         methylation=(("CpG", "variable"), ("EcoKI", "variable")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 8"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 8")),
+        star_activity=True,
     ),
     "HpaII": Enzyme(
         "HpaII", "CCGG", 1, 3,
@@ -2248,6 +2277,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("Dam", "EcoBI"),
         methylation=(("Dam", "blocked"), ("Dcm", "cut"), ("CpG", "cut"), ("EcoBI", "blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"),),
+        star_activity=True,
     ),
     "Hpy12823XIII": Enzyme(
         "Hpy12823XIII", "GAAAAG", -1, -1,
@@ -2475,6 +2505,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Klebsiella pneumoniae OK8",
         methylation=(("Dcm", "cut"), ("CpG", "cut")),
         buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Promega", "Promega J"), ("CHIMERx", "CHIMERx 3"), ("SibEnzyme", "SibEnzyme B"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
+        star_activity=True,
     ),
     "KpnNH25III": Enzyme(
         "KpnNH25III", "CTRGAG", -1, -1,
@@ -2699,6 +2730,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("Dam",),
         methylation=(("Dam", "blocked"), ("CpG", "cut"), ("EcoBI", "cut")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 3"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
+        star_activity=True,
     ),
     "Mch10819I": Enzyme(
         "Mch10819I", "CYCAGCG", -1, -1,
@@ -2727,6 +2759,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("EcoBI", "blocked"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"),),
+        star_activity=True,
     ),
     "MjaIV": Enzyme(
         "MjaIV", "GTNNAC", -1, -1,
@@ -2761,6 +2794,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "blocked"), ("EcoBI", "variable"), ("EcoKI", "variable")),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H")),
+        star_activity=True,
     ),
     "MmeI": Enzyme(
         "MmeI", "TCCRAC", 26, 24,
@@ -2980,6 +3014,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Nocardia corallina",
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("Sigma", "Sigma Buffer SL"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "NdeI": Enzyme(
         "NdeI", "CATATG", 2, 4,
@@ -2989,6 +3024,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Neisseria denitrificans",
         methylation=(("EcoBI", "cut"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega D"), ("Nippon Gene", "Nippon H")),
+        star_activity=True,
     ),
     "NgoAVII": Enzyme(
         "NgoAVII", "GCCGC", 12, 12,
@@ -3017,6 +3053,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "some blocked"),),
         buffers=(("New England Biolabs", "NEBuffer r2.1"), ("Promega", "Promega B"), ("Nippon Gene", "Nippon M")),
+        star_activity=True,
     ),
     "NhoI": Enzyme(
         "NhoI", "GCWGC", -1, -1,
@@ -3073,6 +3110,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Nocardia otitidis-caviarum",
         methylation=(("CpG", "variable"),),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("Sigma", "Sigma Buffer SL"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "NpeUS61II": Enzyme(
         "NpeUS61II", "GATCGAC", -1, -1,
@@ -3374,6 +3412,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoKI",),
         methylation=(("CpG", "cut"), ("EcoKI", "some blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"),),
+        star_activity=True,
     ),
     "PmlI": Enzyme(
         "PmlI", "CACGTG", 3, 3,
@@ -3397,6 +3436,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         organism="Pseudomonas putida Jo 4-731",
         methylation=(("CpG", "some impaired"),),
+        star_activity=True,
     ),
     "PpiP13II": Enzyme(
         "PpiP13II", "CGCRGAC", -1, -1,
@@ -3536,6 +3576,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Providencia stuartii 164",
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega H"), ("CHIMERx", "CHIMERx 10"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 10")),
+        star_activity=True,
     ),
     "PsuGI": Enzyme(
         "PsuGI", "BBCGD", -1, -1,
@@ -3561,6 +3602,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Proteus vulgaris",
         methylation=(("EcoBI", "variable"),),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "Ran11014IV": Enzyme(
         "Ran11014IV", "GAAAGAG", -1, -1,
@@ -3733,6 +3775,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Streptomyces achromogenes",
         methylation=(("CpG", "cut"), ("EcoBI", "cut")),
         buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Promega", "Promega J"), ("Sigma", "Sigma Buffer SM"), ("CHIMERx", "CHIMERx 3"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
+        star_activity=True,
     ),
     "SacII": Enzyme(
         "SacII", "CCGCGG", 4, 2,
@@ -3765,6 +3808,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "some blocked"),),
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "SanDI": Enzyme(
         "SanDI", "GGGWCCC", 2, 5,
@@ -3781,6 +3825,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"),),
+        star_activity=True,
     ),
     "Sau1803III": Enzyme(
         "Sau1803III", "CGANNNNNNTAC", -1, -1,
@@ -3797,6 +3842,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("Dam", "cut"), ("CpG", "some blocked"), ("EcoBI", "some impaired")),
         buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Nippon Gene", "Nippon M")),
+        star_activity=True,
     ),
     "Sau5656II": Enzyme(
         "Sau5656II", "GTTGCA", -1, -1,
@@ -3851,6 +3897,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("EcoBI", "blocked"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "ScoDS2II": Enzyme(
         "ScoDS2II", "GCTAAT", -1, -1,
@@ -3887,6 +3934,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Thermo Fisher Scientific",),
         organism="Streptococcus durans RFL3",
         methylation=(("Dcm", "cut"), ("CpG", "cut")),
+        star_activity=True,
     ),
     "Sdy5370I": Enzyme(
         "Sdy5370I", "CACNNNNNTCY", -1, -1,
@@ -3967,6 +4015,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("SibEnzyme",),
         organism="Streptomyces werraensis",
         buffers=(("SibEnzyme", "SibEnzyme Y"),),
+        star_activity=True,
     ),
     "SexAI": Enzyme(
         "SexAI", "ACCWGGT", 1, 6,
@@ -4002,6 +4051,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Streptomyces fimbriatus",
         methylation=(("Dcm", "some impaired"), ("CpG", "variable")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
+        star_activity=True,
     ),
     "Sfl13829III": Enzyme(
         "Sfl13829III", "GNYCAG", -1, -1,
@@ -4025,6 +4075,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("Dam", "cut"), ("CpG", "blocked")),
         buffers=(("Promega", "Promega C"),),
+        star_activity=True,
     ),
     "Sgr7807I": Enzyme(
         "Sgr7807I", "GCCGAGG", -1, -1,
@@ -4041,6 +4092,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI", "EcoKI"),
         methylation=(("CpG", "variable"), ("EcoBI", "some blocked"), ("EcoKI", "some blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"),),
+        star_activity=True,
     ),
     "SgrAII": Enzyme(
         "SgrAII", "CGAGATC", -1, -1,
@@ -4088,6 +4140,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("CpG",),
         methylation=(("CpG", "blocked"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega J"), ("Sigma", "Sigma Buffer SM"), ("CHIMERx", "CHIMERx 14"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 14")),
+        star_activity=True,
     ),
     "SmaUMH5I": Enzyme(
         "SmaUMH5I", "CTTGAC", -1, -1,
@@ -4153,6 +4206,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI", "EcoKI"),
         methylation=(("EcoBI", "blocked"), ("EcoKI", "blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega B"), ("CHIMERx", "CHIMERx 2"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
+        star_activity=True,
     ),
     "SphI": Enzyme(
         "SphI", "GCATGC", 5, 1,
@@ -4163,6 +4217,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
         buffers=(("New England Biolabs", "NEBuffer r2.1"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 15")),
+        star_activity=True,
     ),
     "SplI": Enzyme(
         "SplI", "CGTACG", 1, 5,
@@ -4202,6 +4257,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=("SbfI", "SdaI"),
         verified=True,
         organism="Streptomyces species 8387",
+        star_activity=True,
     ),
     "Sse8647I": Enzyme(
         "Sse8647I", "AGGWCCT", 2, 5,
@@ -4229,6 +4285,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Sphaerotilus species",
         methylation=(("EcoBI", "cut"),),
         buffers=(("New England Biolabs", "NEBuffer SspI"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 15")),
+        star_activity=True,
     ),
     "SstE37I": Enzyme(
         "SstE37I", "CGAAGAC", 27, 25,
@@ -4271,6 +4328,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         suppliers=("Nippon Gene", "New England Biolabs", "Promega"),
         organism="Salmonella typhi 27",
         buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Nippon Gene", "Nippon H")),
+        star_activity=True,
     ),
     "SurP32aII": Enzyme(
         "SurP32aII", "ACRGAG", -1, -1,
@@ -4286,6 +4344,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Staphylococcus warneri",
         methylation=(("EcoBI", "cut"),),
         buffers=(("New England Biolabs", "NEBuffer r3.1"),),
+        star_activity=True,
     ),
     "Sxy1780I": Enzyme(
         "Sxy1780I", "GGGTNA", -1, -1,
@@ -4308,6 +4367,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("Dam",),
         methylation=(("Dam", "blocked"), ("CpG", "cut")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega E"), ("CHIMERx", "CHIMERx 16"), ("SibEnzyme", "SibEnzyme Bst4CI"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 16")),
+        star_activity=True,
     ),
     "TaqII": Enzyme(
         "TaqII", "GACCGA", 17, 15,
@@ -4331,6 +4391,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Thermus aquaticus CBA1-331",
+        star_activity=True,
     ),
     "TauI": Enzyme(
         "TauI", "GCSGC", 4, 1,
@@ -4461,6 +4522,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("EcoBI",),
         methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme Y"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "Tth111II": Enzyme(
         "Tth111II", "CAARCA", 17, 15,
@@ -4552,6 +4614,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         blocked_by=("Dam",),
         methylation=(("Dam", "blocked"),),
         buffers=(("Roche Custom Biotech", "Boehringer H"), ("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega D"), ("Sigma", "Sigma Buffer SL"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 1")),
+        star_activity=True,
     ),
     "Xca85IV": Enzyme(
         "Xca85IV", "TACGAG", -1, -1,
@@ -4593,6 +4656,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         organism="Xanthomonas malvacearum",
         methylation=(("CpG", "some impaired"),),
         buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y")),
+        star_activity=True,
     ),
     "XmaIII": Enzyme(
         "XmaIII", "CGGCCG", 1, 5,

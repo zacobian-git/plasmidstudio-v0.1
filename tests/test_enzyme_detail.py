@@ -294,6 +294,42 @@ class TestMethylation(unittest.TestCase):
         self.assertEqual(d["methylation"]["note"], "")
 
 
+class TestStarActivity(unittest.TestCase):
+    """Cleavage at the wrong site, under the wrong conditions."""
+
+    def setUp(self):
+        self.rec = build_demo.build()
+        if not any(e.star_activity
+                   for e in enzyme_table.all_enzymes().values()):
+            self.skipTest("table built without --with-star")
+
+    def test_the_classic_case_is_recorded(self):
+        """Star activity was first described for EcoRI."""
+        d = api.enzyme_detail_json(self.rec, "EcoRI")
+        self.assertTrue(d["star_activity"])
+        self.assertIn("one base off", d["star_note"])
+
+    def test_absence_is_not_a_clean_bill_of_health(self):
+        """The note says so, and this is why it has to.
+
+        REBASE's own preamble: not all enzymes have been tested, and
+        "it is probable that under sufficiently extreme buffer
+        conditions, most, if not all, restriction enzymes can be
+        persuaded to cleave at non-canonical sites". An enzyme missing
+        from the list was not cleared -- it was not looked at.
+        """
+        self.assertIn("never been tested", api.STAR_NOTE)
+        self.assertIn("means nothing either way", api.STAR_NOTE)
+
+    def test_nothing_is_said_about_an_enzyme_not_on_the_list(self):
+        """Rather than a reassuring "no star activity reported"."""
+        every = enzyme_table.all_enzymes()
+        quiet = next(n for n, e in every.items() if not e.star_activity)
+        d = api.enzyme_detail_json(self.rec, quiet)
+        self.assertFalse(d["star_activity"])
+        self.assertEqual(d["star_note"], "")
+
+
 class TestTheMapCarriesTheHandles(unittest.TestCase):
     """A label the page cannot identify is a label nobody can click."""
 

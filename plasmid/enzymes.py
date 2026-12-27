@@ -81,6 +81,12 @@ class Enzyme:
     #: (supplier, recommended buffer) pairs. Each company names its own
     #: buffers, so the supplier has to travel with the name.
     buffers: tuple[tuple[str, str], ...] = ()
+    #: Star activity has been SEEN for this enzyme, experimentally.
+    #: False is not a claim that the enzyme is well behaved: most have
+    #: never been tested, and REBASE's own note says most, if not all,
+    #: enzymes can be persuaded to cut non-canonical sites under
+    #: extreme enough conditions.
+    star_activity: bool = False
 
     @property
     def methylation_tested(self) -> tuple[str, ...]:

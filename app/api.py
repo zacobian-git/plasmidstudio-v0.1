@@ -1235,6 +1235,8 @@ def enzyme_detail_json(record: Record, name: str,
         # the bench, and this program would rather be silent than wrong.
         "buffers": _buffer_json(enzyme),
         "methylation": _methylation_json(enzyme),
+        "star_activity": enzyme.star_activity,
+        "star_note": STAR_NOTE if enzyme.star_activity else "",
         "sites": [_context(mol, s) for s in sites],
         "site_count": len(sites),
         "selected_position": position,
@@ -1273,6 +1275,19 @@ def _buffer_json(enzyme) -> dict[str, Any]:
             "digest, check the supplier's activity chart."
         ),
     }
+
+
+#: Said once, where star activity is reported, and said the same way
+#: whether or not this enzyme is on the list -- because the list is of
+#: what was looked for and found, not of what is safe.
+STAR_NOTE = (
+    "Star activity is cleavage at sequences one base off the "
+    "recognition site, under conditions the enzyme was not meant for: "
+    "low ionic strength, high pH, Mn2+ in place of Mg2+, or too much "
+    "glycerol or DMSO. It has been seen experimentally for this "
+    "enzyme. Most enzymes have never been tested for it, so its "
+    "absence elsewhere in this table means nothing either way."
+)
 
 
 def _methylation_json(enzyme) -> dict[str, Any]:

@@ -262,6 +262,39 @@ def classify(text: str) -> tuple[set[str], dict[str, set[str]]]:
     return prototypes - cited, groups
 
 
+def read_star_file(text: str) -> set[str]:
+    """Read REBASE's staract file: enzymes seen to cut the wrong site.
+
+    Star activity is cleavage at sequences one base off the canonical
+    one, under conditions the enzyme was not meant for -- low ionic
+    strength, high pH, Mn2+ for Mg2+, too much glycerol or DMSO. The
+    classic is EcoRI, which under those conditions will cut NAATTC,
+    GNATTC, GANTTC and the rest.
+
+    This returns names and nothing else, because absence from the list
+    carries no information. The file's own preamble says so twice: not
+    all enzymes have been tested, and "it is probable that under
+    sufficiently extreme buffer conditions, most, if not all,
+    restriction enzymes can be persuaded to cleave at non-canonical
+    sites". So this is a record of what was looked for and found, not
+    of which enzymes are safe.
+    """
+    names: set[str] = set()
+    inside = False
+    for line in text.splitlines():
+        if line.startswith("<1>"):
+            value = line[3:].strip()
+            # The format block at the top of the file documents the
+            # fields using the same <1> marker, so skip until the
+            # first record that is not that description.
+            if value == "enzyme name":
+                inside = True
+                continue
+            if inside and value:
+                names.add(value)
+    return names
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("rebase_file", type=pathlib.Path)
@@ -277,6 +310,9 @@ def main() -> int:
     ap.add_argument("--with-references", type=pathlib.Path, metavar="FILE",
                     help="a REBASE withrefm or withref download, to add "
                          "commercial availability and the source organism")
+    ap.add_argument("--with-star", type=pathlib.Path, metavar="FILE",
+                    help="REBASE staract file: enzymes with observed "
+                         "star activity")
     ap.add_argument("--with-buffers", type=pathlib.Path, metavar="FILE",
                     help="REBASE's msbuffmoretabs table, to add the "
                          "recommended buffer and methylation sensitivity")
@@ -306,6 +342,14 @@ def main() -> int:
         if not conditions:
             print(f"{args.with_buffers}: no 'enzyme name' header row -- is "
                   f"this the msbuffmoretabs table?", file=sys.stderr)
+            return 2
+
+    star: set[str] = set()
+    if args.with_star:
+        star = read_star_file(args.with_star.read_text(errors="replace"))
+        if not star:
+            print(f"{args.with_star}: no <1>..<5> records found -- is this "
+                  f"the staract file?", file=sys.stderr)
             return 2
 
     prototypes, groups = classify(text)
@@ -343,7 +387,8 @@ def main() -> int:
                      extra.get("organism", ""),
                      cond.get("methylation", ()),
                      cond.get("buffers", ()),
-                     cond.get("blocked_by", ())))
+                     cond.get("blocked_by", ()),
+                     name in star))
 
     out = [
         '"""Enzyme table generated from a REBASE download -- DO NOT EDIT.',
@@ -391,7 +436,7 @@ def main() -> int:
         return f"({inner}," + ")" if len(items) == 1 else f"({inner})"
 
     for (name, site, top, bottom, family, suppliers, organism,
-         methylation, buffers, blocked_by) in rows:
+         methylation, buffers, blocked_by, star_activity) in rows:
         out.append(f'    "{name}": Enzyme(')
         out.append(f'        "{name}", "{site}", {top}, {bottom},')
         out.append(f"        isoschizomers={tup(family)},")
@@ -407,6 +452,8 @@ def main() -> int:
             out.append(f"        methylation={pairs(methylation)},")
         if buffers:
             out.append(f"        buffers={pairs(buffers)},")
+        if star_activity:
+            out.append("        star_activity=True,")
         out.append("    ),")
     out.append("}")
     out.append("")
@@ -425,6 +472,7 @@ def main() -> int:
         print(f"with a recommended buffer: {sum(1 for r in rows if r[8]):,}")
         print(f"with methylation data:     {sum(1 for r in rows if r[7]):,}")
         print(f"blocked by something:      {sum(1 for r in rows if r[9]):,}")
+        print(f"star activity observed:    {sum(1 for r in rows if r[10]):,}")
     if skipped:
         print(f"skipped (no usable cut site): {len(skipped)}")
         for n in skipped[:10]:
