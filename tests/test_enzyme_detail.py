@@ -191,38 +191,107 @@ class TestTheDetailView(unittest.TestCase):
         self.assertIn("NoSuchI", str(caught.exception))
 
 
-class TestBuffers(unittest.TestCase):
-    """The section exists; the data does not, and it says which.
+class TestReactionConditions(unittest.TestCase):
+    """What the buffer table gives, and what it still does not."""
 
-    Buffer, temperature and heat inactivation are each supplier's own
-    product data. REBASE does not carry them, so there is nothing to
-    show -- and a guessed buffer is a failed digest or star activity at
-    the bench, which is worse than a blank.
-    """
+    def setUp(self):
+        self.rec = build_demo.build()
+        if not any(e.buffers for e in enzyme_table.all_enzymes().values()):
+            self.skipTest("table built without --with-buffers")
 
-    def test_nothing_is_claimed_that_is_not_known(self):
-        d = api.enzyme_detail_json(build_demo.build(), "EcoRI")
+    def test_the_recommended_buffer_is_reported_per_supplier(self):
+        """Each company names its own buffers, so the name alone is
+        not an instruction -- "r3.1" means nothing without "NEB"."""
+        d = api.enzyme_detail_json(self.rec, "BamHI")
+        self.assertTrue(d["buffers"]["known"])
+        for entry in d["buffers"]["buffers"]:
+            self.assertTrue(entry["supplier"])
+            self.assertTrue(entry["buffer"])
+
+    def test_what_is_missing_is_named(self):
+        """A recommended buffer is not the whole answer.
+
+        Temperature, heat inactivation and activity in the OTHER
+        buffers -- the number a double digest turns on -- are not in
+        REBASE's table. Showing one buffer and saying nothing else
+        would read as though the question were settled.
+        """
+        d = api.enzyme_detail_json(self.rec, "BamHI")
+        self.assertIn("double digest", d["buffers"]["missing"])
+
+    def test_an_enzyme_with_no_recorded_buffer_claims_nothing(self):
+        every = enzyme_table.all_enzymes()
+        bare = next(n for n, e in every.items() if not e.buffers)
+        d = api.enzyme_detail_json(self.rec, bare)
         self.assertFalse(d["buffers"]["known"])
         self.assertIn("supplier", d["buffers"]["why"])
 
-    def test_no_enzyme_in_the_table_invents_conditions(self):
-        record = build_demo.build()
-        for name in list(ENZYMES)[:25]:
-            with self.subTest(enzyme=name):
-                self.assertFalse(
-                    api.enzyme_detail_json(record, name)["buffers"]["known"])
 
-    def test_loading_a_table_later_fills_the_section_in(self):
-        """The shape is ready for data, so arriving data needs no rework."""
-        enzyme = get("EcoRI")
-        object.__setattr__(enzyme, "conditions",
-                           {"buffer": "rCutSmart", "temperature": "37 C"})
-        try:
-            out = api._buffer_json(enzyme)
-            self.assertTrue(out["known"])
-            self.assertEqual(out["buffer"], "rCutSmart")
-        finally:
-            object.__delattr__(enzyme, "conditions")
+class TestMethylation(unittest.TestCase):
+    """The question the sequence cannot answer.
+
+    GGATCC always contains GATC, so overlap alone marks BamHI as
+    Dam-sensitive. It is not. This is empirical, per enzyme, and the
+    only honest way to have it is to look it up.
+    """
+
+    def setUp(self):
+        self.rec = build_demo.build()
+        if not any(e.methylation
+                   for e in enzyme_table.all_enzymes().values()):
+            self.skipTest("table built without --with-buffers")
+
+    def verdicts(self, name):
+        d = api.enzyme_detail_json(self.rec, name)
+        return {t["system"]: t["verdict"] for t in d["methylation"]["tested"]}
+
+    def test_bamhi_cuts_dam_methylated_dna(self):
+        """The false positive that overlap would produce, refuted."""
+        self.assertEqual(self.verdicts("BamHI")["Dam"], "cut")
+        self.assertEqual(
+            api.enzyme_detail_json(self.rec, "BamHI")["blocked_by"], [])
+
+    def test_two_enzymes_with_the_same_site_can_differ(self):
+        """MboI and Sau3AI both recognise GATC and disagree.
+
+        No property of the recognition sequence distinguishes them,
+        which is the whole argument for looking this up rather than
+        working it out.
+        """
+        self.assertEqual(enzyme_table.get("MboI").site,
+                         enzyme_table.get("Sau3AI").site)
+        self.assertEqual(self.verdicts("MboI")["Dam"], "blocked")
+        self.assertEqual(self.verdicts("Sau3AI")["Dam"], "cut")
+
+    def test_an_untested_system_is_absent_not_reported_safe(self):
+        """REBASE writes "-" for not tested, and its own header says so.
+
+        Recording that as "not blocked" turns silence into a claim, and
+        the two readings lead to opposite decisions at the bench.
+        """
+        for name, verdicts in ((n, self.verdicts(n))
+                               for n in ("BamHI", "MboI", "AatII")):
+            with self.subTest(enzyme=name):
+                self.assertNotIn("-", verdicts.values())
+        d = api.enzyme_detail_json(self.rec, "BamHI")
+        self.assertIn("not the same as", d["methylation"]["note"])
+
+    def test_blocked_by_holds_only_the_blocking_verdicts(self):
+        """"impaired" and "variable" are real answers and not "blocked"."""
+        for name, e in enzyme_table.all_enzymes().items():
+            with self.subTest(enzyme=name):
+                recorded = dict(e.methylation)
+                for system in e.blocked_by:
+                    if system in recorded:
+                        self.assertIn(recorded[system],
+                                      ("blocked", "some blocked"))
+
+    def test_an_enzyme_nobody_tested_says_so(self):
+        every = enzyme_table.all_enzymes()
+        bare = next(n for n, e in every.items() if not e.methylation)
+        d = api.enzyme_detail_json(self.rec, bare)
+        self.assertEqual(d["methylation"]["tested"], [])
+        self.assertEqual(d["methylation"]["note"], "")
 
 
 class TestTheMapCarriesTheHandles(unittest.TestCase):

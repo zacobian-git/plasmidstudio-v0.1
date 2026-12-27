@@ -35,6 +35,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Arthrobacter aurescens SS2-322",
+        methylation=(("CpG", "impaired"),),
     ),
     "AatII": Enzyme(
         "AatII", "GACGTC", 5, 1,
@@ -42,6 +43,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "New England Biolabs", "Promega", "Vivantis Technologies", "Enzynomics"),
         organism="Acetobacter aceti IFO 3281",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y")),
     ),
     "Aba1056II": Enzyme(
         "Aba1056II", "CACRAC", -1, -1,
@@ -91,6 +95,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Arthrobacter species 7M06",
+        buffers=(("SibEnzyme", "SibEnzyme AbsI"),),
     ),
     "Acc65I": Enzyme(
         "Acc65I", "GGTACC", 1, 5,
@@ -98,6 +103,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "New England Biolabs", "Promega", "Vivantis Technologies"),
         organism="Acinetobacter calcoaceticus 65",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dcm", "some blocked"), ("CpG", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme W")),
     ),
     "Acc65V": Enzyme(
         "Acc65V", "GACGCA", -1, -1,
@@ -111,6 +119,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Acinetobacter calcoaceticus",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon A")),
     ),
     "AccIX": Enzyme(
         "AccIX", "GACRAC", -1, -1,
@@ -136,6 +147,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Arthrobacter citreus",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "AclI": Enzyme(
         "AclI", "AACGTT", 2, 4,
@@ -143,6 +157,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Acinetobacter calcoaceticus M4",
+        blocked_by=("CpG", "EcoBI"),
+        methylation=(("CpG", "blocked"), ("EcoBI", "some blocked"), ("EcoKI", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y")),
     ),
     "Aco12261II": Enzyme(
         "Aco12261II", "CCRGAG", -1, -1,
@@ -162,6 +179,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "Vivantis Technologies"),
         organism="Anabaena cylindrica",
+        buffers=(("Nippon Gene", "Nippon A"),),
     ),
     "AflII": Enzyme(
         "AflII", "CTTAAG", 1, 5,
@@ -169,6 +187,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Enzynomics"),
         organism="Anabaena flos-aquae",
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon A")),
     ),
     "AflIII": Enzyme(
         "AflIII", "ACRYGT", 1, 5,
@@ -176,6 +195,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Anabaena flos-aquae",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("CpG", "some impaired"), ("EcoBI", "some blocked"), ("EcoKI", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "AgeI": Enzyme(
         "AgeI", "ACCGGT", 1, 5,
@@ -183,6 +205,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Promega", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Agrobacterium gelatinovorum",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"), ("EcoBI", "cut"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Promega", "Promega K"), ("Nippon Gene", "Nippon M")),
     ),
     "AgsI": Enzyme(
         "AgsI", "TTSAA", 3, 2,
@@ -190,6 +215,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Agrococcus species 25",
+        blocked_by=("EcoKI",),
+        methylation=(("EcoKI", "blocked"),),
+        buffers=(("SibEnzyme", "SibEnzyme Y+BSA"),),
     ),
     "AhaIII": Enzyme(
         "AhaIII", "TTTAAA", 3, 3,
@@ -215,6 +243,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Acinetobacter junii RFL46",
+        methylation=(("CpG", "cut"),),
     ),
     "AlfI": Enzyme(
         "AlfI", "GCANNNNNNTGC", 24, 22,
@@ -222,6 +251,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Acinetobacter lwoffi BH 32.",
+        methylation=(("CpG", "cut"),),
     ),
     "AloI": Enzyme(
         "AloI", "GAACNNNNNNTCC", 25, 20,
@@ -229,6 +259,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Acinetobacter lwoffi Ks 4-8",
+        methylation=(("Dcm", "cut"), ("CpG", "variable")),
     ),
     "AluI": Enzyme(
         "AluI", "AGCT", 2, 2,
@@ -236,6 +267,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx"),
         organism="Arthrobacter luteus",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme B"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "AlwFI": Enzyme(
         "AlwFI", "GAAAYNNNNNRTG", -1, -1,
@@ -249,6 +283,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Acinetobacter lwoffi",
+        blocked_by=("Dcm", "EcoBI"),
+        methylation=(("Dcm", "blocked"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "AmaCSI": Enzyme(
         "AmaCSI", "GCTCCA", 17, 15,
@@ -281,6 +318,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Acetobacter pasteurianus sub. pasteurianus",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dcm", "some blocked"), ("CpG", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 3"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
     ),
     "ApaLI": Enzyme(
         "ApaLI", "GTGCAC", 1, 5,
@@ -288,6 +328,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Acetobacter pasteurianus",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"), ("EcoKI", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "ApoI": Enzyme(
         "ApoI", "RAATTY", 1, 5,
@@ -295,6 +338,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Arthrobacter protophormiae",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "ApyPI": Enzyme(
         "ApyPI", "ATCGAC", 26, 24,
@@ -320,6 +366,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Arthrobacter species NTS",
+        buffers=(("SibEnzyme", "SibEnzyme Y+BSA"),),
     ),
     "AscI": Enzyme(
         "AscI", "GGCGCGCC", 2, 6,
@@ -327,6 +374,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma", "Enzynomics"),
         organism="Arthrobacter species",
+        methylation=(("Dcm", "cut"), ("CpG", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Asl11923II": Enzyme(
         "Asl11923II", "GGGABCC", -1, -1,
@@ -406,6 +455,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Vivantis Technologies",),
         organism="Anabaena subcylindrica",
+        methylation=(("CpG", "cut"),),
     ),
     "AteTI": Enzyme(
         "AteTI", "GGGRAG", -1, -1,
@@ -419,6 +469,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Anabaena variabilis ATCC 27893",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon M")),
     ),
     "AvaII": Enzyme(
         "AvaII", "GGWCC", 1, 4,
@@ -426,6 +479,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Anabaena variabilis ATCC 27893",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dcm", "blocked"), ("CpG", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon M")),
     ),
     "AvaIII": Enzyme(
         "AvaIII", "ATGCAT", -1, -1,
@@ -445,6 +501,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Anabaena variabilis uw",
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Awo1030IV": Enzyme(
         "Awo1030IV", "GCCRAG", -1, -1,
@@ -458,6 +515,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus sphaericus",
+        blocked_by=("EcoBI",),
+        methylation=(("Dcm", "cut"), ("CpG", "variable"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer + SAM"),),
     ),
     "Bag18758I": Enzyme(
         "Bag18758I", "CCCGAG", -1, -1,
@@ -471,6 +531,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Brevibacterium albidum",
+        methylation=(("Dcm", "impaired"),),
+        buffers=(("Nippon Gene", "Nippon H"), ("EURx", "EURx 21")),
     ),
     "BamHI": Enzyme(
         "BamHI", "GGATCC", 1, 5,
@@ -478,6 +540,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Bacillus amyloliquefaciens H",
+        methylation=(("Dam", "cut"), ("Dcm", "cut"), ("CpG", "cut")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega E"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 1")),
     ),
     "BanLI": Enzyme(
         "BanLI", "RTCAGG", -1, -1,
@@ -491,6 +555,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Bacillus sphaericus Bar",
+        buffers=(("SibEnzyme", "SibEnzyme 2K"),),
     ),
     "Bau1417V": Enzyme(
         "Bau1417V", "GTTCAG", -1, -1,
@@ -528,6 +593,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus brevis",
+        methylation=(("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "NEBuffer r2.1"),),
     ),
     "BbuB31I": Enzyme(
         "BbuB31I", "GNAAYG", -1, -1,
@@ -547,6 +614,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Bacillus brevis",
+        methylation=(("CpG", "impaired"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BbvI": Enzyme(
         "BbvI", "GCAGC", 13, 17,
@@ -554,6 +623,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Bacillus brevis",
+        methylation=(("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BbvII": Enzyme(
         "BbvII", "GAAGAC", 8, 12,
@@ -567,6 +638,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacteroides caccae",
+        methylation=(("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Bce10661III": Enzyme(
         "Bce10661III", "TATCNAG", -1, -1,
@@ -598,6 +671,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus coagulans",
+        buffers=(("New England Biolabs", "NEBuffer r3.1 + SAM"),),
     ),
     "BciVI": Enzyme(
         "BciVI", "GTATCC", 12, 11,
@@ -605,6 +679,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus circulans",
+        methylation=(("Dcm", "cut"), ("CpG", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BclI": Enzyme(
         "BclI", "TGATCA", 1, 5,
@@ -612,6 +688,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "Promega", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Bacillus caldolyticus",
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega C"), ("Nippon Gene", "Nippon H")),
     ),
     "Bco11035III": Enzyme(
         "Bco11035III", "GAAGCY", -1, -1,
@@ -624,6 +701,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=(),
         verified=True,
         organism="Brevundimonas diminuta RFL2",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"),),
     ),
     "BetI": Enzyme(
         "BetI", "WCCGGW", 1, 5,
@@ -637,6 +716,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacteroides fragilis",
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BfaSII": Enzyme(
         "BfaSII", "GANGGAG", -1, -1,
@@ -656,6 +736,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "EURx", "Enzynomics"),
         organism="Bacillus globigii",
+        methylation=(("Dcm", "cut"), ("CpG", "variable")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "BglII": Enzyme(
         "BglII", "AGATCT", 1, 5,
@@ -663,6 +745,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "EURx", "Enzynomics"),
         organism="Bacillus globigii",
+        blocked_by=("EcoBI",),
+        methylation=(("Dam", "cut"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 4")),
     ),
     "Bhe175II": Enzyme(
         "Bhe175II", "GCCCNA", -1, -1,
@@ -675,6 +760,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=("AclWI", "AlwI", "BpuFI", "BspPI", "BsrWI", "Bst31TI", "BstH9I", "Bth617I", "BthII", "EacI", "Ral8I"),
         verified=True,
         organism="Bifidobacterium infantis 659",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"),),
     ),
     "BisI": Enzyme(
         "BisI", "GCNGC", 2, 3,
@@ -712,6 +799,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Bacillus pumilus",
+        methylation=(("CpG", "cut"),),
     ),
     "Bps6700III": Enzyme(
         "Bps6700III", "TACCNAG", -1, -1,
@@ -725,6 +813,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus pumilus 10",
+        methylation=(("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme K")),
     ),
     "BsaAI": Enzyme(
         "BsaAI", "YACGTR", 3, 3,
@@ -732,6 +822,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus G668",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"), ("EcoBI", "some impaired"), ("EcoKI", "some impaired")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BsaBI": Enzyme(
         "BsaBI", "GATNNNNATC", 5, 5,
@@ -739,6 +832,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus B674",
+        blocked_by=("Dam", "CpG", "EcoBI"),
+        methylation=(("Dam", "blocked"), ("CpG", "some blocked"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BsaI": Enzyme(
         "BsaI", "GGTCTC", 7, 11,
@@ -746,6 +842,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Bacillus stearothermophilus 6-55",
+        methylation=(("Dcm", "variable"), ("CpG", "variable"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BsaXI": Enzyme(
         "BsaXI", "ACNNNNNCTCC", 21, 18,
@@ -753,6 +851,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus stearothermophilus Cpw230",
+        methylation=(("Dcm", "cut"), ("CpG", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BsbI": Enzyme(
         "BsbI", "CAACAC", 27, 25,
@@ -785,6 +885,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus P6",
+        buffers=(("SibEnzyme", "SibEnzyme G"),),
     ),
     "BseRI": Enzyme(
         "BseRI", "GAGGAG", 16, 14,
@@ -792,6 +893,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus species R",
+        methylation=(("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BseSI": Enzyme(
         "BseSI", "GKGCMC", 5, 1,
@@ -799,6 +902,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Bacillus stearothermophilus Jo-553",
+        methylation=(("Dcm", "cut"), ("CpG", "cut"), ("EcoKI", "impaired")),
     ),
     "BseYI": Enzyme(
         "BseYI", "CCCAGC", 1, 5,
@@ -806,6 +910,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus species 2521",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "BsgI": Enzyme(
         "BsgI", "GTGCAG", 22, 20,
@@ -813,6 +920,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus sphaericus GC subgroup",
+        blocked_by=("EcoKI",),
+        methylation=(("CpG", "cut"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer + SAM"),),
     ),
     "BsiI": Enzyme(
         "BsiI", "CACGAG", 1, 5,
@@ -826,6 +936,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Bacillus species BsiW",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "BsiYI": Enzyme(
         "BsiYI", "CCNNNNNNNGG", 7, 4,
@@ -839,6 +952,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus A664",
+        methylation=(("CpG", "variable"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BsmBI": Enzyme(
         "BsmBI", "CGTCTC", 7, 11,
@@ -846,6 +961,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma", "Enzynomics"),
         organism="Bacillus stearothermophilus B61",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "some blocked"), ("EcoBI", "impaired")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "BsmI": Enzyme(
         "BsmI", "GAATGCN", 7, 0,
@@ -853,6 +971,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus NUB36",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon A")),
     ),
     "Bsp1407I": Enzyme(
         "Bsp1407I", "TGTACA", 1, 5,
@@ -885,6 +1006,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Bacillus species",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"), ("CpG", "impaired")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "BspGI": Enzyme(
         "BspGI", "CTGGAC", -1, -1,
@@ -898,6 +1022,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "EURx", "Enzynomics"),
         organism="Bacillus species H",
+        methylation=(("Dam", "variable"), ("EcoBI", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BspLU11I": Enzyme(
         "BspLU11I", "ACATGT", 1, 5,
@@ -911,12 +1037,17 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus species M",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "BspMII": Enzyme(
         "BspMII", "TCCGGA", 1, 5,
         isoschizomers=("AccIII", "Aor13HI", "Bbf7411I", "BbvAIII", "Bla7920I", "BlfI", "BseAI", "BsiGI", "BsiMI", "BsiOI", "Bsp13I", "Bsp228I", "Bsp233I", "Bsp508I", "BspEI", "BspH226I", "BstZ1I", "BstZ3I", "Bsu22I", "Bsu23I", "CauB3I", "Cfr57I", "EspHK26I", "Kpn2I", "MroI", "PinBII", "PtaI", "Tsp507I", "Tsp514I", "Uba1136I", "Uba1279I", "Uba1375I", "Uba1425I"),
         verified=True,
         organism="Bacillus species M",
+        blocked_by=("CpG",),
+        methylation=(("Dam", "cut"), ("CpG", "blocked")),
     ),
     "BspNCI": Enzyme(
         "BspNCI", "CCAGA", -1, -1,
@@ -930,6 +1061,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus CPW193",
+        methylation=(("CpG", "variable"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BsrDI": Enzyme(
         "BsrDI", "GCAATG", 8, 6,
@@ -937,6 +1070,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus D70",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r2.1"),),
     ),
     "BsrGI": Enzyme(
         "BsrGI", "TGTACA", 1, 5,
@@ -944,6 +1080,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma"),
         organism="Bacillus stearothermophilus GR75",
+        buffers=(("New England Biolabs", "NEBuffer r2.1"),),
     ),
     "BsrI": Enzyme(
         "BsrI", "ACTGGN", 6, 0,
@@ -951,6 +1088,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus NEB 447",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("EcoBI", "blocked"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "BstBI": Enzyme(
         "BstBI", "TTCGAA", 2, 4,
@@ -958,6 +1098,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma"),
         organism="Bacillus stearothermophilus B225",
+        blocked_by=("CpG", "EcoKI"),
+        methylation=(("CpG", "blocked"), ("EcoKI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BstEII": Enzyme(
         "BstEII", "GGTNACC", 1, 6,
@@ -965,6 +1108,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Promega", "Sigma", "Vivantis Technologies"),
         organism="Bacillus stearothermophilus ET",
+        methylation=(("Dcm", "cut"), ("CpG", "cut"), ("EcoBI", "impaired"), ("EcoKI", "impaired")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Nippon Gene", "Nippon H")),
     ),
     "BstXI": Enzyme(
         "BstXI", "CCANNNNNNTGG", 8, 4,
@@ -972,6 +1117,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx"),
         organism="Bacillus stearothermophilus X1",
+        methylation=(("Dcm", "variable"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 2")),
     ),
     "BtgZI": Enzyme(
         "BtgZI", "GCGATG", 16, 20,
@@ -979,6 +1126,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus thermoglucosidasius BtgZ",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "some impaired"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BtrI": Enzyme(
         "BtrI", "CACGTC", 3, 3,
@@ -986,6 +1136,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Bacillus stearothermophilus SE-U62",
+        methylation=(("CpG", "variable"), ("EcoBI", "variable"), ("EcoKI", "cut")),
+        buffers=(("SibEnzyme", "SibEnzyme O"),),
     ),
     "BtsI": Enzyme(
         "BtsI", "GCAGTG", 8, 6,
@@ -993,6 +1145,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus thermoglucosidasius",
+        methylation=(("CpG", "cut"), ("EcoBI", "variable"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "BtsIMutI": Enzyme(
         "BtsIMutI", "CAGTG", 7, 5,
@@ -1000,6 +1154,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Bacillus thermoglucosidasius",
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Bve1B23I": Enzyme(
         "Bve1B23I", "GACNNNNNTGG", -1, -1,
@@ -1013,6 +1168,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Clostridium acetobutylicum ABKn8",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "some blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Cal14237I": Enzyme(
         "Cal14237I", "GGTTAG", -1, -1,
@@ -1152,12 +1310,16 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Vivantis Technologies", "Enzynomics"),
         organism="Citrobacter freundii RFL10",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
     ),
     "CfrI": Enzyme(
         "CfrI", "YGGCCR", 1, 5,
         isoschizomers=("AcoI", "Ava458I", "Bfi89I", "Cfr14I", "Cfr38I", "Cfr39I", "Cfr40I", "Cfr55I", "Cfr59I", "EaeI", "EciBI", "Eco164I", "Eco90I", "EcoHAI", "EcoHK31I", "EspHK16I", "EspHK24I", "KspHK15I", "Uba1188I", "Uba1327I", "Uba36I"),
         verified=True,
         organism="Citrobacter freundii RFL2",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dcm", "blocked"), ("CpG", "blocked")),
     ),
     "CfrMH13II": Enzyme(
         "CfrMH13II", "AGCANCC", -1, -1,
@@ -1285,6 +1447,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Caryophanon latum L",
+        blocked_by=("Dam", "CpG"),
+        methylation=(("Dam", "blocked"), ("CpG", "blocked"), ("EcoBI", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Cly7489II": Enzyme(
         "Cly7489II", "AAAAGRG", -1, -1,
@@ -1340,6 +1505,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Citrobacter species 2144",
+        methylation=(("CpG", "cut"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer + SAM"),),
     ),
     "CspL61I": Enzyme(
         "CspL61I", "TYGAYCT", -1, -1,
@@ -1365,12 +1532,15 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("CHIMERx", "EURx"),
         organism="Chlorella virus IL-3A",
+        buffers=(("EURx", "EURx 6"),),
     ),
     "CviRI": Enzyme(
         "CviRI", "TGCA", 2, 2,
         isoschizomers=("Hpy26I", "HpyCH4V", "HpyF36III", "HpyF38II", "HpyF44III", "HpyF45II", "HpyF48III", "HpyF49V", "HpyF67II", "HpyGII", "HpyJP26I"),
         verified=True,
         organism="Chlorella virus XZ-6E",
+        blocked_by=("EcoKI",),
+        methylation=(("EcoKI", "blocked"),),
     ),
     "Dde51507I": Enzyme(
         "Dde51507I", "CCWGG", -1, -1,
@@ -1384,6 +1554,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Desulfovibrio desulfuricans Norway strain",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Dpi3069I": Enzyme(
         "Dpi3069I", "GACAG", -1, -1,
@@ -1416,12 +1589,17 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Deinococcus radiophilus",
+        blocked_by=("EcoKI",),
+        methylation=(("EcoKI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "DraII": Enzyme(
         "DraII", "RGGNCCY", 2, 5,
         isoschizomers=("EcoO109I", "Kaz48kI", "PssI", "Uba1326I", "VneAI"),
         verified=True,
         organism="Deinococcus radiophilus",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"),),
     ),
     "DraIII": Enzyme(
         "DraIII", "CACNNNGTG", 6, 3,
@@ -1429,6 +1607,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "Vivantis Technologies"),
         organism="Deinococcus radiophilus",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "some impaired"), ("EcoBI", "some blocked"), ("EcoKI", "impaired")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme 2K+BSA")),
     ),
     "DraRI": Enzyme(
         "DraRI", "CAAGNAC", 27, 25,
@@ -1442,6 +1623,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Deinococcus radiodurans",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "DrdII": Enzyme(
         "DrdII", "GAACCA", -1, -1,
@@ -1498,6 +1681,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Enterobacter agglomerans",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "Eam1105I": Enzyme(
         "Eam1105I", "GACNNNNNGTC", 6, 5,
@@ -1505,6 +1691,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Vivantis Technologies"),
         organism="Enterobacter amnigenus RFL1105",
+        methylation=(("CpG", "cut"),),
     ),
     "EciI": Enzyme(
         "EciI", "GGCGGA", 17, 15,
@@ -1512,6 +1699,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Escherichia coli",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"), ("Dcm", "cut"), ("CpG", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Ecl234I": Enzyme(
         "Ecl234I", "CGGNAAG", -1, -1,
@@ -1537,6 +1727,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Vivantis Technologies"),
         organism="Escherichia coli RFL31",
+        methylation=(("Dcm", "impaired"), ("CpG", "some impaired")),
     ),
     "Eco4174I": Enzyme(
         "Eco4174I", "GCACAG", -1, -1,
@@ -1562,6 +1753,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Promega", "Sigma"),
         organism="Escherichia coli RFL47",
+        blocked_by=("CpG", "EcoBI"),
+        methylation=(("CpG", "blocked"), ("EcoBI", "blocked")),
     ),
     "Eco57I": Enzyme(
         "Eco57I", "CTGAAG", 22, 20,
@@ -1575,6 +1768,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=("Nar7I",),
         verified=True,
         organism="Escherichia coli RFL57M",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"),),
     ),
     "Eco8164I": Enzyme(
         "Eco8164I", "GCCKAG", -1, -1,
@@ -1630,6 +1825,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Escherichia coli",
+        methylation=(("Dcm", "cut"), ("EcoBI", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "EcoRI": Enzyme(
         "EcoRI", "GAATTC", 1, 5,
@@ -1637,6 +1834,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Escherichia coli RY13",
+        methylation=(("CpG", "variable"), ("EcoBI", "variable")),
+        buffers=(("New England Biolabs", "NEBuffer EcoRI"), ("Promega", "Promega H"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "EcoRII": Enzyme(
         "EcoRII", "CCWGG", 0, 5,
@@ -1644,6 +1843,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "Sigma", "Vivantis Technologies"),
         organism="Escherichia coli R245",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"),),
+        buffers=(("Nippon Gene", "Nippon M"),),
     ),
     "EcoRV": Enzyme(
         "EcoRV", "GATATC", 3, 3,
@@ -1651,6 +1853,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Escherichia coli J62 pLG74",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "some impaired"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "Ehi46392I": Enzyme(
         "Ehi46392I", "CCCNNAG", -1, -1,
@@ -1688,6 +1893,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "New England Biolabs", "Sigma", "Enzynomics"),
         organism="Erwinia species RFL3",
+        methylation=(("CpG", "variable"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "EspI": Enzyme(
         "EspI", "GCTNAGC", 2, 5,
@@ -1701,6 +1908,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Flavobacterium aquatile B15",
+        buffers=(("SibEnzyme", "SibEnzyme B"),),
     ),
     "FalI": Enzyme(
         "FalI", "AAGNNNNNCTT", 24, 19,
@@ -1708,6 +1916,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Flavobacterium aquatile Ob10",
+        buffers=(("SibEnzyme", "SibEnzyme W+SAM"),),
     ),
     "FauI": Enzyme(
         "FauI", "CCCGC", 9, 11,
@@ -1715,6 +1924,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs"),
         organism="Flavobacterium aquatile",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme B")),
     ),
     "Fba202Z8II": Enzyme(
         "Fba202Z8II", "AGAAGG", -1, -1,
@@ -1758,12 +1969,17 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Fusobacterium nucleatum 4H",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "FnuDII": Enzyme(
         "FnuDII", "CGCG", 2, 2,
         isoschizomers=("AccII", "Bce31293I", "BceBI", "BceRI", "BepI", "Bpu95I", "Bsh1236I", "Bsp123I", "Bsp50I", "Bsp70I", "BspFNI", "BspJ76I", "BstFNI", "BstUI", "Bsu1192II", "Bsu1193I", "Bsu1532I", "Bsu6633I", "BsuEII", "BtkI", "Cpa1150I", "CpaAI", "Csp68KVI", "EsaBS9I", "FalII", "FauBII", "FspMI", "Hin1056I", "HpyF14I", "HpyF15I", "HpyF26I", "HpyF52II", "HpyF64IV", "MvaAI", "MvnI", "PflAI", "SceAI", "SelI", "ThaI", "TmaI", "TneDI", "Uba1321I", "Uba1404I", "Uba1405I", "Uba1446I"),
         verified=True,
         organism="Fusobacterium nucleatum D",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
     ),
     "FokI": Enzyme(
         "FokI", "GGATG", 14, 18,
@@ -1771,6 +1987,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Nippon Gene", "New England Biolabs", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Flavobacterium okeanokoites",
+        methylation=(("Dcm", "some impaired"), ("CpG", "some impaired"), ("EcoBI", "impaired")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon M")),
     ),
     "FseI": Enzyme(
         "FseI", "GGCCGGCC", 6, 2,
@@ -1778,6 +1996,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Frankia species Eul1b",
+        methylation=(("Dcm", "some impaired"), ("CpG", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "FspAI": Enzyme(
         "FspAI", "RTGCGCAY", 4, 4,
@@ -1785,6 +2005,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Flexibacter species Tv-m21K",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
     ),
     "FspEI": Enzyme(
         "FspEI", "CC", 14, 18,
@@ -1841,6 +2063,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Gluconobacter suboxydans H-15T",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"),),
     ),
     "HaeI": Enzyme(
         "HaeI", "WGGCCW", 3, 3,
@@ -1854,6 +2078,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Promega", "Vivantis Technologies", "Enzynomics"),
         organism="Haemophilus aegyptius",
+        methylation=(("Dcm", "cut"), ("CpG", "variable"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon M")),
     ),
     "HaeIII": Enzyme(
         "HaeIII", "GGCC", 2, 2,
@@ -1861,12 +2087,16 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Haemophilus aegyptius",
+        methylation=(("Dcm", "some impaired"), ("CpG", "some impaired")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega C"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "HaeIV": Enzyme(
         "HaeIV", "GAYNNNNNRTC", 25, 20,
         isoschizomers=(),
         verified=True,
         organism="Haemophilus aegyptius",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"),),
     ),
     "HbaII": Enzyme(
         "HbaII", "GCCCAG", -1, -1,
@@ -1898,12 +2128,16 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "Enzynomics"),
         organism="Haemophilus gallinarum",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r1.1"), ("SibEnzyme", "SibEnzyme B")),
     ),
     "HgiAI": Enzyme(
         "HgiAI", "GWGCWC", 5, 1,
         isoschizomers=("Alw21I", "AspHI", "Bbv12I", "Bfu1570I", "BsaGI", "Bsh45I", "BsiHKAI", "Bsm6I", "BsmPI", "Hpy8III", "HpyF46II", "HpyF7II", "MspV281I", "Pph3215I"),
         verified=True,
         organism="Herpetosiphon giganteus HP1023",
+        methylation=(("CpG", "cut"),),
     ),
     "HgiCI": Enzyme(
         "HgiCI", "GGYRCC", 1, 5,
@@ -1929,12 +2163,16 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx"),
         organism="Haemophilus haemolyticus",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon A")),
     ),
     "Hin4I": Enzyme(
         "Hin4I", "GAYNNNNNVTC", 24, 19,
         isoschizomers=(),
         verified=True,
         organism="Haemophilus influenzae RFL4",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"), ("CpG", "impaired")),
     ),
     "Hin4II": Enzyme(
         "Hin4II", "CCTTC", 11, 10,
@@ -1948,6 +2186,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Haemophilus influenzae Rc",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("CHIMERx", "CHIMERx 2"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "HindII": Enzyme(
         "HindII", "GTYRAC", 3, 3,
@@ -1955,6 +2196,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Enzynomics"),
         organism="Haemophilus influenzae Rd",
+        blocked_by=("CpG", "EcoKI"),
+        methylation=(("CpG", "blocked"), ("EcoKI", "blocked")),
+        buffers=(("SibEnzyme", "SibEnzyme G"),),
     ),
     "HindIII": Enzyme(
         "HindIII", "AAGCTT", 1, 5,
@@ -1962,6 +2206,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Haemophilus influenzae Rd",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "some blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r2.1"), ("Promega", "Promega E"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 2")),
     ),
     "HinfI": Enzyme(
         "HinfI", "GANTC", 1, 4,
@@ -1969,6 +2216,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Haemophilus influenzae Rf (strain Dingles)",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega B"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 2")),
     ),
     "HpaI": Enzyme(
         "HpaI", "GTTAAC", 3, 3,
@@ -1976,6 +2226,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Haemophilus parainfluenzae",
+        methylation=(("CpG", "variable"), ("EcoKI", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 8"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 8")),
     ),
     "HpaII": Enzyme(
         "HpaII", "CCGG", 1, 3,
@@ -1983,6 +2235,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Haemophilus parainfluenzae",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 3"), ("SibEnzyme", "SibEnzyme B"), ("EURx", "EURx 3")),
     ),
     "HphI": Enzyme(
         "HphI", "GGTGA", 13, 12,
@@ -1990,6 +2245,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Haemophilus parahaemolyticus",
+        blocked_by=("Dam", "EcoBI"),
+        methylation=(("Dam", "blocked"), ("Dcm", "cut"), ("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Hpy12823XIII": Enzyme(
         "Hpy12823XIII", "GAAAAG", -1, -1,
@@ -2009,6 +2267,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Helicobacter pylori J188",
+        blocked_by=("Dam", "EcoBI"),
+        methylation=(("Dam", "blocked"), ("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Hpy300XI": Enzyme(
         "Hpy300XI", "CCTYNA", -1, -1,
@@ -2022,6 +2283,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Helicobacter pylori J99",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "some blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Hpy99XIII": Enzyme(
         "Hpy99XIII", "GCCTA", -1, -1,
@@ -2209,6 +2473,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Klebsiella pneumoniae OK8",
+        methylation=(("Dcm", "cut"), ("CpG", "cut")),
+        buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Promega", "Promega J"), ("CHIMERx", "CHIMERx 3"), ("SibEnzyme", "SibEnzyme B"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
     ),
     "KpnNH25III": Enzyme(
         "KpnNH25III", "CTRGAG", -1, -1,
@@ -2313,6 +2579,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Lysinibacillus manganicus An22",
+        buffers=(("SibEnzyme", "SibEnzyme B"),),
     ),
     "Lmo370I": Enzyme(
         "Lmo370I", "AGCGCCG", -1, -1,
@@ -2385,6 +2652,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=("HpyCH4IV", "HpyF13III", "HpyF35II", "HpyF74II", "HpySE526I", "TaiI", "TscI", "Tsp49I", "TspIDSI", "TspWAM8AI", "TtmI"),
         verified=True,
         organism="Methanococcus aeolicus PL-15/H",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
     ),
     "MaeIII": Enzyme(
         "MaeIII", "GTNAC", 0, 5,
@@ -2417,6 +2686,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Moraxella bovis ATCC 10900",
+        blocked_by=("Dam", "EcoBI"),
+        methylation=(("Dam", "blocked"), ("CpG", "some impaired"), ("EcoBI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 9"), ("EURx", "EURx 9")),
     ),
     "MboII": Enzyme(
         "MboII", "GAAGA", 13, 12,
@@ -2424,6 +2696,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Moraxella bovis ATCC 10900",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"), ("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 3"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
     ),
     "Mch10819I": Enzyme(
         "Mch10819I", "CYCAGCG", -1, -1,
@@ -2449,6 +2724,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs"),
         organism="Mycoplasma fermentans",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "MjaIV": Enzyme(
         "MjaIV", "GTNNAC", -1, -1,
@@ -2480,6 +2758,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Micrococcus luteus",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"), ("EcoBI", "variable"), ("EcoKI", "variable")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H")),
     ),
     "MmeI": Enzyme(
         "MmeI", "TCCRAC", 26, 24,
@@ -2487,6 +2768,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Methylophilus methylotrophus",
+        blocked_by=("EcoKI",),
+        methylation=(("Dam", "cut"), ("CpG", "variable"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer + SAM"),),
     ),
     "MnlI": Enzyme(
         "MnlI", "CCTC", 11, 10,
@@ -2494,6 +2778,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "New England Biolabs", "CHIMERx", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Moraxella nonliquefaciens",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme G+BSA"), ("EURx", "EURx 2")),
     ),
     "MseI": Enzyme(
         "MseI", "TTAA", 1, 3,
@@ -2501,6 +2788,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Micrococcus species",
+        blocked_by=("EcoKI",),
+        methylation=(("EcoKI", "some blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "MslI": Enzyme(
         "MslI", "CAYNNNNRTG", 5, 5,
@@ -2508,6 +2798,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Moraxella osloensis",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("CpG", "cut"), ("EcoBI", "some blocked"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "MspBKII": Enzyme(
         "MspBKII", "CGCTNAT", -1, -1,
@@ -2557,6 +2850,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Moraxella species ATCC 49670",
+        methylation=(("CpG", "some impaired"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme B"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "MspI7II": Enzyme(
         "MspI7II", "ACGRAG", -1, -1,
@@ -2638,6 +2933,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Methanobacterium wolfei",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "NaeI": Enzyme(
         "NaeI", "GCCGGC", 3, 3,
@@ -2645,6 +2942,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Promega", "Enzynomics"),
         organism="Nocardia aerocolonigenes",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "some blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Nal45188II": Enzyme(
         "Nal45188II", "ACCAGC", -1, -1,
@@ -2664,6 +2964,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx"),
         organism="Nocardia argentinensis",
+        methylation=(("Dcm", "cut"), ("CpG", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 3"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
     ),
     "Nbr128II": Enzyme(
         "Nbr128II", "ACCGAC", -1, -1,
@@ -2677,6 +2979,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Nocardia corallina",
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("Sigma", "Sigma Buffer SL"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "NdeI": Enzyme(
         "NdeI", "CATATG", 2, 4,
@@ -2684,6 +2987,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Neisseria denitrificans",
+        methylation=(("EcoBI", "cut"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega D"), ("Nippon Gene", "Nippon H")),
     ),
     "NgoAVII": Enzyme(
         "NgoAVII", "GCCGC", 12, 12,
@@ -2709,6 +3014,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Neisseria mucosa",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "some blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r2.1"), ("Promega", "Promega B"), ("Nippon Gene", "Nippon M")),
     ),
     "NhoI": Enzyme(
         "NhoI", "GCWGC", -1, -1,
@@ -2728,6 +3036,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Neisseria lactamica",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "NlaIV": Enzyme(
         "NlaIV", "GGNNCC", 3, 3,
@@ -2735,6 +3046,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Neisseria lactamica",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dcm", "blocked"), ("CpG", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "NmeA6CIII": Enzyme(
         "NmeA6CIII", "GCCGAC", 27, 25,
@@ -2748,6 +3062,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Neisseria meningitidis Z2491",
+        methylation=(("CpG", "cut"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer + SAM"),),
     ),
     "NotI": Enzyme(
         "NotI", "GCGGCCGC", 2, 6,
@@ -2755,6 +3071,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Nocardia otitidis-caviarum",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("Sigma", "Sigma Buffer SL"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "NpeUS61II": Enzyme(
         "NpeUS61II", "GATCGAC", -1, -1,
@@ -2768,6 +3086,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Nocardia rubra ATCC 15906",
+        blocked_by=("Dam", "CpG"),
+        methylation=(("Dam", "blocked"), ("CpG", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme W"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 1")),
     ),
     "NspBII": Enzyme(
         "NspBII", "CMGCKG", 3, 3,
@@ -2787,6 +3108,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Nostoc species C",
+        methylation=(("CpG", "cut"), ("EcoBI", "variable"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "ObaBS10I": Enzyme(
         "ObaBS10I", "ACGAG", -1, -1,
@@ -2806,6 +3129,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Oceanospirillum linum 4-5D",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("CpG", "impaired"), ("EcoBI", "blocked"), ("EcoKI", "blocked")),
     ),
     "OspHL35III": Enzyme(
         "OspHL35III", "YAGGAG", -1, -1,
@@ -2825,6 +3150,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "New England Biolabs", "Sigma"),
         organism="Pseudomonas alcaligenes",
+        methylation=(("EcoKI", "cut"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "PacIII": Enzyme(
         "PacIII", "GTAATC", -1, -1,
@@ -2862,6 +3189,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Pseudomonas anguilliseptica RFL1",
+        methylation=(("Dcm", "cut"),),
     ),
     "Pba2294I": Enzyme(
         "Pba2294I", "GTAAG", -1, -1,
@@ -2887,6 +3215,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs"),
         organism="Planococcus citreus SE-F45",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("EcoBI", "some blocked"), ("EcoKI", "some blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme O")),
     ),
     "PcsI": Enzyme(
         "PcsI", "WCGNNNNNNNCGW", 7, 6,
@@ -2943,6 +3274,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies", "Enzynomics"),
         organism="Pseudomonas fluorescens",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "PflPt14I": Enzyme(
         "PflPt14I", "RGCCCAC", -1, -1,
@@ -2956,6 +3290,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Pseudomonas fluorescens biovar 126",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dam", "impaired"), ("Dcm", "blocked"), ("CpG", "blocked")),
     ),
     "PfrJS12IV": Enzyme(
         "PfrJS12IV", "TANAAG", -1, -1,
@@ -3005,6 +3341,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Pseudomonas lemoignei",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "PliMI": Enzyme(
         "PliMI", "CGCCGAC", -1, -1,
@@ -3017,6 +3356,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=("AcvI", "BbrPI", "BcoAI", "Bsp87I", "Eco72I", "Pgl34I", "PmlI", "PshCI", "PshDI", "Psp38I", "PspBI", "PspCI", "VpaK3AI", "VpaK3BI"),
         verified=True,
         organism="Pseudomonas maltophilia CB50P",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
     ),
     "Pme10899I": Enzyme(
         "Pme10899I", "GACAGG", -1, -1,
@@ -3030,6 +3371,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Sigma"),
         organism="Pseudomonas mendocina",
+        blocked_by=("EcoKI",),
+        methylation=(("CpG", "cut"), ("EcoKI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "PmlI": Enzyme(
         "PmlI", "CACGTG", 3, 3,
@@ -3037,6 +3381,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Pseudomonas maltophilia",
+        blocked_by=("CpG", "EcoBI", "EcoKI"),
+        methylation=(("CpG", "blocked"), ("EcoBI", "some blocked"), ("EcoKI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Pni103V": Enzyme(
         "Pni103V", "AAGNNNNNGTC", -1, -1,
@@ -3049,6 +3396,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=(),
         verified=True,
         organism="Pseudomonas putida Jo 4-731",
+        methylation=(("CpG", "some impaired"),),
     ),
     "PpiP13II": Enzyme(
         "PpiP13II", "CGCRGAC", -1, -1,
@@ -3062,6 +3410,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Pseudomonas putida M",
+        methylation=(("Dcm", "variable"), ("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Pru8113I": Enzyme(
         "Pru8113I", "CAGANGC", -1, -1,
@@ -3081,6 +3431,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Vivantis Technologies"),
         organism="Plesiomonas shigelloides 319-73",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "PsiI": Enzyme(
         "PsiI", "TTATAA", 3, 3,
@@ -3088,6 +3441,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs"),
         organism="Pseudomonas species SE-G49",
+        blocked_by=("EcoKI",),
+        methylation=(("EcoKI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme B")),
     ),
     "Psp0357II": Enzyme(
         "Psp0357II", "GCGAAG", -1, -1,
@@ -3143,6 +3499,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs"),
         organism="Pseudomonas species A1-1",
+        methylation=(("CpG", "some impaired"), ("EcoBI", "cut"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y+BSA")),
     ),
     "PsrI": Enzyme(
         "PsrI", "GAACNNNNNNTAC", 25, 20,
@@ -3150,6 +3508,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Pseudomonas stutzeri N2",
+        methylation=(("CpG", "impaired"),),
+        buffers=(("SibEnzyme", "SibEnzyme Y+BSA"),),
     ),
     "Pst14472I": Enzyme(
         "Pst14472I", "CNYACAC", -1, -1,
@@ -3175,6 +3535,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Providencia stuartii 164",
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega H"), ("CHIMERx", "CHIMERx 10"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 10")),
     ),
     "PsuGI": Enzyme(
         "PsuGI", "BBCGD", -1, -1,
@@ -3188,6 +3549,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "New England Biolabs", "CHIMERx", "Promega", "EURx", "Enzynomics"),
         organism="Proteus vulgaris",
+        blocked_by=("CpG",),
+        methylation=(("Dam", "cut"), ("CpG", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("CHIMERx", "CHIMERx 11"), ("EURx", "EURx 11")),
     ),
     "PvuII": Enzyme(
         "PvuII", "CAGCTG", 3, 3,
@@ -3195,6 +3559,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Proteus vulgaris",
+        methylation=(("EcoBI", "variable"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 1")),
     ),
     "Ran11014IV": Enzyme(
         "Ran11014IV", "GAAAGAG", -1, -1,
@@ -3316,6 +3682,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Rhodopseudomonas sphaeroides",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega C"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme B"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "Rsp008IV": Enzyme(
         "Rsp008IV", "ACGCAG", -1, -1,
@@ -3347,6 +3715,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "CHIMERx", "EURx"),
         organism="Rhodobacter sphaeroides strain 630",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 12"), ("EURx", "EURx 20")),
     ),
     "Rtr1953I": Enzyme(
         "Rtr1953I", "TGANNNNNNTGA", -1, -1,
@@ -3360,6 +3731,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Streptomyces achromogenes",
+        methylation=(("CpG", "cut"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Promega", "Promega J"), ("Sigma", "Sigma Buffer SM"), ("CHIMERx", "CHIMERx 3"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
     ),
     "SacII": Enzyme(
         "SacII", "CCGCGG", 4, 2,
@@ -3367,6 +3740,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Streptomyces achromogenes",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 3"), ("Nippon Gene", "Nippon L"), ("EURx", "EURx 3")),
     ),
     "Saf8902III": Enzyme(
         "Saf8902III", "CAATNAG", -1, -1,
@@ -3386,6 +3762,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Streptomyces albus G",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "some blocked"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Promega", "Promega D"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "SanDI": Enzyme(
         "SanDI", "GGGWCCC", 2, 5,
@@ -3399,6 +3778,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Saccharopolyspora species",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Sau1803III": Enzyme(
         "Sau1803III", "CGANNNNNNTAC", -1, -1,
@@ -3412,6 +3794,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Promega", "Vivantis Technologies", "EURx"),
         organism="Staphylococcus aureus 3A",
+        blocked_by=("CpG",),
+        methylation=(("Dam", "cut"), ("CpG", "some blocked"), ("EcoBI", "some impaired")),
+        buffers=(("New England Biolabs", "NEBuffer r1.1"), ("Nippon Gene", "Nippon M")),
     ),
     "Sau5656II": Enzyme(
         "Sau5656II", "GTTGCA", -1, -1,
@@ -3449,6 +3834,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "Sigma", "Vivantis Technologies", "Enzynomics"),
         organism="Streptomyces species Bf-61",
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y")),
     ),
     "Sbo46I": Enzyme(
         "Sbo46I", "TGAAC", -1, -1,
@@ -3462,6 +3848,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Streptomyces caespitosus",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "ScoDS2II": Enzyme(
         "ScoDS2II", "GCTAAT", -1, -1,
@@ -3475,6 +3864,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Vivantis Technologies", "EURx"),
         organism="Streptococcus cremoris F",
+        blocked_by=("Dcm", "CpG"),
+        methylation=(("Dcm", "blocked"), ("CpG", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Nippon Gene", "Nippon H")),
     ),
     "SdeAI": Enzyme(
         "SdeAI", "CAGRAG", 27, 25,
@@ -3494,6 +3886,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Streptococcus durans RFL3",
+        methylation=(("Dcm", "cut"), ("CpG", "cut")),
     ),
     "Sdy5370I": Enzyme(
         "Sdy5370I", "CACNNNNNTCY", -1, -1,
@@ -3573,6 +3966,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme",),
         organism="Streptomyces werraensis",
+        buffers=(("SibEnzyme", "SibEnzyme Y"),),
     ),
     "SexAI": Enzyme(
         "SexAI", "ACCWGGT", 1, 6,
@@ -3580,6 +3974,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Streptomyces exfoliatus",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"), ("EcoBI", "cut"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "SfaNI": Enzyme(
         "SfaNI", "GCATC", 10, 14,
@@ -3587,6 +3984,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "Vivantis Technologies"),
         organism="Streptococcus faecalis ND547",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "some impaired"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("SibEnzyme", "SibEnzyme O")),
     ),
     "SfeI": Enzyme(
         "SfeI", "CTRYAG", 1, 5,
@@ -3600,6 +4000,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Streptomyces fimbriatus",
+        methylation=(("Dcm", "some impaired"), ("CpG", "variable")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "Sfl13829III": Enzyme(
         "Sfl13829III", "GNYCAG", -1, -1,
@@ -3620,6 +4022,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Promega",),
         organism="Streptomyces griseoruber",
+        blocked_by=("CpG",),
+        methylation=(("Dam", "cut"), ("CpG", "blocked")),
+        buffers=(("Promega", "Promega C"),),
     ),
     "Sgr7807I": Enzyme(
         "Sgr7807I", "GCCGAGG", -1, -1,
@@ -3633,6 +4038,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Streptomyces griseus",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("CpG", "variable"), ("EcoBI", "some blocked"), ("EcoKI", "some blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "SgrAII": Enzyme(
         "SgrAII", "CGAGATC", -1, -1,
@@ -3677,6 +4085,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Serratia marcescens Sb",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega J"), ("Sigma", "Sigma Buffer SM"), ("CHIMERx", "CHIMERx 14"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 14")),
     ),
     "SmaUMH5I": Enzyme(
         "SmaUMH5I", "CTTGAC", -1, -1,
@@ -3696,6 +4107,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Stenotrophomonas maltophilia",
+        methylation=(("CpG", "cut"), ("EcoBI", "impaired")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Sna507VIII": Enzyme(
         "Sna507VIII", "CRTTGAG", -1, -1,
@@ -3709,6 +4122,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Promega", "Enzynomics"),
         organism="Sphaerotilus natans",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "SnaI": Enzyme(
         "SnaI", "GTATAC", -1, -1,
@@ -3734,6 +4150,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Sphaerotilus natans",
+        blocked_by=("EcoBI", "EcoKI"),
+        methylation=(("EcoBI", "blocked"), ("EcoKI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega B"), ("CHIMERx", "CHIMERx 2"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "SphI": Enzyme(
         "SphI", "GCATGC", 5, 1,
@@ -3741,6 +4160,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Streptomyces phaeochromogenes",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "NEBuffer r2.1"), ("SibEnzyme", "SibEnzyme G"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 15")),
     ),
     "SplI": Enzyme(
         "SplI", "CGTACG", 1, 5,
@@ -3766,6 +4188,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Streptomyces species Srf",
+        methylation=(("CpG", "variable"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Sse232I": Enzyme(
         "Sse232I", "CGCCGGCG", 2, 6,
@@ -3803,6 +4227,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Sphaerotilus species",
+        methylation=(("EcoBI", "cut"),),
+        buffers=(("New England Biolabs", "NEBuffer SspI"), ("CHIMERx", "CHIMERx 2"), ("SibEnzyme", "SibEnzyme Y"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 15")),
     ),
     "SstE37I": Enzyme(
         "SstE37I", "CGAAGAC", 27, 25,
@@ -3834,6 +4260,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "EURx", "Enzynomics"),
         organism="Streptomyces tubercidicus",
+        blocked_by=("Dcm",),
+        methylation=(("Dcm", "blocked"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "CHIMERx 2"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 2")),
     ),
     "StyI": Enzyme(
         "StyI", "CCWWGG", 1, 5,
@@ -3841,6 +4270,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Promega"),
         organism="Salmonella typhi 27",
+        buffers=(("New England Biolabs", "NEBuffer r3.1"), ("Nippon Gene", "Nippon H")),
     ),
     "SurP32aII": Enzyme(
         "SurP32aII", "ACRGAG", -1, -1,
@@ -3854,6 +4284,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Nippon Gene", "New England Biolabs", "Enzynomics"),
         organism="Staphylococcus warneri",
+        methylation=(("EcoBI", "cut"),),
+        buffers=(("New England Biolabs", "NEBuffer r3.1"),),
     ),
     "Sxy1780I": Enzyme(
         "Sxy1780I", "GGGTNA", -1, -1,
@@ -3873,6 +4305,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Thermus aquaticus YTI",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"), ("CpG", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega E"), ("CHIMERx", "CHIMERx 16"), ("SibEnzyme", "SibEnzyme Bst4CI"), ("Nippon Gene", "Nippon A"), ("EURx", "EURx 16")),
     ),
     "TaqII": Enzyme(
         "TaqII", "GACCGA", 17, 15,
@@ -3880,6 +4315,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("CHIMERx", "EURx"),
         organism="Thermus aquaticus YTI",
+        blocked_by=("EcoBI",),
+        methylation=(("EcoBI", "blocked"),),
+        buffers=(("EURx", "EURx 18"),),
     ),
     "TaqIII": Enzyme(
         "TaqIII", "CACCCA", 17, 15,
@@ -3900,6 +4338,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific",),
         organism="Thermus aquaticus Ma2 3-1",
+        blocked_by=("CpG",),
+        methylation=(("CpG", "blocked"),),
     ),
     "TfiI": Enzyme(
         "TfiI", "GAWTC", 1, 4,
@@ -3907,6 +4347,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Thermus filiformis",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "TkoII": Enzyme(
         "TkoII", "TTCAAG", 16, 14,
@@ -3926,12 +4369,15 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Thermus species 93170",
+        methylation=(("CpG", "variable"), ("EcoBI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "TsoI": Enzyme(
         "TsoI", "TARCCA", 17, 15,
         isoschizomers=(),
         verified=True,
         organism="Thermus scotoductus",
+        methylation=(("Dcm", "cut"),),
     ),
     "Tsp45I": Enzyme(
         "Tsp45I", "GTSAC", 0, 5,
@@ -3939,6 +4385,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Thermus species strain YS45",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Tsp4CI": Enzyme(
         "Tsp4CI", "ACNGT", 3, 2,
@@ -3958,6 +4407,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("CHIMERx", "EURx"),
         organism="Thermus species DT",
+        buffers=(("EURx", "EURx 5"),),
     ),
     "TspEI": Enzyme(
         "TspEI", "AATT", 0, 4,
@@ -3971,6 +4421,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("CHIMERx", "EURx"),
         organism="Thermus species GW",
+        buffers=(("EURx", "EURx 19"),),
     ),
     "TspRI": Enzyme(
         "TspRI", "CASTGNN", 7, 0,
@@ -3978,6 +4429,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs",),
         organism="Thermus species strain R",
+        methylation=(("EcoBI", "cut"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "TssI": Enzyme(
         "TssI", "GAGNNNCTC", -1, -1,
@@ -3990,6 +4443,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         isoschizomers=(),
         verified=True,
         organism="Thermus scotoductus RFL1",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"), ("Dcm", "cut"), ("CpG", "cut")),
     ),
     "TsuI": Enzyme(
         "TsuI", "GCGAC", -1, -1,
@@ -4003,6 +4458,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Thermus thermophilus strain 111",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "cut"), ("EcoBI", "blocked")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme Y"), ("EURx", "EURx 1")),
     ),
     "Tth111II": Enzyme(
         "Tth111II", "CAARCA", 17, 15,
@@ -4070,6 +4528,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Promega", "Vivantis Technologies"),
         organism="Vibrio species 343",
+        methylation=(("EcoBI", "cut"),),
+        buffers=(("SibEnzyme", "SibEnzyme W"),),
     ),
     "Vtu19109I": Enzyme(
         "Vtu19109I", "CACRAYC", -1, -1,
@@ -4089,6 +4549,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "SibEnzyme", "Nippon Gene", "Roche Custom Biotech", "New England Biolabs", "CHIMERx", "Promega", "Sigma", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Xanthomonas badrii",
+        blocked_by=("Dam",),
+        methylation=(("Dam", "blocked"),),
+        buffers=(("Roche Custom Biotech", "Boehringer H"), ("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega D"), ("Sigma", "Sigma Buffer SL"), ("CHIMERx", "Chimerx 1"), ("SibEnzyme", "SibEnzyme O"), ("Nippon Gene", "Nippon M"), ("EURx", "EURx 1")),
     ),
     "Xca85IV": Enzyme(
         "Xca85IV", "TACGAG", -1, -1,
@@ -4102,6 +4565,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Enzynomics"),
         organism="Xanthomonas campestris",
+        methylation=(("Dcm", "cut"),),
+        buffers=(("New England Biolabs", "NEBuffer r2.1"),),
     ),
     "XhoI": Enzyme(
         "XhoI", "CTCGAG", 1, 5,
@@ -4109,6 +4574,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Thermo Fisher Scientific", "Nippon Gene", "New England Biolabs", "CHIMERx", "Promega", "Vivantis Technologies", "EURx", "Enzynomics"),
         organism="Xanthomonas holcicola",
+        methylation=(("CpG", "impaired"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("Promega", "Promega D"), ("CHIMERx", "Chimerx 1"), ("Nippon Gene", "Nippon H"), ("EURx", "EURx 1")),
     ),
     "XhoII": Enzyme(
         "XhoII", "RGATCY", 1, 5,
@@ -4116,6 +4583,7 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("Promega", "Vivantis Technologies"),
         organism="Xanthomonas holcicola",
+        methylation=(("Dam", "cut"),),
     ),
     "XmaI": Enzyme(
         "XmaI", "CCCGGG", 1, 5,
@@ -4123,6 +4591,8 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("SibEnzyme", "New England Biolabs", "Promega", "Vivantis Technologies", "Enzynomics"),
         organism="Xanthomonas malvacearum",
+        methylation=(("CpG", "some impaired"),),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"), ("SibEnzyme", "SibEnzyme Y")),
     ),
     "XmaIII": Enzyme(
         "XmaIII", "CGGCCG", 1, 5,
@@ -4136,6 +4606,9 @@ REBASE_ENZYMES: dict[str, Enzyme] = {
         verified=True,
         suppliers=("New England Biolabs", "Promega", "Vivantis Technologies"),
         organism="Xanthomonas manihotis 7AS1",
+        blocked_by=("EcoBI",),
+        methylation=(("CpG", "variable"), ("EcoBI", "blocked"), ("EcoKI", "cut")),
+        buffers=(("New England Biolabs", "rCutSmart Buffer"),),
     ),
     "Yps3606I": Enzyme(
         "Yps3606I", "CGGAAG", -1, -1,

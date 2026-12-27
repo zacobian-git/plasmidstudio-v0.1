@@ -417,6 +417,20 @@ other's numbering puts an organism name where a DNA sequence belongs,
 and it fails quietly: the table builds, and every site in it is wrong.
 `detect_layout` settles it from the content of field 3.
 
+**The merge rule was forgotten twice, so it is no longer written out.**
+Fields added by hand were twice left out of `all_enzymes`, and both
+times the curated entry -- which has nothing to say about availability
+or reaction conditions -- silently erased the generated entry's answer.
+The rule now derives from the dataclass: identity fields come from the
+curated entry, every other field is the curated value or, where it is
+blank, the generated one. A test asserts there is no third case.
+
+`blocked_by` is the one exception, and pooled rather than preferred:
+REBASE records CpG blocking for ClaI and EcoBI for MboI that the
+hand-curated entries miss, while the hand-curated BclI records Dam that
+REBASE has never tested. Understating what blocks an enzyme is the
+dangerous direction, and neither source is complete.
+
 **"The curated entry wins" was too blunt a rule.** Taken record by
 record it also threw away the fields the curated entry has nothing to
 say about, and with availability loaded that marked EcoRI, BamHI and
@@ -425,8 +439,28 @@ among the most widely sold enzymes there are. The merge is field by
 field now: everything the curated entry states is kept exactly, and
 only its blanks are filled.
 
-Still no buffers. They are not in any REBASE file; see the section
-above.
+**And then there were buffers after all.** `msbuffmoretabs` is a REBASE
+file, and it carries the two things said above to be missing: the
+buffer each supplier recommends, and an empirical methylation verdict
+per enzyme. The claim that no REBASE file holds reaction conditions was
+simply wrong -- it was made after searching the three reference files,
+which do not have it, and generalised from there to the whole database.
+
+What it settles: the methylation question, outright. `BamHI` reads
+`Dam:cut`. `MboI` reads `Dam:blocked` and `Sau3AI`, which recognises the
+very same GATC, reads `Dam:cut`. No property of the recognition
+sequence separates those two, which is the whole argument for looking
+it up. The table went from 5 hand-set entries to 114.
+
+Its `-` means NOT TESTED, which its own header spells out, and which is
+not the same claim as "not blocked". Untested systems are dropped
+rather than recorded as safe.
+
+What it still does not give: incubation temperature, heat inactivation,
+and activity in buffers other than the recommended one. A double digest
+turns on that last number, so the question of which single buffer suits
+two enzymes remains unanswered here, and the dialog says so instead of
+letting the recommended buffer stand in for it.
 
 ## Still open
 

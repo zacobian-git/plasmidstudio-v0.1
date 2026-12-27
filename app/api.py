@@ -1234,6 +1234,7 @@ def enzyme_detail_json(record: Record, name: str,
         # point: a guessed buffer is a failed digest or star activity at
         # the bench, and this program would rather be silent than wrong.
         "buffers": _buffer_json(enzyme),
+        "methylation": _methylation_json(enzyme),
         "sites": [_context(mol, s) for s in sites],
         "site_count": len(sites),
         "selected_position": position,
@@ -1245,20 +1246,55 @@ def enzyme_detail_json(record: Record, name: str,
 
 
 def _buffer_json(enzyme) -> dict[str, Any]:
-    """Reaction conditions, when anything is known about them.
+    """Reaction conditions, as far as they are known.
 
-    Kept as its own shape so that loading a supplier's activity table
-    later fills this in without touching anything that reads it.
+    REBASE's buffer table gives the buffer each supplier recommends.
+    It does not give incubation temperature, heat inactivation, or how
+    well the enzyme works in the OTHER buffers -- which is the number a
+    double digest turns on. So this says what it has and names what it
+    does not, rather than letting a reader assume the recommended
+    buffer is the only fact there is.
     """
-    conditions = getattr(enzyme, "conditions", None)
-    if not conditions:
+    if not enzyme.buffers:
         return {
             "known": False,
             "why": (
-                "Buffer, incubation temperature and heat inactivation are "
-                "each supplier's own product data; REBASE does not carry "
-                "them, so nothing has been loaded. Check the supplier's "
-                "catalogue entry for this enzyme."
+                "No recommended buffer is recorded for this enzyme. "
+                "Check the supplier's catalogue entry."
             ),
         }
-    return {"known": True, **conditions}
+    return {
+        "known": True,
+        "buffers": [{"supplier": supplier, "buffer": buffer}
+                    for supplier, buffer in enzyme.buffers],
+        "missing": (
+            "Incubation temperature, heat inactivation and activity in "
+            "the other buffers are not in REBASE's table. For a double "
+            "digest, check the supplier's activity chart."
+        ),
+    }
+
+
+def _methylation_json(enzyme) -> dict[str, Any]:
+    """What methylation does to this enzyme, where it has been tested.
+
+    A system that was never tested is absent rather than reported as
+    safe: REBASE's own header spells out that its "-" means not tested,
+    and the two readings lead to opposite decisions at the bench.
+
+    This is the column that answers a question the sequence cannot.
+    GGATCC always contains GATC, so overlap alone marks BamHI as
+    Dam-sensitive -- and it is not: the table reads Dam:cut. MboI and
+    Sau3AI recognise the very same GATC and differ, blocked against
+    cut. There is nothing to compute here, only something to look up.
+    """
+    return {
+        "tested": [{"system": system, "verdict": verdict}
+                   for system, verdict in enzyme.methylation],
+        "blocked_by": list(enzyme.blocked_by),
+        "note": (
+            "Only systems that were actually tested are listed. A system "
+            "that is not here was not tested, which is not the same as "
+            "not blocking."
+        ) if enzyme.methylation else "",
+    }

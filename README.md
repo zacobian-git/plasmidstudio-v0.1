@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-654 tests.
+661 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -423,14 +423,21 @@ which sends people hunting for a catalogue number that was never
 issued, so the ones nobody sells are dimmed, and **Only ones you can
 buy** hides them.
 
-**What to set the reaction up with** — and here the honest answer is
-usually "not recorded". Buffer, incubation temperature and heat
-inactivation are each supplier's own product data; REBASE does not carry
-them. A guessed buffer is a failed digest or star activity at the bench,
-so the section says what is missing and where to find it rather than
-showing a plausible number. Methylation sensitivity *is* shown where it
-is known, because that is a reaction condition and it is in the curated
-data.
+**What to set the reaction up with** — the buffer each supplier
+recommends, for the 174 enzymes that have one on record, and what is
+still missing: incubation temperature, heat inactivation, and activity
+in the *other* buffers, which is the number a double digest turns on.
+Showing one buffer and saying nothing else would read as though the
+question were settled.
+
+**Whether methylation will stop it** — tested, per enzyme, for 186 of
+them. This is the part that cannot be worked out from the sequence.
+GGATCC always contains GATC, so overlap alone marks BamHI as
+Dam-sensitive; it is not, and the table says `Dam: cut`. MboI and
+Sau3AI recognise the very same GATC and differ, blocked against cut.
+A system that was never tested is left out rather than shown as safe:
+REBASE writes `-` for not tested, and silence and safety are different
+claims that lead to opposite decisions at the bench.
 
 ---
 

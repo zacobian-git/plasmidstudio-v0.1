@@ -72,6 +72,25 @@ class Enzyme:
     suppliers: tuple[str, ...] = ()
     #: The organism it was isolated from.
     organism: str = ""
+    #: (methylation system, verdict) pairs, empirically determined.
+    #: Verdicts are REBASE's: cut, blocked, some blocked, impaired,
+    #: some impaired, variable. A system that was never tested is not
+    #: listed at all, because "not tested" and "not blocked" are
+    #: different answers and only one of them is safe to act on.
+    methylation: tuple[tuple[str, str], ...] = ()
+    #: (supplier, recommended buffer) pairs. Each company names its own
+    #: buffers, so the supplier has to travel with the name.
+    buffers: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def methylation_tested(self) -> tuple[str, ...]:
+        """Systems with a recorded verdict, blocking or not.
+
+        "Dam was tested and it still cuts" is worth saying: it is the
+        answer to the question someone is actually asking when they
+        look, and it is not the same as silence.
+        """
+        return tuple(system for system, _ in self.methylation)
 
     @property
     def available(self) -> bool:
@@ -288,6 +307,24 @@ def expanded_source() -> str:
     return _REBASE_SOURCE
 
 
+#: What a curated entry is authoritative about: what the enzyme IS, as
+#: against what is known about it.  These are never taken from the
+#: generated table -- they were typed by a person and then checked
+#: against REBASE -- and a cut_top of 0 is a real value, so "is it
+#: empty" is not a usable test for them.
+IDENTITY_FIELDS = frozenset({"name", "site", "cut_top", "cut_bottom",
+                             "verified"})
+
+#: Fields where the two sources are pooled rather than one preferred.
+#: Only blocked_by, and for one reason: understating what blocks an
+#: enzyme is the dangerous direction of error, and neither source is
+#: complete.  REBASE records CpG blocking for ClaI and EcoBI for MboI
+#: that the hand-curated entries miss; the hand-curated entry for BclI
+#: records Dam, which REBASE has never tested.  Preferring either one
+#: wholesale drops a real hazard that the other knows about.
+UNION_FIELDS = frozenset({"blocked_by"})
+
+
 def all_enzymes() -> dict[str, Enzyme]:
     """Every enzyme available: the generated table if present, else the 71.
 
@@ -300,19 +337,31 @@ def all_enzymes() -> dict[str, Enzyme]:
     reference data loaded, EcoRI, BamHI and NotI came out marked as not
     commercially available, which is both false and worse than silence,
     because they are among the most widely sold enzymes there are.
+
+    The rule is derived from the dataclass rather than written out, so
+    a field added later cannot be left out by forgetting to mention it
+    here.  That has now happened twice, the same way both times: the
+    curated entry, which has nothing to say about availability or about
+    reaction conditions, silently erased the generated entry's answer.
+    First it marked EcoRI and BamHI as not commercially available; then
+    it emptied the buffer and methylation columns for all 71.
     """
     if not _REBASE:
         return dict(ENZYMES)
     merged = dict(_REBASE)
+    annotations = [f.name for f in dataclasses.fields(Enzyme)
+                   if f.name not in IDENTITY_FIELDS]
     for name, curated in ENZYMES.items():
         generated = _REBASE.get(name)
         if generated is None:
             merged[name] = curated
             continue
-        merged[name] = dataclasses.replace(
-            curated,
-            suppliers=curated.suppliers or generated.suppliers,
-            organism=curated.organism or generated.organism,
-            isoschizomers=curated.isoschizomers or generated.isoschizomers,
-        )
+        filled = {}
+        for field in annotations:
+            mine, theirs = getattr(curated, field), getattr(generated, field)
+            if field in UNION_FIELDS:
+                filled[field] = tuple(sorted(set(mine) | set(theirs)))
+            else:
+                filled[field] = mine or theirs
+        merged[name] = dataclasses.replace(curated, **filled)
     return merged

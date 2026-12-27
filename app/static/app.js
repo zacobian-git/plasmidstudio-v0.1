@@ -2894,6 +2894,56 @@ function enzymeMeta(d) {
   return rows;
 }
 
+const VERDICTS = {
+  cut: ['cuts anyway', 'ok'],
+  blocked: ['blocked', 'bad'],
+  'some blocked': ['blocked at some sites', 'bad'],
+  impaired: ['impaired', 'warn'],
+  'some impaired': ['impaired at some sites', 'warn'],
+  variable: ['varies by site', 'warn'],
+};
+
+function renderEnzymeMethylation(box, d) {
+  const m = d.methylation;
+  const section = document.createElement('div');
+  section.className = 'ed-sub';
+  const title = document.createElement('h4');
+  title.textContent = 'Methylation';
+  section.append(title);
+
+  if (!m.tested.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'No methylation system has been tested against this '
+      + 'enzyme, so nothing is known either way.';
+    section.append(p);
+    box.append(section);
+    return;
+  }
+
+  const list = document.createElement('ul');
+  list.className = 'ed-verdicts';
+  for (const { system, verdict } of m.tested) {
+    const [text, tone] = VERDICTS[verdict] || [verdict, 'warn'];
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'vd-system';
+    name.textContent = system;
+    const tag = document.createElement('span');
+    tag.className = `vd vd-${tone}`;
+    tag.textContent = text;
+    li.append(name, tag);
+    list.append(li);
+  }
+  section.append(list);
+
+  const note = document.createElement('p');
+  note.className = 'muted small';
+  note.textContent = m.note;
+  section.append(note);
+  box.append(section);
+}
+
 function renderEnzymeBuffers(d) {
   const box = $('ed-buffers');
   box.innerHTML = '';
@@ -2908,28 +2958,36 @@ function renderEnzymeBuffers(d) {
     p.className = 'muted';
     p.textContent = b.why;
     box.append(p);
-    if (d.blocked_by.length) {
-      const note = document.createElement('p');
-      note.className = 'warn-line';
-      note.textContent =
-        `Known to be blocked by ${d.blocked_by.join(' and ')} methylation. `
-        + 'Most laboratory E. coli strains are dam+ dcm+, so plasmid DNA '
-        + 'grown in them carries it.';
-      box.append(note);
+  } else {
+    const dl = document.createElement('dl');
+    dl.className = 'fd-meta';
+    for (const { supplier, buffer } of b.buffers) {
+      const dt = document.createElement('dt');
+      dt.textContent = supplier;
+      const dd = document.createElement('dd');
+      dd.textContent = buffer;
+      dl.append(dt, dd);
     }
-    return;
+    box.append(dl);
+    // Say what is NOT here, or the recommended buffer reads as the
+    // whole answer and the double-digest question looks settled.
+    const gap = document.createElement('p');
+    gap.className = 'muted small';
+    gap.textContent = b.missing;
+    box.append(gap);
   }
-  const dl = document.createElement('dl');
-  dl.className = 'fd-meta';
-  for (const [k, v] of Object.entries(b)) {
-    if (k === 'known') continue;
-    const dt = document.createElement('dt');
-    dt.textContent = k.replace(/_/g, ' ');
-    const dd = document.createElement('dd');
-    dd.textContent = String(v);
-    dl.append(dt, dd);
+
+  renderEnzymeMethylation(box, d);
+
+  if (d.blocked_by.length) {
+    const warn = document.createElement('p');
+    warn.className = 'warn-line';
+    warn.textContent =
+      `Blocked by ${d.blocked_by.join(' and ')} methylation. Most `
+      + 'laboratory E. coli strains are dam+ dcm+, so plasmid DNA grown '
+      + 'in them carries it.';
+    box.append(warn);
   }
-  box.append(dl);
 }
 
 function renderEnzymeSites(d) {

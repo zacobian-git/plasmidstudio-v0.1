@@ -191,11 +191,42 @@ class TestTheRealGeneratedTable(unittest.TestCase):
                 self.assertEqual(merged.site, curated.site)
                 self.assertEqual(merged.cut_top, curated.cut_top)
                 self.assertEqual(merged.cut_bottom, curated.cut_bottom)
-                self.assertEqual(merged.blocked_by, curated.blocked_by)
+                # blocked_by is pooled, not preferred: understating
+                # what blocks an enzyme is the dangerous direction, and
+                # neither source is complete.
+                self.assertLessEqual(set(curated.blocked_by),
+                                     set(merged.blocked_by))
                 self.assertEqual(merged.supplier_note, curated.supplier_note)
                 if curated.isoschizomers:
                     self.assertEqual(merged.isoschizomers,
                                      curated.isoschizomers)
+
+    def test_every_field_is_accounted_for_in_the_merge(self):
+        """A field added later must not fall out of the merge.
+
+        It has twice: the curated entry, which has nothing to say about
+        availability or about reaction conditions, silently erased the
+        generated entry's answer, because the merge named its fields by
+        hand and nobody updated the list. The rule is derived from the
+        dataclass now, and this test is what says so -- if a new field
+        is neither an identity field nor an annotation, there is no
+        third case for it to fall into.
+        """
+        import dataclasses
+
+        every = {f.name for f in dataclasses.fields(enzymes.Enzyme)}
+        annotations = every - enzymes.IDENTITY_FIELDS
+        self.assertTrue(enzymes.IDENTITY_FIELDS <= every)
+        self.assertTrue(enzymes.UNION_FIELDS <= annotations)
+        self.assertEqual(annotations | enzymes.IDENTITY_FIELDS, every)
+
+    def test_an_annotation_only_the_generated_table_has_survives(self):
+        """The whole point of the field-wise merge, stated as a test."""
+        every = enzymes.all_enzymes()
+        if not any(e.buffers for e in enzymes._REBASE.values()):
+            self.skipTest("table built without --with-buffers")
+        kept = [n for n in enzymes.ENZYMES if every[n].buffers]
+        self.assertTrue(kept, "every curated entry lost its buffer data")
 
     def test_the_blanks_in_a_curated_entry_get_filled(self):
         """The built-in table carries no supplier or organism at all."""

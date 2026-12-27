@@ -168,6 +168,61 @@ def supplier_names(codes: str) -> tuple[str, ...]:
     return tuple(SUPPLIERS.get(c, f"supplier {c}") for c in sorted(set(codes.strip())))
 
 
+#: Verdicts that mean the enzyme will not cut methylated DNA cleanly.
+#: "impaired" and "variable" are deliberately NOT here: they are real
+#: answers, they are shown, and they are not the same as blocked.
+BLOCKING = {"blocked", "some blocked"}
+
+
+def read_buffer_file(text: str) -> dict[str, dict[str, object]]:
+    """Read REBASE's tab-separated buffer and methylation table.
+
+    The columns are named in its first line.  Two of them carry what no
+    other REBASE file does: an empirical methylation verdict per enzyme,
+    and the buffer each supplier recommends.
+
+    The methylation column is the one to be careful with.  Its own
+    header spells out that "-" means NOT TESTED, which is not the same
+    claim as "not blocked" -- so an untested system is dropped rather
+    than recorded as safe.  This is the column that settles the
+    question sequence overlap cannot: MboI reads Dam:blocked and
+    Sau3AI, which recognises the very same GATC, reads Dam:cut.
+    """
+    lines = text.splitlines()
+    if not lines or "enzyme name" not in lines[0]:
+        return {}
+    out: dict[str, dict[str, object]] = {}
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        cells = [c.strip() for c in line.rstrip("\r").split("\t")]
+        if len(cells) < 8 or not cells[0]:
+            continue
+        name = cells[0]
+        methylation = []
+        for pair in cells[4].split(","):
+            if ":" not in pair:
+                continue
+            system, verdict = (part.strip() for part in pair.split(":", 1))
+            if system and verdict and verdict != "-":
+                methylation.append((system, verdict))
+        buffers = []
+        for pair in cells[7].split(","):
+            if ":" not in pair:
+                continue
+            code, buffer = (part.strip() for part in pair.split(":", 1))
+            if buffer:
+                buffers.append((SUPPLIERS.get(code, f"supplier {code}"),
+                                buffer))
+        out[name] = {
+            "methylation": tuple(methylation),
+            "buffers": tuple(buffers),
+            "blocked_by": tuple(system for system, verdict in methylation
+                                if verdict in BLOCKING),
+        }
+    return out
+
+
 def read_version(text: str) -> str:
     """Pull the release line out of the file's header.
 
@@ -222,6 +277,9 @@ def main() -> int:
     ap.add_argument("--with-references", type=pathlib.Path, metavar="FILE",
                     help="a REBASE withrefm or withref download, to add "
                          "commercial availability and the source organism")
+    ap.add_argument("--with-buffers", type=pathlib.Path, metavar="FILE",
+                    help="REBASE's msbuffmoretabs table, to add the "
+                         "recommended buffer and methylation sensitivity")
     args = ap.parse_args()
 
     text = args.rebase_file.read_text(errors="replace")
@@ -239,6 +297,15 @@ def main() -> int:
         if not reference:
             print(f"{args.with_references}: no <1>..<8> records found -- is "
                   f"this a withrefm or withref file?", file=sys.stderr)
+            return 2
+
+    conditions: dict[str, dict[str, object]] = {}
+    if args.with_buffers:
+        conditions = read_buffer_file(
+            args.with_buffers.read_text(errors="replace"))
+        if not conditions:
+            print(f"{args.with_buffers}: no 'enzyme name' header row -- is "
+                  f"this the msbuffmoretabs table?", file=sys.stderr)
             return 2
 
     prototypes, groups = classify(text)
@@ -269,10 +336,14 @@ def main() -> int:
         proto = sibling_of.get(name, name)
         family = (groups.get(proto, set()) | {proto}) - {name}
         extra = reference.get(name, {})
+        cond = conditions.get(name, {})
         rows.append((name, site, top, bottom,
                      tuple(sorted(family, key=str.lower)),
                      supplier_names(extra.get("suppliers", "")),
-                     extra.get("organism", "")))
+                     extra.get("organism", ""),
+                     cond.get("methylation", ()),
+                     cond.get("buffers", ()),
+                     cond.get("blocked_by", ())))
 
     out = [
         '"""Enzyme table generated from a REBASE download -- DO NOT EDIT.',
@@ -313,7 +384,14 @@ def main() -> int:
         inner = ", ".join('"' + i.replace('"', '\\"') + '"' for i in items)
         return f"({inner}," + ")" if len(items) == 1 else f"({inner})"
 
-    for name, site, top, bottom, family, suppliers, organism in rows:
+    def pairs(items) -> str:
+        if not items:
+            return "()"
+        inner = ", ".join(f'("{a}", "{b}")' for a, b in items)
+        return f"({inner}," + ")" if len(items) == 1 else f"({inner})"
+
+    for (name, site, top, bottom, family, suppliers, organism,
+         methylation, buffers, blocked_by) in rows:
         out.append(f'    "{name}": Enzyme(')
         out.append(f'        "{name}", "{site}", {top}, {bottom},')
         out.append(f"        isoschizomers={tup(family)},")
@@ -323,6 +401,12 @@ def main() -> int:
         if organism:
             clean = organism.replace("\\", "").replace('"', "'")
             out.append(f'        organism="{clean}",')
+        if blocked_by:
+            out.append(f"        blocked_by={tup(blocked_by)},")
+        if methylation:
+            out.append(f"        methylation={pairs(methylation)},")
+        if buffers:
+            out.append(f"        buffers={pairs(buffers)},")
         out.append("    ),")
     out.append("}")
     out.append("")
@@ -337,6 +421,10 @@ def main() -> int:
         buyable = sum(1 for r in rows if r[5])
         print(f"commercially available: {buyable:,}")
         print(f"literature only:        {len(rows) - buyable:,}")
+    if conditions:
+        print(f"with a recommended buffer: {sum(1 for r in rows if r[8]):,}")
+        print(f"with methylation data:     {sum(1 for r in rows if r[7]):,}")
+        print(f"blocked by something:      {sum(1 for r in rows if r[9]):,}")
     if skipped:
         print(f"skipped (no usable cut site): {len(skipped)}")
         for n in skipped[:10]:

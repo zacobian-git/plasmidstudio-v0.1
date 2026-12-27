@@ -1114,3 +1114,35 @@ body.no-record #banner { display: none; }
 /* Dimmed, not hidden: recognising a site in someone else's map is a
    real use for a name you cannot order. */
 .enzyme-row .nm.unsold { color: var(--muted); }
+
+/* ── methylation verdicts ────────────────────────────────────────── */
+
+.ed-sub { margin-top: 14px; }
+.ed-sub h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ed-verdicts { margin: 0; padding: 0; list-style: none; }
+.ed-verdicts li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.vd-system { min-width: 68px; font-family: var(--mono); font-size: 12.5px; }
+
+.vd {
+  padding: 1px 7px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+/* Three tones, because the file records six verdicts and they fall
+   into three decisions: go ahead, do not, and find out more. */
+.vd-ok   { background: var(--accent-soft); color: var(--accent); }
+.vd-bad  { background: #fbe9e9; color: var(--danger); }
+.vd-warn { background: var(--warn-bg); color: var(--warn-text); }
