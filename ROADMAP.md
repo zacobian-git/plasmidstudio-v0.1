@@ -385,6 +385,22 @@ can use, and the test suite cannot tell the difference. The check that
 found these was a dozen lines of grep comparing routes against callers,
 and it is the sort of thing worth running before declaring a release.
 
+## What the enzyme dialog cannot say
+
+Reaction conditions. REBASE's `bionet` file carries names, sites and cut
+positions; buffer, temperature, heat inactivation and star-activity risk
+are each supplier's product data and are nowhere in it. The dialog has
+the section, the JSON has the shape, and `_buffer_json` fills it in the
+moment a table is loaded — but nothing is invented in the meantime, and
+a test asserts that nothing is.
+
+The previous phase's methylation finding is why. Computing Dam/Dcm
+overlap from the sequence flags BamHI, whose GGATCC always contains
+GATC, and BamHI is not blocked by Dam methylation. Overlap is not
+blocking; the answer is empirical and cannot be derived. The same holds
+for buffers, one step further: there is no sequence feature to derive
+them from at all.
+
 ## Still open
 
 - `find_orfs` is the one thing that did not get faster in the

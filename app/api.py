@@ -16,6 +16,7 @@ from plasmid import (
     digest,
     find_sites,
     non_cutters,
+    reverse_complement,
     translate,
     unique_cutters,
 )
@@ -1099,3 +1100,156 @@ def gibson_json(record: Record, enzymes: list[str],
             f"Restriction fragments of one molecule usually do not."
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# One enzyme, in full
+# ---------------------------------------------------------------------------
+
+
+def _cut_diagram(enzyme) -> dict[str, str]:
+    """The recognition site with the cut drawn on both strands.
+
+        G^AATTC          GGTCTC(N)1          CCCGGG
+        CTTAA^G          CCAGAG(N)5          GGGCCC
+
+    Drawn rather than described because "cut_top=1, cut_bottom=5" is a
+    fact about the data structure and "G^AATTC / CTTAA^G" is a fact about
+    the molecule.  One of those tells you what the ends will look like.
+    """
+    site = enzyme.site
+    # The complement, NOT the reverse complement. The bottom strand is
+    # written 3'->5' under the top so the two line up base for base, and
+    # laid out that way it is the plain complement. Reverse-complementing
+    # draws a palindromic site as its own mirror image -- EcoRI comes out
+    # "G^AATTC" twice instead of "G^AATTC / CTTAA^G" -- which hides the
+    # stagger that is the whole point of the picture.
+    bottom = reverse_complement(site)[::-1]
+    if enzyme.cuts_outside_site:
+        # The cut is past the end of the site; mark how far, rather than
+        # padding the diagram with a run of N that nobody can count.
+        away_top = enzyme.cut_top - len(site)
+        away_bottom = enzyme.cut_bottom - len(site)
+        return {
+            "top": f"5'-{site}(N){away_top}-3'",
+            "bottom": f"3'-{bottom}(N){away_bottom}-5'",
+            "note": (f"cuts {away_top} base{'' if away_top == 1 else 's'} "
+                     f"past the recognition site on the top strand and "
+                     f"{away_bottom} on the bottom"),
+        }
+    top_cut = max(0, min(enzyme.cut_top, len(site)))
+    # Both cuts are counted from the left in top-strand coordinates, and
+    # the bottom strand is drawn in those same columns, so the mark goes
+    # at cut_bottom as it stands.
+    bottom_cut = max(0, min(enzyme.cut_bottom, len(site)))
+    return {
+        "top": f"5'-{site[:top_cut]}^{site[top_cut:]}-3'",
+        "bottom": f"3'-{bottom[:bottom_cut]}^{bottom[bottom_cut:]}-5'",
+        "note": "",
+    }
+
+
+def _overhang_seq(enzyme) -> str:
+    """The single-stranded bases the cut leaves, as bases.
+
+    Blunt is the empty string, and a Type IIS enzyme's overhang depends
+    on the sequence it happens to cut in -- there is no fixed answer to
+    give here, so it gives none.
+    """
+    if enzyme.cuts_outside_site or enzyme.overhang == 0:
+        return ""
+    low, high = sorted((enzyme.cut_top, enzyme.cut_bottom))
+    return enzyme.site[low:high]
+
+
+def _context(mol: DnaSeq, site, flank: int = 12) -> dict[str, Any]:
+    """The sequence around one cut, with the cut marked.
+
+    This is the "what does it actually cut here" question, answered for
+    this molecule rather than in the abstract, and given in a form that
+    can be copied into an order form or a notebook.
+    """
+    n = len(mol)
+    start = site.start
+    length = len(site.enzyme.site)
+    left = "".join(mol.bases[(start - flank + i) % n] for i in range(flank)) \
+        if mol.circular or start - flank >= 0 else mol.bases[max(0, start - flank):start]
+    recognition = "".join(mol.bases[(start + i) % n] for i in range(length))
+    right_from = start + length
+    right = "".join(mol.bases[(right_from + i) % n] for i in range(flank)) \
+        if mol.circular or right_from + flank <= n else mol.bases[right_from:right_from + flank]
+    return {
+        "position": site.label_position(mol) + 1,
+        "strand": site.strand,
+        "left": left,
+        "recognition": recognition,
+        "right": right,
+        "with_context": f"{left} {recognition} {right}",
+        "overhang": site.overhang_seq(mol),
+    }
+
+
+def enzyme_detail_json(record: Record, name: str,
+                       position: int | None = None) -> dict[str, Any]:
+    """Everything known about one enzyme, plus what it does here."""
+    enzyme = get_enzyme(name)
+    mol = record.seq
+    sites = find_sites(mol, [enzyme])
+    fragments = digest(mol, [enzyme]) if sites else []
+
+    return {
+        "name": enzyme.name,
+        "site": enzyme.site,
+        "site_length": enzyme.site_length,
+        "cut_top": enzyme.cut_top,
+        "cut_bottom": enzyme.cut_bottom,
+        "end_type": enzyme.end_type,
+        # Signed length: positive is a 5' overhang, negative a 3' one,
+        # zero blunt. The bases themselves are more use at the bench, so
+        # both go out and the page shows the bases.
+        "overhang": enzyme.overhang,
+        "overhang_seq": _overhang_seq(enzyme),
+        "type_iis": enzyme.cuts_outside_site,
+        "palindromic": enzyme.is_palindromic,
+        "degenerate": enzyme.is_degenerate,
+        "isoschizomers": list(enzyme.isoschizomers),
+        "blocked_by": list(enzyme.blocked_by),
+        "supplier_note": enzyme.supplier_note,
+        "verified": enzyme.verified,
+        "curated": enzyme.name in ENZYMES,
+        "source": VALIDATED_AGAINST if enzyme.name in ENZYMES else expanded_source(),
+        "diagram": _cut_diagram(enzyme),
+        # Reaction conditions are each supplier's own product data and are
+        # not in REBASE, so there is nothing here to show unless somebody
+        # has loaded a buffer table. Saying "not recorded" is the whole
+        # point: a guessed buffer is a failed digest or star activity at
+        # the bench, and this program would rather be silent than wrong.
+        "buffers": _buffer_json(enzyme),
+        "sites": [_context(mol, s) for s in sites],
+        "site_count": len(sites),
+        "selected_position": position,
+        "fragments": [
+            {"length": f.length, "start": f.start, "end": f.end}
+            for f in fragments
+        ],
+    }
+
+
+def _buffer_json(enzyme) -> dict[str, Any]:
+    """Reaction conditions, when anything is known about them.
+
+    Kept as its own shape so that loading a supplier's activity table
+    later fills this in without touching anything that reads it.
+    """
+    conditions = getattr(enzyme, "conditions", None)
+    if not conditions:
+        return {
+            "known": False,
+            "why": (
+                "Buffer, incubation temperature and heat inactivation are "
+                "each supplier's own product data; REBASE does not carry "
+                "them, so nothing has been loaded. Check the supplier's "
+                "catalogue entry for this enzyme."
+            ),
+        }
+    return {"known": True, **conditions}

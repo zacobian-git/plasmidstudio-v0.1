@@ -134,6 +134,12 @@ class _Label:
     subtle: bool = False
     #: Index of the feature this names, or -1 for a cut site.
     feature: int = -1
+    #: For a cut site: the enzyme's name and where it cuts. Carried into
+    #: the SVG so the page can open the enzyme without having to parse
+    #: the label text back apart -- "AlwNI (1,204)" is for reading, not
+    #: for a program to take positions out of.
+    enzyme: str = ""
+    site_position: int = -1
     # -- filled in by the layout pass ---------------------------------
     angle: float = 0.0
     ring: int = 0
@@ -655,7 +661,9 @@ class CircularMap:
         site_labels = [
             _Label(s.label_position(rec.seq),
                    f"{s.name} ({s.label_position(rec.seq) + 1})",
-                   self.radius_at(s.label_position(rec.seq)))
+                   self.radius_at(s.label_position(rec.seq)),
+                   enzyme=s.name,
+                   site_position=s.label_position(rec.seq))
             for s in sites
         ]
         placed = self._place_labels(site_labels + outside)
@@ -670,8 +678,13 @@ class CircularMap:
 
         for lab in placed:
             anchor = "start" if lab.side > 0 else "end"
-            tag = (f' class="feature-label" data-feature="{lab.feature}"'
-                   if lab.feature >= 0 else "")
+            if lab.feature >= 0:
+                tag = f' class="feature-label" data-feature="{lab.feature}"'
+            elif lab.enzyme:
+                tag = (f' class="site-label" data-enzyme="{_esc(lab.enzyme)}"'
+                       f' data-site="{lab.site_position}"')
+            else:
+                tag = ""
             body.append(
                 f'<text{tag} x="{lab.x:.1f}" y="{lab.y:.1f}" '
                 f'font-size="{st.label_font_size}" '
@@ -896,14 +909,17 @@ class LinearMap:
             )
 
         for site, tier in zip(sites, site_rows):
-            px = x(site.label_position(rec.seq))
+            position = site.label_position(rec.seq)
+            px = x(position)
             top = axis_y - 12 - (site_tiers - tier) * row
             body.append(
                 f'<line x1="{px:.1f}" y1="{axis_y - 6:.1f}" x2="{px:.1f}" '
                 f'y2="{top + 4:.1f}" stroke="{LEADER}"/>'
             )
             body.append(
-                f'<text x="{px:.1f}" y="{top:.1f}" font-size="{st.label_font_size}" '
+                f'<text class="site-label" data-enzyme="{_esc(site.name)}" '
+                f'data-site="{position}" '
+                f'x="{px:.1f}" y="{top:.1f}" font-size="{st.label_font_size}" '
                 f'fill="{TEXT}" text-anchor="middle">{_esc(site.name)}</text>'
             )
 

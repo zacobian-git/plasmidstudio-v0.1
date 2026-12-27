@@ -158,8 +158,12 @@ function renderEnzymes() {
 
     const count = state.counts[enzyme.name];
     const li = document.createElement('li');
+    li.dataset.enzyme = enzyme.name;
     const label = document.createElement('label');
     label.className = 'enzyme-row';
+    // Double-click opens the details; a plain click still ticks the box,
+    // so the gesture adds a way in without taking one away.
+    label.title = `Double-click for ${enzyme.name} in detail`;
 
     const box = document.createElement('input');
     box.type = 'checkbox';
@@ -2798,3 +2802,248 @@ function wireNewUi() {
 }
 
 wireNewUi();
+
+/* ═══════════════════════════════════════════════════════════════════
+   Enzyme dialog
+
+   Double-click a cut site on either map. The question being answered
+   is "what is this thing and what will it do to my DNA", which is four
+   questions: how it cuts, what ends it leaves, where it cuts here, and
+   what to set the reaction up with.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/** Group a run of bases into readable blocks of ten. */
+function inBlocks(bases, size = 10) {
+  const out = [];
+  for (let i = 0; i < bases.length; i += size) out.push(bases.slice(i, i + size));
+  return out.join(' ');
+}
+
+function enzymeMeta(d) {
+  const rows = [];
+  rows.push(['Recognition site', `${d.site} · ${d.site_length} bp`]);
+  rows.push(['Ends left', d.overhang_seq
+    ? `${d.end_type} · ${d.overhang_seq}`
+    : d.end_type]);
+  if (d.type_iis) {
+    rows.push(['Type', 'Type IIS — cuts outside its recognition site, '
+      + 'so the overhang is whatever sequence it lands in']);
+  }
+  const shape = [];
+  if (d.palindromic) shape.push('palindromic');
+  if (d.degenerate) shape.push('degenerate site');
+  if (shape.length) rows.push(['Site', shape.join(', ')]);
+  if (d.isoschizomers.length) {
+    rows.push(['Same site', d.isoschizomers.join(', ')]);
+  }
+  if (d.blocked_by.length) {
+    rows.push(['Blocked by', `${d.blocked_by.join(', ')} methylation`]);
+  }
+  if (d.supplier_note) rows.push(['Supplier', d.supplier_note]);
+  rows.push(['Data', d.curated
+    ? `hand-checked against ${d.source}`
+    : `read from ${d.source}, not reviewed by hand`]);
+  return rows;
+}
+
+function renderEnzymeBuffers(d) {
+  const box = $('ed-buffers');
+  box.innerHTML = '';
+  const b = d.buffers;
+  if (!b.known) {
+    // Not a stub and not an apology: the honest answer, with the reason,
+    // because a guessed buffer is a failed digest or star activity at
+    // the bench and a plausible-looking wrong number is worse than a
+    // blank. If the enzyme's methylation sensitivity IS known, that is
+    // a reaction condition and it gets said here too.
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = b.why;
+    box.append(p);
+    if (d.blocked_by.length) {
+      const note = document.createElement('p');
+      note.className = 'warn-line';
+      note.textContent =
+        `Known to be blocked by ${d.blocked_by.join(' and ')} methylation. `
+        + 'Most laboratory E. coli strains are dam+ dcm+, so plasmid DNA '
+        + 'grown in them carries it.';
+      box.append(note);
+    }
+    return;
+  }
+  const dl = document.createElement('dl');
+  dl.className = 'fd-meta';
+  for (const [k, v] of Object.entries(b)) {
+    if (k === 'known') continue;
+    const dt = document.createElement('dt');
+    dt.textContent = k.replace(/_/g, ' ');
+    const dd = document.createElement('dd');
+    dd.textContent = String(v);
+    dl.append(dt, dd);
+  }
+  box.append(dl);
+}
+
+function renderEnzymeSites(d) {
+  const box = $('ed-sites');
+  box.innerHTML = '';
+  $('ed-sites-title').textContent =
+    d.site_count === 1 ? '1 site in this sequence'
+      : `${d.site_count.toLocaleString()} sites in this sequence`;
+  $('ed-copy-sites').hidden = d.site_count === 0;
+
+  if (!d.site_count) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'This enzyme does not cut the open sequence. That '
+      + 'makes it useful for linearising something else, or for checking '
+      + 'that a construct is what you think it is.';
+    box.append(p);
+    return;
+  }
+
+  // A long list is a scroll, not an answer. Show the first handful and
+  // say how many are left; "Copy all" still takes every one.
+  const shown = d.sites.slice(0, 12);
+  for (const s of shown) {
+    const row = document.createElement('div');
+    row.className = 'ed-site';
+    const head = document.createElement('div');
+    head.className = 'rl-head';
+    head.textContent = `${s.position.toLocaleString()}`
+      + (s.strand < 0 ? ' (bottom strand)' : '');
+    const seq = document.createElement('div');
+    seq.className = 'ed-context';
+    const left = document.createElement('span');
+    left.className = 'ctx-flank';
+    left.textContent = s.left;
+    const mid = document.createElement('span');
+    mid.className = 'ctx-site';
+    mid.textContent = s.recognition;
+    const right = document.createElement('span');
+    right.className = 'ctx-flank';
+    right.textContent = s.right;
+    seq.append(left, mid, right);
+    const copy = document.createElement('button');
+    copy.className = 'btn ghost small';
+    copy.type = 'button';
+    copy.textContent = 'Copy';
+    copy.addEventListener('click',
+      () => copyText(s.left + s.recognition + s.right,
+                     `the sequence at ${s.position.toLocaleString()}`));
+    row.append(head, seq, copy);
+    box.append(row);
+  }
+  if (d.site_count > shown.length) {
+    const more = document.createElement('p');
+    more.className = 'muted small';
+    more.textContent =
+      `and ${(d.site_count - shown.length).toLocaleString()} more — `
+      + '"Copy all" takes every one.';
+    box.append(more);
+  }
+}
+
+function renderEnzymeDialog(d) {
+  $('ed-title').textContent = d.name;
+  $('ed-sub').textContent = d.site_count
+    ? `${d.site} · ${d.end_type}`
+    : `${d.site} · ${d.end_type} · does not cut here`;
+
+  $('ed-diagram').textContent = `${d.diagram.top}\n${d.diagram.bottom}`;
+  const note = $('ed-diagram-note');
+  note.hidden = !d.diagram.note;
+  note.textContent = d.diagram.note;
+
+  const dl = $('ed-meta');
+  dl.innerHTML = '';
+  for (const [k, v] of enzymeMeta(d)) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+
+  renderEnzymeBuffers(d);
+  renderEnzymeSites(d);
+
+  const fragSection = $('ed-frag-section');
+  fragSection.hidden = !d.fragments.length;
+  if (d.fragments.length) {
+    const lengths = d.fragments.map((f) => f.length);
+    const shown = lengths.slice(0, 10).map((n) => `${n.toLocaleString()} bp`);
+    $('ed-fragments').textContent =
+      `${lengths.length} fragment${lengths.length === 1 ? '' : 's'}: `
+      + shown.join(', ')
+      + (lengths.length > shown.length ? ', …' : '')
+      + (lengths.length === 1
+        ? ' — one cut in a circle gives one linear piece.' : '');
+  }
+
+  $('ed-copy-site').onclick = () => copyText(d.site, `the ${d.name} site`);
+  $('ed-copy-sites').onclick = () => copyText(
+    d.sites.map((s) => `${s.position}\t${s.left}${s.recognition}${s.right}`)
+      .join('\n'),
+    `${d.site_count} site${d.site_count === 1 ? '' : 's'}`);
+}
+
+async function openEnzymeDialog(name, at) {
+  const dialog = $('enzyme-dialog');
+  try {
+    const url = `/api/enzyme?name=${encodeURIComponent(name)}`
+      + (at === undefined || at === null ? '' : `&at=${at}`);
+    renderEnzymeDialog(await getJSON(url));
+    dialog.showModal();
+  } catch (err) {
+    toast(String(err.message || err));
+  }
+}
+
+function wireEnzymeDialog() {
+  const dialog = $('enzyme-dialog');
+  $('ed-close').addEventListener('click', () => dialog.close());
+
+  // Delegated on the holder, not the SVG: the SVG is replaced whenever
+  // the map is redrawn, so a listener bound to it would survive exactly
+  // one redraw.
+  //
+  // The site is read on mousedown rather than from the dblclick, which
+  // looks like the long way round and is not. The first click of the
+  // pair lands on a feature and changes the selection, and a selection
+  // change re-fetches the map -- so the <text> under the pointer is
+  // removed between mousedown and mouseup. When that happens the
+  // browser retargets the later events to the nearest surviving
+  // ancestor, and the dblclick arrives claiming the holder was clicked.
+  // mousedown is the last moment the real target is still there.
+  const holder = $('map-holder');
+  let armed = null;
+  holder.addEventListener('mousedown', (event) => {
+    const label = event.target.closest && event.target.closest('.site-label');
+    armed = label
+      ? { name: label.dataset.enzyme, at: label.dataset.site, when: Date.now() }
+      : null;
+  }, true);
+  holder.addEventListener('dblclick', (event) => {
+    const label = event.target.closest && event.target.closest('.site-label');
+    const hit = label
+      ? { name: label.dataset.enzyme, at: label.dataset.site }
+      : (armed && Date.now() - armed.when < 1000 ? armed : null);
+    if (!hit) return;
+    event.preventDefault();
+    armed = null;
+    openEnzymeDialog(hit.name, hit.at);
+  });
+
+  // The enzyme list on the left answers the same question, and getting
+  // there by double-click is the same gesture people already use on
+  // features.
+  $('enzyme-list').addEventListener('dblclick', (event) => {
+    const row = event.target.closest('[data-enzyme]');
+    if (!row) return;
+    event.preventDefault();
+    openEnzymeDialog(row.dataset.enzyme);
+  });
+}
+
+wireEnzymeDialog();

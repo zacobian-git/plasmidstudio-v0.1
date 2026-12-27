@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-612 tests.
+641 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -136,6 +136,7 @@ tests/
   test_tuning.py        The small fixes, so they stay fixed
   test_enzyme_table.py  The generator, and loading an optional table
   test_paste.py         Reading pasted text, and the two-step open
+  test_enzyme_detail.py One enzyme in full, and the map handles
   test_orfs.py          Open reading frames
   test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
@@ -389,6 +390,40 @@ under the right name:
 
 **Load the demo plasmid**, to see what the program does before giving it
 anything of your own.
+
+---
+
+## Looking an enzyme up
+
+Double-click a cut site on either map, or an enzyme in the list on the
+left. The dialog answers the four questions that come with "what is
+this and what will it do to my DNA":
+
+**How it cuts** — the recognition site drawn on both strands with the
+cut marked, `G^AATTC` over `CTTAA^G`. The picture is there because
+`cut_top=1, cut_bottom=5` is a fact about a data structure and
+`G^AATTC / CTTAA^G` is a fact about the molecule; only one of them tells
+you what the ends will look like. A Type IIS enzyme is drawn as
+`GGTCTC(N)1` with a note saying how far past the site it cuts.
+
+**What ends it leaves** — blunt, 5' or 3', and the overhang bases
+themselves. A test checks the drawn stagger against what `digest()`
+actually does for every enzyme in the curated table, so the picture and
+the engine cannot drift apart.
+
+**Where it cuts here** — every site in the open sequence, each with
+twelve bases either side and the recognition site picked out, copyable
+one at a time or all at once. The context wraps the origin on a circular
+molecule.
+
+**What to set the reaction up with** — and here the honest answer is
+usually "not recorded". Buffer, incubation temperature and heat
+inactivation are each supplier's own product data; REBASE does not carry
+them. A guessed buffer is a failed digest or star activity at the bench,
+so the section says what is missing and where to find it rather than
+showing a plausible number. Methylation sensitivity *is* shown where it
+is known, because that is a reaction condition and it is in the curated
+data.
 
 ---
 

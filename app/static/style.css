@@ -1021,3 +1021,83 @@ body.no-record #banner { display: none; }
 }
 .banner-close:hover { opacity: 1; background: rgb(0 0 0 / 6%); }
 .banner-close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+
+/* ── enzyme dialog ───────────────────────────────────────────────── */
+
+.enzyme-dialog { max-width: 620px; }
+
+/* A cross, because that is the control people look for on a popup.
+   The feature dialog's wordy "Close" button predates this one; both
+   close on Escape, which is the shortcut that actually gets used. */
+.icon-close {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.icon-close:hover { background: var(--surface-2); color: var(--text); }
+.icon-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The two strands have to line up column for column or the stagger --
+   the one thing the picture exists to show -- is not visible. */
+.ed-diagram {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1.65;
+  letter-spacing: .08em;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.ed-site {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.ed-site:first-child { border-top: 0; }
+.ed-site .rl-head { grid-column: 1; }
+.ed-site .btn { grid-row: 1 / span 2; grid-column: 2; }
+
+.ed-context {
+  grid-column: 1;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.ctx-flank { color: var(--muted); }
+.ctx-site {
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.warn-line {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn-border);
+  border-radius: 0 6px 6px 0;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 13px;
+}
+
+/* The map says a double-click does something. */
+#map-holder .site-label { cursor: pointer; }
+#map-holder .site-label:hover { text-decoration: underline; }

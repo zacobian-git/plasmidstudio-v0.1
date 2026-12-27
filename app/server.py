@@ -298,6 +298,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(
                     api.ligate_json(SESSION.require(), query.get("enzymes", []))
                 )
+            if route == "/api/enzyme":
+                names = query.get("name", [])
+                if not names or not names[0]:
+                    raise ValueError("which enzyme?")
+                where = query.get("at", [""])[0]
+                return self._json(api.enzyme_detail_json(
+                    SESSION.require(), names[0],
+                    int(where) if where.isdigit() else None,
+                ))
             if route == "/api/goldengate":
                 return self._json(api.golden_gate_json(
                     SESSION.require(),
