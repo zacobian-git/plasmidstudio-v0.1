@@ -887,3 +887,215 @@ def mutagenesis_json(
             for design in designs
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# Pasted text
+# ---------------------------------------------------------------------------
+# Opening a pasted sequence is three questions, not one: which record (a
+# paste can hold several), is it circular, and is the program reading it
+# the way you meant. Answering them in one silent step is how the wrong
+# sequence ends up on screen under the right name, so the preview below
+# answers them out loud and the open is a separate call.
+
+
+def _component_json(record: Record, index: int, feature: Feature) -> dict[str, Any]:
+    """One line of the component list: what it is, where, and how big."""
+    data = feature_json(record, index, feature)
+    length = len(feature.span(record.seq))
+    bits = []
+    if feature.type:
+        bits.append(feature.type)
+    bits.append(f"{length:,} bp")
+    if feature.strand < 0:
+        bits.append("reverse strand")
+    data["detail"] = " · ".join(bits)
+    data["kind"] = "feature"
+    return data
+
+
+def _orf_components(record: Record, min_aa: int = 60,
+                    limit: int = 20) -> list[dict[str, Any]]:
+    """Open reading frames, as components.
+
+    A pasted FASTA carries no annotation, and the built-in library is
+    short elements only by design -- promoters, tags, RBSs -- so on a bare
+    paste it finds six-base motifs and nothing that looks like a gene.
+    The reading frames are what a person actually means by "what is in
+    this sequence", so they go in the list too, labelled as reading frames
+    rather than asserted as genes: the program found a run of codons, it
+    did not identify a protein.
+    """
+    from plasmid.orfs import find_orfs
+
+    try:
+        orfs = find_orfs(record, min_aa=min_aa)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for i, orf in enumerate(orfs[:limit]):
+        length = orf.end - orf.start
+        if length < 0:
+            length += len(record.seq)
+        out.append({
+            "index": i,
+            "kind": "orf",
+            "label": f"reading frame, {orf.aa_length:,} aa",
+            "type": "ORF",
+            "style": "gene",
+            "start": orf.start,
+            "end": orf.end,
+            "display_start": orf.start + 1,
+            "display_end": orf.end,
+            "strand": orf.strand,
+            "length": length,
+            "wraps_origin": orf.end < orf.start,
+            "detail": "ORF · {:,} bp · {:,} aa{}".format(
+                length, orf.aa_length,
+                " · reverse strand" if orf.strand < 0 else ""),
+        })
+    return out
+
+
+def paste_preview(text: str, annotate: bool = True) -> dict[str, Any]:
+    """What is in this paste, without opening anything.
+
+    Runs auto-annotation on each candidate so the component list is real
+    rather than a promise -- a pasted FASTA carries no features, so the
+    library is the only thing that can say what is in it, and saying
+    nothing would make the list look empty rather than unsearched.
+    """
+    from plasmid.annotate import annotate as run_annotate
+    from plasmid.io_fasta import read_pasted
+
+    records = read_pasted(text)
+    out = []
+    for i, record in enumerate(records):
+        if annotate:
+            try:
+                run_annotate(record, replace=True)
+            except Exception:  # noqa: BLE001
+                # A paste should open even when annotation cannot run on
+                # it. An empty component list is a worse answer than a
+                # partial one, but both beat a failed open.
+                pass
+        # Biggest first. Position order puts a six-base polyA signal at
+        # the head of the list and a two-kilobase reading frame at the
+        # bottom, which is exactly backwards for someone asking what is in
+        # a sequence they just pasted.
+        features = sorted(record.features,
+                          key=lambda f: -len(f.span(record.seq)))
+        components = [_component_json(record, j, f)
+                      for j, f in enumerate(features)]
+        components += _orf_components(record)
+        components.sort(key=lambda c: -c["length"])
+        out.append({
+            "index": i,
+            "name": record.seq.name,
+            "description": record.description,
+            "length": len(record.seq),
+            "gc_fraction": record.seq.gc_fraction,
+            "circular": record.seq.circular,
+            # Whether the topology was stated or merely assumed. A FASTA
+            # header can say [topology=circular]; bare bases cannot say
+            # anything, and the program should not pretend they did.
+            "topology_known": _topology_was_stated(text, record),
+            "components": components,
+            "feature_count": len(features),
+            "orf_count": sum(1 for c in components if c["kind"] == "orf"),
+        })
+    return {"records": out, "count": len(out)}
+
+
+def _topology_was_stated(text: str, record: Record) -> bool:
+    """Whether the paste said circular or linear, rather than defaulting."""
+    from plasmid.io_fasta import looks_like_fasta
+
+    if not looks_like_fasta(text):
+        return False
+    return record.seq.circular  # only ever set from an explicit header
+
+
+def open_pasted(text: str, index: int = 0, circular: bool | None = None):
+    """Build the chosen record from a paste, with the chosen topology."""
+    from plasmid.annotate import annotate as run_annotate
+    from plasmid.io_fasta import FastaError, read_pasted
+
+    records = read_pasted(text)
+    if not 0 <= index < len(records):
+        raise FastaError(
+            f"there is no sequence {index + 1} in that paste; it holds "
+            f"{len(records)}"
+        )
+    record = records[index]
+    if circular is not None and circular != record.seq.circular:
+        # DnaSeq carries its topology, so changing it means a new one.
+        # Built from `bases` rather than by mutating, because the features
+        # already placed on this record are in the same coordinates either
+        # way -- only the arithmetic that wraps the origin changes.
+        record.seq = DnaSeq(record.seq.bases, circular=circular,
+                            name=record.seq.name)
+    try:
+        run_annotate(record, replace=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return record
+
+
+# ---------------------------------------------------------------------------
+# Assembly
+# ---------------------------------------------------------------------------
+
+
+def _assembly_json(assembly) -> dict[str, Any]:
+    return {
+        "length": len(assembly),
+        "circular": assembly.circular,
+        "order": list(assembly.order),
+        "orientations": list(assembly.orientations),
+        "describe": str(assembly),
+    }
+
+
+def golden_gate_json(record: Record, enzyme: str = "BsaI") -> dict[str, Any]:
+    """One-pot assembly of this molecule's parts with a Type IIS enzyme."""
+    from plasmid.cloning import golden_gate
+
+    try:
+        products = golden_gate([record], enzyme=enzyme)
+    except (KeyError, ValueError) as exc:
+        return {"enzyme": enzyme, "error": str(exc), "products": []}
+    return {
+        "enzyme": enzyme,
+        "products": [_assembly_json(a) for a in products],
+        # Saying why nothing came back, rather than showing an empty list
+        # that reads as "this does not work".
+        "note": "" if products else (
+            f"no product: a Golden Gate reaction needs at least two parts "
+            f"whose {enzyme} sites face inward and leave matching 4-base "
+            f"overhangs. One molecule on its own rarely does."
+        ),
+    }
+
+
+def gibson_json(record: Record, enzymes: list[str],
+                min_overlap: int = 15) -> dict[str, Any]:
+    """Overlap assembly of the fragments this digest produces."""
+    from plasmid.cloning import gibson, restriction_fragments
+
+    enzyme_objs = _resolve(enzymes)
+    fragments = restriction_fragments(record.seq, enzyme_objs)
+    try:
+        products = gibson(fragments, min_overlap=min_overlap)
+    except (ValueError, TypeError) as exc:
+        return {"error": str(exc), "products": [], "fragments": len(fragments)}
+    return {
+        "fragments": len(fragments),
+        "min_overlap": min_overlap,
+        "products": [_assembly_json(a) for a in products],
+        "note": "" if products else (
+            f"no product: Gibson assembly joins fragments that already share "
+            f"at least {min_overlap} bases of sequence at their ends. "
+            f"Restriction fragments of one molecule usually do not."
+        ),
+    }

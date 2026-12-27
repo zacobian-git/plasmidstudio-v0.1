@@ -143,13 +143,62 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
     def test_the_favicon_is_inline_not_another_file_to_lose(self):
         self.assertIn('href="data:image/svg+xml', self.html)
 
-    def test_the_panel_sections_collapse(self):
-        self.assertGreaterEqual(self.html.count('<details class="section"'), 6)
-        self.assertEqual(self.html.count('<details class="section"'),
+    def test_every_details_is_closed(self):
+        self.assertEqual(self.html.count("<details"),
                          self.html.count("</details>"))
 
-    def test_the_sections_people_look_at_first_start_open(self):
-        self.assertIn('<details class="section" open>', self.html)
+    def test_the_panel_shows_one_tool_at_a_time(self):
+        """Collapsible sections became a tool picker.
+
+        Eight <details> open at once was a column you scrolled past
+        rather than a panel you read.  The requirement that replaced it
+        is stricter: exactly one pane is visible, and the rest carry
+        `hidden`, so the panel is never a list of things you are not
+        doing.
+        """
+        import re
+
+        tags = re.findall(r'<section class="tool-pane"[^>]*>', self.html)
+        self.assertGreaterEqual(len(tags), 8)
+        # Exactly one ships visible; the JS picks from there. If two did,
+        # the panel would be the scrolling column again on first load.
+        visible = [t for t in tags if "hidden" not in t]
+        self.assertEqual(len(visible), 1, f"visible on load: {visible}")
+
+    def test_every_tool_pane_has_a_menu_item_and_a_title(self):
+        """A pane nobody can open is a pane nobody will find."""
+        import re
+
+        panes = set(re.findall(r'<section class="tool-pane" data-tool="(\w+)"',
+                               self.html))
+        items = set(re.findall(r'role="menuitemradio" data-tool="(\w+)"',
+                               self.html))
+        self.assertEqual(panes, items)
+        titles = set(re.findall(r"^\s+(\w+): '", self.js, re.M))
+        self.assertTrue(panes <= titles | set(),
+                        f"no title for {panes - titles}")
+
+    def test_the_tools_that_were_unreachable_are_in_the_menu(self):
+        """Cut & ligate, PCR and the assemblies had no way in at all.
+
+        The engine implemented and tested every one of them; the
+        interface simply never called the routes.  This is the test that
+        says so out loud, so the next tool to be wired up is noticed
+        when it is not.
+        """
+        for tool in ("pcr", "cloning", "assembly"):
+            with self.subTest(tool=tool):
+                self.assertIn(f'data-tool="{tool}"', self.html)
+
+    def test_the_start_screen_offers_both_ways_in(self):
+        self.assertIn('id="start-open"', self.html)
+        self.assertIn('id="start-paste"', self.html)
+        self.assertIn('id="paste-text"', self.html)
+
+    def test_the_paste_flow_asks_about_topology(self):
+        """Bare bases cannot say circular or linear, so the program asks."""
+        self.assertIn('data-topology="circular"', self.html)
+        self.assertIn('data-topology="linear"', self.html)
 
     def test_the_markup_nests_correctly(self):
         """<details> replaced <div>; the closing tags had to follow."""

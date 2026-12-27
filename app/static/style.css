@@ -696,3 +696,328 @@ details.section > summary:focus-visible {
 }
 .trace-canvas svg { display: block; }
 .trace-canvas p { margin: 12px; }
+
+/* ═══════════════════════════════════════════════════════════════════
+   Start screen, paste flow, and the one-tool-at-a-time panel
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── the start screen ───────────────────────────────────────────── */
+
+.start-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  padding: 32px;
+  overflow: auto;
+}
+
+.start-inner { width: 100%; max-width: 560px; text-align: center; }
+
+.start-inner h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.start-lead {
+  margin: 0 0 22px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.start-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+/* One target each, big enough to read and to hit, with nothing in them
+   that is not the choice itself. */
+.start-card,
+.topo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .12s, box-shadow .12s, transform .12s;
+}
+
+.start-card:hover,
+.topo-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 2px 10px rgb(47 111 79 / 10%);
+  transform: translateY(-1px);
+}
+
+.start-card:focus-visible,
+.topo-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topo-card.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sc-icon { color: var(--accent); line-height: 0; }
+.topo-card > svg { color: var(--accent); }
+.sc-title { font-weight: 600; font-size: 14px; }
+.sc-sub { color: var(--muted); font-size: 12px; }
+.sc-sub code { font-size: 11px; }
+
+.start-foot { margin: 22px 0 0; color: var(--muted); font-size: 13px; }
+
+.linkish {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.linkish:hover { text-decoration-thickness: 2px; }
+
+/* ── the paste flow ─────────────────────────────────────────────── */
+
+.paste-screen {
+  display: flex;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  padding: 26px 32px 40px;
+  overflow: auto;
+}
+
+.paste-inner { width: 100%; max-width: 640px; }
+
+.paste-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.paste-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.paste-text {
+  width: 100%;
+  min-height: 190px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.paste-text:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.paste-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.paste-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.paste-h3 {
+  margin: 26px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+  color: var(--muted);
+}
+
+.paste-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 18px;
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+.paste-summary dt { color: var(--muted); }
+.paste-summary dd { margin: 0; }
+
+.paste-records { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+
+.paste-record {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.paste-record:hover { border-color: var(--accent); }
+.paste-record.on { border-color: var(--accent); background: var(--accent-soft); }
+.pr-name { font-weight: 600; }
+.pr-meta { font-size: 12px; white-space: nowrap; }
+
+.paste-components {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  max-height: 290px;
+  overflow: auto;
+}
+
+.paste-component {
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 13px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--surface-2);
+}
+.paste-component:last-child { border-bottom: 0; }
+
+.pc-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.pc-name { font-weight: 500; }
+.pc-detail { font-size: 12px; }
+.pc-where { font-size: 12px; font-family: var(--mono); white-space: nowrap; }
+
+.topo-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* ── one tool at a time ─────────────────────────────────────────── */
+
+.tool-pane { padding: 2px 0 6px; }
+
+.tool-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tool-form.stacked { flex-direction: column; align-items: stretch; }
+.tool-form label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.tool-form input[type="number"] { width: 6em; }
+.edit-bases.narrow { width: 6em; }
+
+#tool-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+}
+
+.result-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+.result-list li {
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.rl-head { font-weight: 600; font-size: 13px; }
+.rl-meta { font-size: 12px; margin-top: 2px; font-family: var(--mono); }
+
+@media (max-width: 720px) {
+  .start-cards, .topo-choice { grid-template-columns: 1fr; }
+}
+
+/* ── nothing open ───────────────────────────────────────────────── */
+/* The start screen is the whole canvas. Everything that describes a
+   molecule is hidden rather than shown empty, because an empty panel
+   reads as a broken one. */
+
+.layout.empty-state .panel-left,
+.layout.empty-state .panel-right,
+.layout.empty-state .tabs { display: none; }
+
+.layout.empty-state .panel-centre { grid-column: 1 / -1; }
+
+.layout.empty-state .panel-head {
+  border-bottom: 0;
+  background: transparent;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+body.no-record #banner { display: none; }
+
+/* One line, and a way to put it away. The note is worth reading; it is
+   not worth two lines above every map for the rest of the session. */
+#banner {
+  position: relative;
+  padding-right: 34px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.banner-close {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  opacity: .55;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.banner-close:hover { opacity: 1; background: rgb(0 0 0 / 6%); }
+.banner-close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }

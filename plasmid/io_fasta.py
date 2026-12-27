@@ -182,6 +182,73 @@ def read_fasta_file(path: str | Path) -> Record:
     return read_fasta(Path(path).read_text(encoding="utf-8", errors="replace"))
 
 
+# ---------------------------------------------------------------------------
+# Pasted text
+# ---------------------------------------------------------------------------
+# What a person pastes is usually not a file.  It is a block of bases with
+# no header at all, or a GenBank ORIGIN block complete with line numbers, or
+# a sequence that picked up spaces and line breaks on its way through three
+# other programs.  ``read_fasta`` rejects every one of those, correctly --
+# they are not FASTA -- and that left the commonest way of getting a
+# sequence into the program as the one way that did not work.
+
+#: Characters to drop before deciding whether a paste is a sequence: the
+#: line numbers of an ORIGIN block, and every kind of whitespace.  Nothing
+#: else, because a stray letter is a reason to stop and say so.
+_NOISE = re.compile(r"[\s\d]+")
+
+
+def looks_like_bare_sequence(text: str) -> bool:
+    """Whether this is nucleotides and nothing else.
+
+    Deliberately strict about letters and forgiving about layout: digits
+    and whitespace go, and what is left must be IUPAC.  A sequence with one
+    typo in it is not silently repaired -- it is refused with the character
+    named, because quietly dropping a letter shifts every coordinate after
+    it and nothing downstream can tell.
+    """
+    body = _NOISE.sub("", text)
+    if not body:
+        return False
+    upper = body.upper()
+    if set(upper) & _PROTEIN_ONLY:
+        return False
+    return set(upper) <= set(IUPAC)
+
+
+def read_pasted(text: str, name: str = "pasted sequence") -> list[Record]:
+    """Read whatever someone pasted: FASTA, multi-FASTA, or bare bases.
+
+    Always returns a list, even of one, because the caller has to handle
+    the multi-record case anyway and an API that sometimes returns a list
+    is an API every caller gets wrong once.
+    """
+    if not text or not text.strip():
+        raise FastaError("nothing was pasted")
+    if looks_like_fasta(text):
+        return read_fasta_records(text)
+    body = _NOISE.sub("", text)
+    if not body:
+        raise FastaError("that is only whitespace and numbers")
+    upper = body.upper()
+    if set(upper) & _PROTEIN_ONLY:
+        bad = "".join(sorted(set(upper) & _PROTEIN_ONLY))
+        raise FastaError(
+            f"this looks like protein, not DNA (it contains {bad}); "
+            f"this program works on nucleotide sequences"
+        )
+    unknown = sorted(set(upper) - set(IUPAC))
+    if unknown:
+        shown = ", ".join(repr(c) for c in unknown[:6])
+        raise FastaError(
+            f"not a sequence: found {shown} where only A, C, G, T and the "
+            f"IUPAC ambiguity codes belong. If this is a FASTA file, it "
+            f"needs a '>' header line."
+        )
+    return [Record(DnaSeq(body, circular=False, name=name),
+                   description="pasted")]
+
+
 def _header_for(record: Record) -> str:
     parts = [record.name or "sequence"]
     if record.description:

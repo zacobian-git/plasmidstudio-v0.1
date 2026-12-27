@@ -298,6 +298,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(
                     api.ligate_json(SESSION.require(), query.get("enzymes", []))
                 )
+            if route == "/api/goldengate":
+                return self._json(api.golden_gate_json(
+                    SESSION.require(),
+                    (query.get("enzyme", ["BsaI"])[0] or "BsaI"),
+                ))
+            if route == "/api/gibson":
+                return self._json(api.gibson_json(
+                    SESSION.require(),
+                    query.get("enzymes", []),
+                    max(8, min(int(query.get("min_overlap", ["15"])[0]), 200)),
+                ))
             if route == "/api/demo":
                 record = _demo_record()
                 SESSION.set(record, "demo")
@@ -312,6 +323,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
         try:
+            if route == "/api/paste/preview":
+                payload = json.loads(
+                    self._read_body().decode("utf-8", errors="replace"))
+                return self._json(api.paste_preview(payload.get("text", "")))
+            if route == "/api/paste/open":
+                payload = json.loads(
+                    self._read_body().decode("utf-8", errors="replace"))
+                circular = payload.get("circular")
+                record = api.open_pasted(
+                    payload.get("text", ""),
+                    int(payload.get("index", 0)),
+                    None if circular is None else bool(circular),
+                )
+                SESSION.set(record, payload.get("name") or record.seq.name)
+                return self._json(api.record_json(record))
             if route == "/api/open":
                 raw = self._read_body().decode("utf-8", errors="replace")
                 payload = json.loads(raw)

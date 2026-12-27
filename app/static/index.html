@@ -19,6 +19,7 @@
       <button class="menu-title" aria-haspopup="true" aria-expanded="false">File</button>
       <ul class="menu-list" role="menu">
         <li><button id="btn-open" role="menuitem">Open sequence file…<kbd>Ctrl O</kbd></button></li>
+        <li><button id="btn-paste" role="menuitem">Paste a sequence…<kbd>Ctrl V</kbd></button></li>
         <li><button id="btn-demo" role="menuitem">Load demo plasmid</button></li>
         <li class="sep" role="separator"></li>
         <li><button id="btn-export" role="menuitem" disabled>Export GenBank…<kbd>Ctrl S</kbd></button></li>
@@ -68,6 +69,25 @@
       </ul>
     </div>
 
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
+      <ul class="menu-list" role="menu">
+        <li><button class="checkable" role="menuitemradio" data-tool="digest">Restriction digest</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="gel">Virtual gel</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="primers">Primer design</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="pcr">PCR product</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="mutagenesis">Mutagenesis primers</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="cloning">Cut &amp; ligate</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="assembly">Golden Gate &amp; Gibson</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="orfs">Open reading frames</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="edit">Edit sequence</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="clone">Clone check</button></li>
+      </ul>
+    </div>
+
     <button id="btn-about" class="menu-title">About</button>
   </nav>
 
@@ -108,10 +128,114 @@
       <span id="record-title" class="muted"></span>
     </div>
 
-    <div id="map-holder" class="map-holder">
-      <div class="empty">
-        <p>No sequence open.</p>
-        <p class="muted">Open a GenBank file, or load the demo plasmid.</p>
+    <div id="map-holder" class="map-holder" hidden></div>
+
+    <!-- Shown whenever nothing is open. Two ways in, stated as two
+         choices rather than as a sentence about a menu nobody opened. -->
+    <div id="start-screen" class="start-screen">
+      <div class="start-inner">
+        <h2>Open a sequence</h2>
+        <p class="start-lead">Everything stays on this machine.</p>
+        <div class="start-cards">
+          <button id="start-open" class="start-card">
+            <span class="sc-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none"
+                   stroke="currentColor" stroke-width="1.6"
+                   stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              </svg>
+            </span>
+            <span class="sc-title">Open a file</span>
+            <span class="sc-sub">GenBank, FASTA, or SnapGene <code>.dna</code></span>
+          </button>
+          <button id="start-paste" class="start-card">
+            <span class="sc-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none"
+                   stroke="currentColor" stroke-width="1.6"
+                   stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 4h6v3H9z"/>
+                <path d="M9 5.5H6a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-3"/>
+                <path d="M8.5 11h7M8.5 14h7M8.5 17h4"/>
+              </svg>
+            </span>
+            <span class="sc-title">Paste a sequence</span>
+            <span class="sc-sub">FASTA, or just the bases</span>
+          </button>
+        </div>
+        <p class="start-foot">
+          New here? <button id="start-demo" class="linkish">Load the demo plasmid</button>
+        </p>
+      </div>
+    </div>
+
+    <!-- Paste, then look at what arrived, then choose its topology.
+         Three questions answered out loud instead of one silent guess. -->
+    <div id="paste-screen" class="paste-screen" hidden>
+      <div class="paste-inner">
+
+        <div id="paste-step-1" class="paste-step">
+          <div class="paste-head">
+            <h2>Paste a sequence</h2>
+            <button id="paste-cancel" class="btn ghost small">Cancel</button>
+          </div>
+          <p class="start-lead">
+            FASTA, several FASTA records, or plain bases. Line numbers and
+            spaces are ignored, so a block copied out of GenBank works too.
+          </p>
+          <textarea id="paste-text" class="paste-text" spellcheck="false"
+                    placeholder="&gt;my plasmid&#10;ATGAAACGCATTAGCACCACC…"></textarea>
+          <div class="paste-actions">
+            <span id="paste-stat" class="muted"></span>
+            <button id="paste-read" class="btn primary" disabled>Read sequence</button>
+          </div>
+          <p id="paste-error" class="paste-error" hidden></p>
+        </div>
+
+        <div id="paste-step-2" class="paste-step" hidden>
+          <div class="paste-head">
+            <h2 id="paste-title">What was found</h2>
+            <button id="paste-back" class="btn ghost small">Back</button>
+          </div>
+
+          <div id="paste-choice" class="paste-choice" hidden>
+            <p class="start-lead">That paste holds more than one sequence. Pick one.</p>
+            <ul id="paste-records" class="paste-records"></ul>
+          </div>
+
+          <dl id="paste-summary" class="paste-summary"></dl>
+
+          <h3 class="paste-h3">Components found
+            <span id="paste-count" class="muted"></span></h3>
+          <p class="start-lead" id="paste-components-note"></p>
+          <ul id="paste-components" class="paste-components"></ul>
+
+          <h3 class="paste-h3">Is this molecule circular or linear?</h3>
+          <p class="start-lead" id="paste-topology-note"></p>
+          <div class="topo-choice">
+            <button class="topo-card" data-topology="circular">
+              <svg viewBox="0 0 48 48" width="40" height="40" fill="none"
+                   stroke="currentColor" stroke-width="2.4">
+                <circle cx="24" cy="24" r="15"/>
+              </svg>
+              <span class="sc-title">Circular</span>
+              <span class="sc-sub">a plasmid</span>
+            </button>
+            <button class="topo-card" data-topology="linear">
+              <svg viewBox="0 0 48 48" width="40" height="40" fill="none"
+                   stroke="currentColor" stroke-width="2.4"
+                   stroke-linecap="round">
+                <path d="M7 24h34"/>
+              </svg>
+              <span class="sc-title">Linear</span>
+              <span class="sc-sub">a fragment or PCR product</span>
+            </button>
+          </div>
+          <div class="paste-actions">
+            <span id="paste-topology-chosen" class="muted"></span>
+            <button id="paste-open" class="btn primary" disabled>Open the map</button>
+          </div>
+        </div>
+
       </div>
     </div>
 
@@ -134,88 +258,133 @@
 
   <!-- ── right: details ────────────────────────────────────────── -->
   <aside class="panel panel-right">
-    <div class="panel-head"><h2>Details</h2></div>
+    <div class="panel-head">
+      <h2 id="tool-title">Digest</h2>
+      <button id="tool-menu-hint" class="btn ghost small"
+              title="Every tool lives in the Tools menu">Tools ▾</button>
+    </div>
     <div id="summary" class="summary"></div>
 
-    <details class="section" open>
-      <summary><h3>Digest</h3></summary>
-      <div id="digest" class="digest"><p class="muted">Select enzymes.</p></div>
-    </details>
+    <!-- One tool at a time. Eight panes open at once was a column you
+         scrolled past rather than a panel you read; the Tools menu picks
+         which one is in front of you. -->
+    <div id="tool-panes">
 
-    <details class="section">
-      <summary><h3>Virtual gel</h3></summary>
-      <div id="gel" class="gel"></div>
-    </details>
+      <section class="tool-pane" data-tool="digest">
+        <div id="digest" class="digest"><p class="muted">Select enzymes on the left.</p></div>
+      </section>
 
-    <details class="section">
-      <summary><h3>Primers</h3></summary>
-      <div class="primer-form">
-        <label>from <input id="primer-start" type="number" min="1" value="1"></label>
-        <label>to <input id="primer-end" type="number" min="1" value="500"></label>
-        <button id="btn-design" class="btn ghost small" disabled>Design</button>
-      </div>
-      <div id="primer-results"></div>
-    </details>
+      <section class="tool-pane" data-tool="gel" hidden>
+        <div id="gel" class="gel"></div>
+      </section>
 
-    <details class="section">
-      <summary><h3>Edit sequence</h3></summary>
-      <p id="selection-readout" class="muted hint">Nothing selected.</p>
-      <div class="primer-form">
-        <select id="edit-op" aria-label="Edit operation">
-          <option value="insert">Insert</option>
-          <option value="delete">Delete</option>
-          <option value="replace">Replace</option>
-        </select>
-        <label>from <input id="edit-start" type="number" min="1" value="1"></label>
-        <label id="edit-end-label">to <input id="edit-end" type="number" min="1" value="1"></label>
-      </div>
-      <div class="primer-form">
-        <input id="edit-bases" class="edit-bases" placeholder="bases to insert">
-        <button id="btn-edit" class="btn ghost small" disabled>Apply</button>
-      </div>
-      <div id="edit-results"></div>
-    </details>
+      <section class="tool-pane" data-tool="primers" hidden>
+        <div class="tool-form">
+          <label>from <input id="primer-start" type="number" min="1" value="1"></label>
+          <label>to <input id="primer-end" type="number" min="1" value="500"></label>
+          <button id="btn-design" class="btn ghost small" disabled>Design</button>
+        </div>
+        <div id="primer-results"></div>
+      </section>
 
-    <details class="section">
-      <summary><h3>Mutagenesis primers</h3></summary>
-      <div class="primer-form">
-        <select id="mut-kind" aria-label="Kind of change">
-          <option value="substitution">Change</option>
-          <option value="insertion">Insert</option>
-          <option value="deletion">Delete</option>
-        </select>
-        <label>at <input id="mut-start" type="number" min="1" value="1"></label>
-        <label id="mut-end-label" hidden>to <input id="mut-end" type="number" min="1" value="1"></label>
-      </div>
-      <div class="primer-form">
-        <input id="mut-bases" class="edit-bases" placeholder="new bases">
-        <select id="mut-strategy" aria-label="Strategy">
-          <option value="back_to_back">Back-to-back</option>
-          <option value="overlapping">Overlapping</option>
-        </select>
-        <button id="btn-mutagenesis" class="btn ghost small" disabled>Design</button>
-      </div>
-      <div id="mut-results"></div>
-    </details>
+      <section class="tool-pane" data-tool="pcr" hidden>
+        <p class="hint muted">Predicts every product this pair can make on
+          the open molecule, not only the one you meant.</p>
+        <div class="tool-form stacked">
+          <input id="pcr-forward" class="edit-bases" spellcheck="false"
+                 placeholder="forward primer, 5'&rarr;3'">
+          <input id="pcr-reverse" class="edit-bases" spellcheck="false"
+                 placeholder="reverse primer, 5'&rarr;3'">
+          <button id="btn-pcr" class="btn ghost small" disabled>Predict</button>
+        </div>
+        <div id="pcr-results"><p class="muted">No primers entered.</p></div>
+      </section>
 
-    <details class="section">
-      <summary><h3>Open reading frames</h3></summary>
-      <div class="primer-form">
-        <label>at least <input id="orf-min-aa" type="number" min="1" value="50"
-                               style="width:4.5em"> aa</label>
-        <label title="GTG and TTG initiate in bacteria, but most hits are noise">
-          <input id="orf-alt-starts" type="checkbox"> GTG/TTG too</label>
-        <button id="btn-orfs" class="btn ghost small" disabled>Find</button>
-      </div>
-      <div id="orf-results"><p class="muted">Not searched yet.</p></div>
-    </details>
+      <section class="tool-pane" data-tool="mutagenesis" hidden>
+        <div class="tool-form">
+          <select id="mut-kind" aria-label="Kind of change">
+            <option value="substitution">Change</option>
+            <option value="insertion">Insert</option>
+            <option value="deletion">Delete</option>
+          </select>
+          <label>at <input id="mut-start" type="number" min="1" value="1"></label>
+          <label id="mut-end-label" hidden>to <input id="mut-end" type="number" min="1" value="1"></label>
+        </div>
+        <div class="tool-form">
+          <input id="mut-bases" class="edit-bases" placeholder="new bases">
+          <select id="mut-strategy" aria-label="Strategy">
+            <option value="back_to_back">Back-to-back</option>
+            <option value="overlapping">Overlapping</option>
+          </select>
+          <button id="btn-mutagenesis" class="btn ghost small" disabled>Design</button>
+        </div>
+        <div id="mut-results"></div>
+      </section>
 
-    <details class="section" open>
-      <summary><h3>Clone check</h3></summary>
-      <div id="clone-results"><p class="muted">No traces loaded.</p></div>
-    </details>
+      <section class="tool-pane" data-tool="cloning" hidden>
+        <p class="hint muted">Cuts with the enzymes selected on the left,
+          then tries to ligate the pieces back together.</p>
+        <div class="tool-form">
+          <button id="btn-fragments" class="btn ghost small" disabled>Cut</button>
+          <button id="btn-ligate" class="btn ghost small" disabled>Cut and ligate</button>
+        </div>
+        <div id="cloning-results"><p class="muted">Nothing cut yet.</p></div>
+      </section>
 
-    <details class="section" open>
+      <section class="tool-pane" data-tool="assembly" hidden>
+        <div class="tool-form">
+          <label>Golden Gate with
+            <input id="gg-enzyme" class="edit-bases narrow" value="BsaI"
+                   spellcheck="false"></label>
+          <button id="btn-goldengate" class="btn ghost small" disabled>Assemble</button>
+        </div>
+        <div class="tool-form">
+          <label>Gibson, overlap &ge;
+            <input id="gib-overlap" type="number" min="8" max="200" value="15"
+                   style="width:4.5em"> bp</label>
+          <button id="btn-gibson" class="btn ghost small" disabled>Assemble</button>
+        </div>
+        <div id="assembly-results"><p class="muted">Not assembled yet.</p></div>
+      </section>
+
+      <section class="tool-pane" data-tool="orfs" hidden>
+        <div class="tool-form">
+          <label>at least <input id="orf-min-aa" type="number" min="1" value="50"
+                                 style="width:4.5em"> aa</label>
+          <label title="GTG and TTG initiate in bacteria, but most hits are noise">
+            <input id="orf-alt-starts" type="checkbox"> GTG/TTG too</label>
+          <button id="btn-orfs" class="btn ghost small" disabled>Find</button>
+        </div>
+        <div id="orf-results"><p class="muted">Not searched yet.</p></div>
+      </section>
+
+      <section class="tool-pane" data-tool="edit" hidden>
+        <p id="selection-readout" class="muted hint">Nothing selected.</p>
+        <div class="tool-form">
+          <select id="edit-op" aria-label="Edit operation">
+            <option value="insert">Insert</option>
+            <option value="delete">Delete</option>
+            <option value="replace">Replace</option>
+          </select>
+          <label>from <input id="edit-start" type="number" min="1" value="1"></label>
+          <label id="edit-end-label">to <input id="edit-end" type="number" min="1" value="1"></label>
+        </div>
+        <div class="tool-form">
+          <input id="edit-bases" class="edit-bases" placeholder="bases to insert">
+          <button id="btn-edit" class="btn ghost small" disabled>Apply</button>
+        </div>
+        <div id="edit-results"></div>
+      </section>
+
+      <section class="tool-pane" data-tool="clone" hidden>
+        <p class="hint muted">Open <code>.ab1</code> reads from the File menu,
+          then the differences appear here.</p>
+        <div id="clone-results"><p class="muted">No traces loaded.</p></div>
+      </section>
+
+    </div>
+
+    <details class="section" id="features-section" open>
       <summary><h3>Features</h3></summary>
       <p class="muted hint">Click to select, double-click for the sequence.
          In the Sequence view, click to place a cursor, drag to select, and

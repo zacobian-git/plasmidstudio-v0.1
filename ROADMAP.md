@@ -362,6 +362,29 @@ Two more found and fixed while in there:
   time, which is how people learn to ignore the console. It asks
   `/api/about` first, which answers 200 either way.
 
+## The interface audit
+
+Every engine capability was checked against what the interface could
+reach. Three were implemented, tested, and unreachable:
+
+- **`/api/pcr`, `/api/fragments` and `/api/ligate`** had routes and no
+  caller. That is the cut-pick-ligate workflow, which is most of what a
+  cloning program is for.
+- **`golden_gate` and `gibson`** had no route at all. Both are covered by
+  passing tests in `tests/test_cloning.py`; neither had ever been called
+  from outside them.
+- **A pasted sequence with no `>` header** was refused as not-FASTA,
+  which it is. That left the commonest way of getting a sequence into the
+  program as the one way that did not work. `read_fasta` also refuses a
+  multi-FASTA, correctly and with a clear message, and then offered no
+  way to pick one of the records it had already parsed.
+
+All are wired up now, behind the Tools menu and the new start screen.
+The lesson worth keeping: a feature with tests is not a feature anyone
+can use, and the test suite cannot tell the difference. The check that
+found these was a dozen lines of grep comparing routes against callers,
+and it is the sort of thing worth running before declaring a release.
+
 ## Still open
 
 - `find_orfs` is the one thing that did not get faster in the

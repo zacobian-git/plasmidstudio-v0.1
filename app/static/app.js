@@ -105,14 +105,22 @@ async function loadEnzymes() {
     // of them. The curated entries were typed by a person and then checked
     // against REBASE. The generated ones were read out of REBASE by a
     // parser: no transcription step to get wrong, but no human review and
-    // no methylation data either. Say which is which.
+    // no methylation data either. Say which is which -- but in one line,
+    // with the rest on hover and in About. Provenance earns a sentence at
+    // the top of the window, not a paragraph above every map.
     banner.className = 'banner ok';
     banner.innerHTML =
-      `<strong>${data.curated_total}</strong> enzymes hand-curated and ` +
-      `checked against <strong>${data.validated_against}</strong>; the other ` +
-      `<strong>${data.total - data.curated_total}</strong> read directly ` +
-      `from <strong>${data.expanded_source}</strong> and not reviewed by ` +
-      `hand. Methylation sensitivity is recorded for the curated set only.`;
+      `<strong>${data.curated_total}</strong> enzymes checked against ` +
+      `<strong>${data.validated_against}</strong>, ` +
+      `<strong>${data.total - data.curated_total}</strong> read from it ` +
+      `and not reviewed by hand.`;
+    banner.title =
+      `${data.curated_total} entries were typed by hand and then verified `
+      + `against ${data.validated_against}. The other `
+      + `${data.total - data.curated_total} were read straight out of `
+      + `${data.expanded_source} by tools/build_enzyme_table.py: no `
+      + `transcription step to get wrong, but no human review, and no `
+      + `methylation sensitivity -- that is recorded for the curated set only.`;
   } else {
     banner.className = 'banner ok';
     banner.innerHTML =
@@ -120,6 +128,18 @@ async function loadEnzymes() {
       `<strong>${data.validated_against}</strong>. ` +
       `Re-run <code>tools/validate_enzymes.py</code> against a newer release ` +
       `before work that matters.`;
+  }
+  if (!banner.querySelector('.banner-close')) {
+    const close = document.createElement('button');
+    close.className = 'banner-close';
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Hide this note');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', () => {
+      banner.hidden = true;
+      $('layout').classList.remove('has-banner');
+    });
+    banner.append(close);
   }
   banner.hidden = false;
   $('layout').classList.add('has-banner');
@@ -225,6 +245,9 @@ function applyPreset(preset) {
 function adoptRecord(record) {
   state.record = record;
   state.selectedFeature = null;
+  // Whatever route got us here -- file, paste, demo, or a reload that
+  // found the server still holding one -- the start screen is done.
+  if (typeof hideStart === 'function') hideStart();
   $('record-title').textContent =
     `${record.name} · ${bp(record.length)} bp · ${record.circular ? 'circular' : 'linear'}`;
   $('primer-end').value = Math.min(500, record.length);
@@ -1304,6 +1327,8 @@ function syncMenuState() {
     'mi-set-origin': open && state.record.circular,
     'mi-flip': open, 'mi-undo': state.canUndo,
     'btn-traces': open, 'btn-close': open,
+    'btn-pcr': open, 'btn-fragments': open, 'btn-ligate': open,
+    'btn-goldengate': open, 'btn-gibson': open,
     'btn-annotate': open, 'btn-design': open,
     'mi-copy-seq': open, 'mi-copy-rc': open,
     'mi-copy-feature': picked, 'mi-feature-seq': picked, 'mi-deselect': picked,
@@ -1414,14 +1439,14 @@ async function closeRecord() {
   state.selectedFeature = null;
   state.counts = {};
   $('record-title').textContent = '';
-  $('map-holder').innerHTML =
-    '<div class="empty"><p>No sequence open.</p>'
-    + '<p class="muted">Open a GenBank file, or load the demo plasmid.</p></div>';
-  $('map-holder').hidden = false;
-  $('sequence-holder').hidden = true;
+  $('map-holder').innerHTML = '';
+  showStart();
   $('summary').innerHTML = '';
   $('feature-list').innerHTML = '';
-  $('digest').innerHTML = '<p class="muted">Select enzymes.</p>';
+  $('digest').innerHTML = '<p class="muted">Select enzymes on the left.</p>';
+  $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
+  $('cloning-results').innerHTML = '<p class="muted">Nothing cut yet.</p>';
+  $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
   $('gel').innerHTML = '';
   $('primer-results').innerHTML = '';
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
@@ -2282,3 +2307,494 @@ async function boot() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+/* ═══════════════════════════════════════════════════════════════════
+   Start screen, paste flow, and the Tools menu
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── which tool is in front of you ──────────────────────────────── */
+
+const TOOL_TITLES = {
+  digest: 'Restriction digest',
+  gel: 'Virtual gel',
+  primers: 'Primer design',
+  pcr: 'PCR product',
+  mutagenesis: 'Mutagenesis primers',
+  cloning: 'Cut & ligate',
+  assembly: 'Golden Gate & Gibson',
+  orfs: 'Open reading frames',
+  edit: 'Edit sequence',
+  clone: 'Clone check',
+};
+
+state.tool = 'digest';
+
+function showTool(name) {
+  if (!TOOL_TITLES[name]) return;
+  state.tool = name;
+  $('tool-title').textContent = TOOL_TITLES[name];
+  for (const pane of document.querySelectorAll('.tool-pane')) {
+    pane.hidden = pane.dataset.tool !== name;
+  }
+  for (const item of document.querySelectorAll('[data-tool]')) {
+    item.classList.toggle('on', item.dataset.tool === name);
+  }
+  // Opening a tool should also reveal the panel it lives in; picking
+  // "Primer design" and seeing nothing happen is worse than no menu.
+  if (!state.panels.right) { state.panels.right = true; applyPanels(); }
+  saveUiState();
+}
+
+/* ── the start screen ───────────────────────────────────────────── */
+
+function setEmptyState(empty) {
+  // With nothing open, a 652-row enzyme list, an empty tool panel and a
+  // provenance banner about a table nobody is using are all answers to
+  // questions the person has not asked yet. The canvas is the choice.
+  $('layout').classList.toggle('empty-state', empty);
+  // On the body, not on the banner: renderBanner() assigns className
+  // wholesale, so a class set here would be wiped the next time the
+  // enzyme catalogue loaded.
+  document.body.classList.toggle('no-record', empty);
+}
+
+function showStart() {
+  setEmptyState(true);
+  $('start-screen').hidden = false;
+  $('paste-screen').hidden = true;
+  $('map-holder').hidden = true;
+  $('sequence-holder').hidden = true;
+  $('trace-holder').hidden = true;
+}
+
+function hideStart() {
+  setEmptyState(false);
+  $('start-screen').hidden = true;
+  $('paste-screen').hidden = true;
+}
+
+/* ── the paste flow ─────────────────────────────────────────────── */
+
+// What the user pasted and what the server made of it. Kept here rather
+// than re-sent and re-parsed on every click: the preview and the open
+// must agree about which record index means which sequence, and the only
+// way to be sure is for both to work from the same text.
+const paste = { text: '', records: [], chosen: 0, circular: null };
+
+function openPaste() {
+  hideStart();
+  setEmptyState(!state.record);
+  $('start-screen').hidden = true;
+  $('paste-screen').hidden = false;
+  $('paste-step-1').hidden = false;
+  $('paste-step-2').hidden = true;
+  $('paste-error').hidden = true;
+  $('paste-text').focus();
+  updatePasteStat();
+}
+
+function closePaste() {
+  if (state.record) {
+    hideStart();
+    renderView();
+  } else {
+    showStart();
+  }
+}
+
+function updatePasteStat() {
+  const text = $('paste-text').value;
+  // Count only what would survive the parse, so the number shown is the
+  // number of bases you will get, not the number of characters you have.
+  const bases = text.replace(/^>.*$/gm, '').replace(/[\s\d]+/g, '').length;
+  $('paste-stat').textContent = text.trim()
+    ? `${bp(bases)} base${bases === 1 ? '' : 's'}`
+    : '';
+  $('paste-read').disabled = !text.trim();
+}
+
+async function readPaste() {
+  const text = $('paste-text').value;
+  const button = $('paste-read');
+  button.disabled = true;
+  button.textContent = 'Reading…';
+  $('paste-error').hidden = true;
+  try {
+    const data = await postJSON('/api/paste/preview', { text });
+    paste.text = text;
+    paste.records = data.records;
+    paste.chosen = 0;
+    paste.circular = null;
+    renderPasteReview();
+    $('paste-step-1').hidden = true;
+    $('paste-step-2').hidden = false;
+  } catch (err) {
+    const box = $('paste-error');
+    box.textContent = err.message;
+    box.hidden = false;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Read sequence';
+    updatePasteStat();
+  }
+}
+
+function renderPasteReview() {
+  const record = paste.records[paste.chosen];
+  if (!record) return;
+
+  // The chooser only when there is a choice to make.
+  const choice = $('paste-choice');
+  choice.hidden = paste.records.length < 2;
+  if (paste.records.length > 1) {
+    const list = $('paste-records');
+    list.innerHTML = '';
+    paste.records.forEach((r, i) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.className = 'paste-record' + (i === paste.chosen ? ' on' : '');
+      button.innerHTML =
+        `<span class="pr-name"></span><span class="pr-meta muted"></span>`;
+      button.querySelector('.pr-name').textContent = r.name;
+      button.querySelector('.pr-meta').textContent =
+        `${bp(r.length)} bp · ${(r.gc_fraction * 100).toFixed(1)}% GC`
+        + ` · ${r.components.length} component${r.components.length === 1 ? '' : 's'}`;
+      button.addEventListener('click', () => {
+        paste.chosen = i;
+        paste.circular = null;
+        renderPasteReview();
+      });
+      li.append(button);
+      list.append(li);
+    });
+  }
+
+  $('paste-title').textContent = record.name;
+  const dl = $('paste-summary');
+  dl.innerHTML = '';
+  const rows = [
+    ['Length', `${bp(record.length)} bp`],
+    ['GC content', `${(record.gc_fraction * 100).toFixed(1)}%`],
+    ['Annotated features', String(record.feature_count)],
+    ['Reading frames', String(record.orf_count)],
+  ];
+  if (record.description) rows.splice(1, 0, ['Description', record.description]);
+  for (const [k, v] of rows) {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    dl.append(dt, dd);
+  }
+
+  renderPasteComponents(record);
+
+  // Topology: pre-select only when the paste actually said so. A FASTA
+  // header can carry [topology=circular]; bare bases cannot, and guessing
+  // on their behalf is how a linear fragment gets drawn as a plasmid.
+  paste.circular = record.topology_known ? record.circular : paste.circular;
+  $('paste-topology-note').textContent = record.topology_known
+    ? 'The FASTA header said circular, so that is pre-selected. Change it if it is wrong.'
+    : 'Nothing in the paste says which this is, so there is no default. Pick one.';
+  for (const card of document.querySelectorAll('.topo-card')) {
+    const isCircular = card.dataset.topology === 'circular';
+    card.classList.toggle('on', paste.circular !== null
+      && paste.circular === isCircular);
+  }
+  $('paste-topology-chosen').textContent = paste.circular === null
+    ? 'Choose circular or linear to continue.'
+    : `Will open as ${paste.circular ? 'circular' : 'linear'}.`;
+  $('paste-open').disabled = paste.circular === null;
+}
+
+function renderPasteComponents(record) {
+  const list = $('paste-components');
+  list.innerHTML = '';
+  $('paste-count').textContent = record.components.length
+    ? `· ${record.components.length}` : '';
+
+  if (!record.components.length) {
+    $('paste-components-note').textContent =
+      'Nothing recognised. The built-in library holds short elements only '
+      + '— promoters, tags, RBSs — and no reading frame reached 60 amino '
+      + 'acids, so there is nothing to list. The sequence opens all the same.';
+    return;
+  }
+  $('paste-components-note').textContent =
+    'Found by the built-in library and by reading frames, largest first. '
+    + 'A reading frame is a run of codons, not an identified gene.';
+
+  for (const c of record.components) {
+    const li = document.createElement('li');
+    li.className = 'paste-component';
+    const dot = document.createElement('span');
+    dot.className = `pc-dot style-${c.style || 'misc'}`;
+    const name = document.createElement('span');
+    name.className = 'pc-name';
+    name.textContent = c.label;
+    const detail = document.createElement('span');
+    detail.className = 'pc-detail muted';
+    detail.textContent = c.detail;
+    const where = document.createElement('span');
+    where.className = 'pc-where muted';
+    where.textContent = c.wraps_origin
+      ? `${bp(c.display_start)}…${bp(c.display_end)} (wraps)`
+      : `${bp(c.display_start)}…${bp(c.display_end)}`;
+    li.append(dot, name, detail, where);
+    list.append(li);
+  }
+}
+
+async function openPasted() {
+  const button = $('paste-open');
+  button.disabled = true;
+  button.textContent = 'Opening…';
+  try {
+    const record = await postJSON('/api/paste/open', {
+      text: paste.text,
+      index: paste.chosen,
+      circular: paste.circular,
+    });
+    clearEditLog();
+    hideStart();
+    adoptRecord(record);
+    // A circular molecule wants the circular map; a linear one does not.
+    await setView(paste.circular ? 'circular' : 'linear');
+    await refreshAnalysis();
+    toast(`${record.name} · ${bp(record.length)} bp`);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Open the map';
+  }
+}
+
+/* ── PCR ────────────────────────────────────────────────────────── */
+
+async function runPcr() {
+  const forward = $('pcr-forward').value.trim();
+  const reverse = $('pcr-reverse').value.trim();
+  const box = $('pcr-results');
+  if (!forward || !reverse) {
+    box.innerHTML = '<p class="muted">Enter both primers.</p>';
+    return;
+  }
+  box.innerHTML = '<p class="muted">Predicting…</p>';
+  try {
+    const data = await getJSON(
+      `/api/pcr?forward=${encodeURIComponent(forward)}`
+      + `&reverse=${encodeURIComponent(reverse)}`);
+    renderPcr(data);
+  } catch (err) {
+    box.innerHTML = '';
+    box.append(warnBlock(err.message));
+  }
+}
+
+function renderPcr(data) {
+  const box = $('pcr-results');
+  box.innerHTML = '';
+  const products = data.products || [];
+  if (!products.length) {
+    box.innerHTML =
+      '<p class="muted">No product. Neither primer pair binds in an '
+      + 'orientation that would amplify anything on this molecule.</p>';
+    return;
+  }
+  // More than one band is the thing worth knowing, so say it first.
+  if (products.length > 1) {
+    box.append(warnBlock(
+      `${products.length} products. A PCR that makes more than one band `
+      + `gives a smear or the wrong insert, whichever you were less `
+      + `expecting.`));
+  }
+  const ul = document.createElement('ul');
+  ul.className = 'result-list';
+  products.forEach((p, i) => {
+    const li = document.createElement('li');
+    const head = document.createElement('div');
+    head.className = 'rl-head';
+    head.textContent = `${bp(p.length)} bp`;
+    const meta = document.createElement('div');
+    meta.className = 'rl-meta muted';
+    meta.textContent =
+      `${bp(p.display_start ?? p.start + 1)}…${bp(p.display_end ?? p.end)}`
+      + (i === 0 ? ' · largest' : '');
+    li.append(head, meta);
+    ul.append(li);
+  });
+  box.append(ul);
+}
+
+/** One fragment end, in the terms you would use to plan a ligation. */
+function endLabel(end) {
+  if (!end) return 'blunt';
+  const by = end.enzyme ? ` (${end.enzyme})` : '';
+  if (!end.overhang) return `blunt${by}`;
+  const kind = end.kind === 3 || end.kind === "3'" ? "3'" : "5'";
+  return `${end.overhang} ${kind}${by}`;
+}
+
+function warnBlock(text) {
+  const div = document.createElement('div');
+  div.className = 'warn';
+  div.textContent = text;
+  return div;
+}
+
+/* ── cut and ligate ─────────────────────────────────────────────── */
+
+async function runFragments() {
+  const box = $('cloning-results');
+  box.innerHTML = '<p class="muted">Cutting…</p>';
+  try {
+    const data = await getJSON(`/api/fragments?${enzymeQuery()}`);
+    box.innerHTML = '';
+    const frags = data.fragments || [];
+    if (!frags.length) {
+      box.innerHTML =
+        '<p class="muted">Nothing cut. Select enzymes on the left that '
+        + 'have sites in this molecule.</p>';
+      return;
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'result-list';
+    for (const f of frags) {
+      const li = document.createElement('li');
+      const head = document.createElement('div');
+      head.className = 'rl-head';
+      head.textContent = `${bp(f.length)} bp`;
+      const meta = document.createElement('div');
+      meta.className = 'rl-meta muted';
+      // Each end is an object: the overhang it leaves, whether that is a
+      // 5' or 3' extension or blunt, and which enzyme made it. What you
+      // need to know before ligating is the overhang and who cut it.
+      meta.textContent = `${endLabel(f.left)}  —  ${endLabel(f.right)}`;
+      li.append(head, meta);
+      ul.append(li);
+    }
+    box.append(ul);
+  } catch (err) {
+    box.innerHTML = '';
+    box.append(warnBlock(err.message));
+  }
+}
+
+async function runLigate() {
+  const box = $('cloning-results');
+  box.innerHTML = '<p class="muted">Ligating…</p>';
+  try {
+    const data = await getJSON(`/api/ligate?${enzymeQuery()}`);
+    box.innerHTML = '';
+    const products = data.assemblies || data.products || [];
+    if (!products.length) {
+      box.innerHTML =
+        '<p class="muted">No product. The pieces have no pair of ends '
+        + 'that match, so nothing closes.</p>';
+      return;
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'result-list';
+    for (const a of products) {
+      const li = document.createElement('li');
+      const head = document.createElement('div');
+      head.className = 'rl-head';
+      head.textContent = `${bp(a.length)} bp ${a.circular ? 'circular' : 'linear'}`;
+      const meta = document.createElement('div');
+      meta.className = 'rl-meta muted';
+      meta.textContent = a.describe || (a.order || []).join(' + ');
+      li.append(head, meta);
+      ul.append(li);
+    }
+    box.append(ul);
+  } catch (err) {
+    box.innerHTML = '';
+    box.append(warnBlock(err.message));
+  }
+}
+
+/* ── Golden Gate and Gibson ─────────────────────────────────────── */
+
+async function runAssembly(kind) {
+  const box = $('assembly-results');
+  box.innerHTML = '<p class="muted">Assembling…</p>';
+  const url = kind === 'goldengate'
+    ? `/api/goldengate?enzyme=${encodeURIComponent($('gg-enzyme').value.trim() || 'BsaI')}`
+    : `/api/gibson?min_overlap=${$('gib-overlap').value || 15}&${enzymeQuery()}`;
+  try {
+    const data = await getJSON(url);
+    box.innerHTML = '';
+    if (data.error) { box.append(warnBlock(data.error)); return; }
+    const products = data.products || [];
+    if (!products.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = data.note || 'No product.';
+      box.append(p);
+      return;
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'result-list';
+    for (const a of products) {
+      const li = document.createElement('li');
+      const head = document.createElement('div');
+      head.className = 'rl-head';
+      head.textContent = `${bp(a.length)} bp ${a.circular ? 'circular' : 'linear'}`;
+      const meta = document.createElement('div');
+      meta.className = 'rl-meta muted';
+      meta.textContent = a.describe || '';
+      li.append(head, meta);
+      ul.append(li);
+    }
+    box.append(ul);
+  } catch (err) {
+    box.innerHTML = '';
+    box.append(warnBlock(err.message));
+  }
+}
+
+/* ── wiring ─────────────────────────────────────────────────────── */
+
+function wireNewUi() {
+  $('start-open').addEventListener('click', () => $('file-input').click());
+  $('start-paste').addEventListener('click', openPaste);
+  $('start-demo').addEventListener('click', () => $('btn-demo').click());
+  $('btn-paste').addEventListener('click', openPaste);
+
+  $('paste-text').addEventListener('input', updatePasteStat);
+  $('paste-read').addEventListener('click', readPaste);
+  $('paste-cancel').addEventListener('click', closePaste);
+  $('paste-back').addEventListener('click', () => {
+    $('paste-step-2').hidden = true;
+    $('paste-step-1').hidden = false;
+  });
+  $('paste-open').addEventListener('click', openPasted);
+  for (const card of document.querySelectorAll('.topo-card')) {
+    card.addEventListener('click', () => {
+      paste.circular = card.dataset.topology === 'circular';
+      renderPasteReview();
+    });
+  }
+
+  for (const item of document.querySelectorAll('[data-tool]')) {
+    item.addEventListener('click', () => showTool(item.dataset.tool));
+  }
+  $('tool-menu-hint').addEventListener('click', () => {
+    const tools = [...document.querySelectorAll('.menu-title')]
+      .find((b) => b.textContent.trim() === 'Tools');
+    if (tools) tools.click();
+  });
+
+  $('btn-pcr').addEventListener('click', runPcr);
+  for (const id of ['pcr-forward', 'pcr-reverse']) {
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') runPcr(); });
+  }
+  $('btn-fragments').addEventListener('click', runFragments);
+  $('btn-ligate').addEventListener('click', runLigate);
+  $('btn-goldengate').addEventListener('click', () => runAssembly('goldengate'));
+  $('btn-gibson').addEventListener('click', () => runAssembly('gibson'));
+
+  showTool(state.tool);
+  if (!state.record) showStart();
+}
+
+wireNewUi();

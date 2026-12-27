@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-560 tests.
+612 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -135,6 +135,7 @@ tests/
   test_fast_paths.py    The optimised paths against the ones they replaced
   test_tuning.py        The small fixes, so they stay fixed
   test_enzyme_table.py  The generator, and loading an optional table
+  test_paste.py         Reading pasted text, and the two-step open
   test_orfs.py          Open reading frames
   test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
@@ -353,6 +354,60 @@ All three now have regression tests. If you ship REBASE data, cite it.
 
 Cite REBASE: Roberts RJ, Vincze T, Posfai J, Macelis D. REBASE — a database
 for DNA restriction and modification. http://rebase.neb.com
+
+---
+
+## Getting a sequence in
+
+Three ways, and the start screen offers the first two:
+
+**Open a file.** GenBank, FASTA, or SnapGene `.dna`. The format is decided
+by what the file holds, not by its extension.
+
+**Paste.** A FASTA record, several of them, or just the bases — no `>`
+header needed, which is what people paste most of the time. Line numbers
+and whitespace are stripped, so a block copied straight out of a GenBank
+`ORIGIN` section works. A stray character is named rather than removed:
+silently dropping one base renumbers every base after it and nothing
+downstream can tell.
+
+A paste is read in two steps, because opening one answers three questions
+and answering them silently is how the wrong sequence ends up on screen
+under the right name:
+
+1. **Which record** — a multi-FASTA offers the list instead of refusing.
+2. **What is in it** — auto-annotation and the reading frames, largest
+   first. A pasted FASTA carries no features, and the built-in library is
+   short elements only, so without the frames the answer to "what is in
+   this sequence" would be a handful of six-base motifs. A frame is
+   labelled a reading frame, not a gene: the program found a run of
+   codons, it did not identify a protein.
+3. **Circular or linear** — pre-selected only if a FASTA header actually
+   said `[topology=circular]`. Bare bases say nothing about topology, and
+   guessing on their behalf is how a linear fragment gets drawn as a
+   plasmid.
+
+**Load the demo plasmid**, to see what the program does before giving it
+anything of your own.
+
+---
+
+## Where the tools are
+
+All of them are in the **Tools** menu, and the right-hand panel shows one
+at a time:
+
+| | |
+|---|---|
+| Restriction digest, Virtual gel | cut sites, fragments, bands |
+| Primer design, PCR product | with the whole-molecule specificity screen |
+| Mutagenesis primers | back-to-back or overlapping |
+| Cut & ligate | fragments with their overhangs, then re-ligation |
+| Golden Gate & Gibson | one-pot and overlap assembly |
+| Open reading frames, Edit sequence, Clone check | |
+
+Eight panels open at once was a column you scrolled past rather than a
+panel you read.
 
 ---
 
