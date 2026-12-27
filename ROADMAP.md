@@ -477,6 +477,18 @@ search. Percent activity per buffer is each vendor's own product data --
 Promega, Takara, NEB and Sigma each publish their own chart. So the
 double-digest question stays open, and for the same reason as before.
 
+**The downloads are in the repository now**, under `data/rebase`, with
+their copyright notices intact and a README recording where each came
+from. Nothing imports them: the program still works from the generated
+table alone, and the test that compares the two skips rather than
+fails when they are absent.
+
+What this buys is that "generated -- edit the tool, not this file" is
+now a checkable claim. A test regenerates the table and diffs it, so a
+hand-edit, a tool change nobody regenerated after, or a source swapped
+for another REBASE version all show up as a failure instead of as a
+table that quietly disagrees with its own provenance.
+
 A practical note for next time: REBASE serves over plain HTTP at
 `http://rebase.neb.com/rebase/link_<format>`, and the extra files at
 `/rebase/<name>.txt`. HTTPS resets the connection, which is what made

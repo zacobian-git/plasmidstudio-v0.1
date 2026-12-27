@@ -1,0 +1,1484 @@
+enzyme name	recognition sequence	5' cut site	3' cut site	methylation sensitivity:cut|blocked|some blocked|variable|impaired|- (not tested)	enzyme type	suppliers	buffers	
+AaaI	CGGCCG	-5	-1	CpG:-	II			
+AagI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+AanI	TTATAA	-3	-3	EcoKI:-	II	B		
+AarI	CACCTGC	4	8	CpG:impaired,EcoBI:-,EcoKI:-	II	B		
+AasI	GACNNNNNNGTC	-5	-7	CpG:cut	II			
+AatI	AGGCCT	-3	-3	Dcm:blocked,EcoBI:-	II			
+AatII	GACGTC	-1	-5	CpG:blocked,EcoBI:cut	II	BINRVZ	N:rCutSmart Buffer,I:SibEnzyme Y	
+AauI	TGTACA	-5	-1		II			
+AbaI	TGATCA	-5	-1	Dam:-,EcoBI:-	II			
+AbeI	CCTCAGC	-5	-2	CpG:-,EcoBI:-	II			
+AbrI	CTCGAG	-5	-1	CpG:-	II			
+AbsI	CCTCGAGG	-6	-2	CpG:-	II	I	I:SibEnzyme AbsI	
+Acc113I	AGTACT	-3	-3	EcoBI:-	II			
+Acc16I	TGCGCA	-3	-3	CpG:-,EcoKI:-	II	IV	I:SibEnzyme W	
+Acc36I	ACCTGC	4	8	CpG:-,EcoBI:-,EcoKI:-	II	I	I:SibEnzyme Y	
+Acc65I	GGTACC	-5	-1	Dcm:some blocked,CpG:some blocked	II	BINRV	N:NEBuffer r3.1,I:SibEnzyme W	
+AccB1I	GGYRCC	-5	-1	Dcm:-,CpG:-,EcoKI:-	II	IV	I:SibEnzyme AccB1I	
+AccB2I	RGCGCY	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+AccB7I	CCANNNNNTGG	-4	-7	Dcm:some blocked	II	IRV	I:SibEnzyme G	
+AccBSI	CCGCTC	-3	-3	CpG:cut,EcoBI:-	II	IV	I:SibEnzyme Y	
+AccEBI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+AccI	GTMKAC	-4	-2	CpG:blocked	II	JNQRVXZ	N:rCutSmart Buffer,J:Nippon A	
+AccII	CGCG	-2	-2	CpG:blocked	II	J	J:Nippon M	
+AccIII	TCCGGA	-5	-1	Dam:blocked,CpG:cut	II	JRZ	J:Nippon H	
+AceI	GCWGC	-4	-1	CpG:-,EcoBI:-	II			
+AceII	GCTAGC	-1	-5	CpG:-	II			
+AceIII	CAGCTC	7	11	CpG:-,EcoBI:-	II			
+AciI	CCGC	-3	-1	CpG:blocked	II	N	N:rCutSmart Buffer	
+AclI	AACGTT	-4	-2	CpG:blocked,EcoBI:some blocked,EcoKI:variable	II	INVZ	N:rCutSmart Buffer,I:SibEnzyme Y	
+AclNI	ACTAGT	-5	-1	EcoBI:-,EcoKI:-	II			
+AclWI	GGATC	4	5	Dam:-,Dcm:-,CpG:-,EcoBI:-	II	I	I:SibEnzyme Y	
+AcoI	YGGCCR	-5	-1	Dcm:-,CpG:-	II	I	I:SibEnzyme G	
+AcpI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+AcpII	CCANNNNNTGG	-4	-7	Dcm:-	II			
+AcrII	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+AcsI	RAATTY	-5	-1	CpG:-,EcoBI:-	II	IV	I:SibEnzyme W	
+AcuI	CTGAAG	16	14	EcoBI:impaired	II	INZ	N:rCutSmart Buffer + SAM,I:SibEnzyme Y+SAM	
+AcvI	CACGTG	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II	QX	Q:CHIMERx 3,X:EURx 3	
+AcyI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II	JV	J:Nippon A	
+AdeI	CACNNNGTG	-3	-6	CpG:some blocked,EcoBI:blocked,EcoKI:-	II	B		
+AeuI	CCWGG	-3	-2	Dcm:-	II			
+Afa16RI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+Afa22MI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+AfaI	GTAC	-2	-2	CpG:some blocked	II			
+AfeI	AGCGCT	-3	-3	CpG:blocked,EcoBI:cut	II	IN	N:rCutSmart Buffer,I:SibEnzyme Y	
+AfiI	CCNNNNNNNGG	-4	-7	Dcm:-,CpG:-	II	V		
+AflI	GGWCC	-4	-1	Dcm:cut,CpG:cut	II			
+AflII	CTTAAG	-5	-1		II	JNZ	N:rCutSmart Buffer,J:Nippon A	
+AflIII	ACRYGT	-5	-1	CpG:some impaired,EcoBI:some blocked,EcoKI:some blocked	II	N	N:NEBuffer r3.1	
+AgeI	ACCGGT	-5	-1	CpG:blocked,EcoBI:cut,EcoKI:cut	II	JNRSVZ	N:NEBuffer r1.1,R:Promega K,J:Nippon M	
+AglI	CCWGG	-3	-2	Dcm:-	II			
+AgsI	TTSAA	-2	-3	EcoBI:-,EcoKI:blocked	II	I	I:SibEnzyme Y+BSA	
+AhaB8I	GGTACC	-5	-1	Dcm:-,CpG:-	II			
+AhaI	CCSGG	-3	-2	CpG:-	II			
+AhaII	GRCGYC	-4	-2	Dcm:blocked,CpG:blocked,EcoBI:-	II			
+AhaIII	TTTAAA	-3	-3	EcoKI:-	II			
+AhdI	GACNNNNNGTC	-5	-6	CpG:variable	II	NV	N:rCutSmart Buffer	
+AhlI	ACTAGT	-5	-1	EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme B	
+AhyI	CCCGGG	-5	-1	CpG:-	II			
+AitI	AGCGCT	-3	-3	CpG:-,EcoBI:-	II			
+AjiI	CACGTC	-3	-3	CpG:blocked,EcoBI:-,EcoKI:-	II	B		
+AjnI	CCWGG	-5	0	Dcm:cut	II	I	I:SibEnzyme Y	
+AjoI	CTGCAG	-1	-5		II			
+AjuI	GAANNNNNNNTTGG	-21,11	-26,6	CpG:cut	II	B		
+AleI	CACNNNNGTG	-5	-5	CpG:some impaired,EcoBI:blocked,EcoKI:blocked	II	IN	N:rCutSmart Buffer	
+AlfI	GCANNNNNNTGC	-22,12	-24,10	CpG:cut	II	B		
+AliAJI	CTGCAG	-1	-5		II			
+AliI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+AloI	GAACNNNNNNTCC	-20,12	-25,7	Dam:-,Dcm:cut,CpG:variable	II	B		
+AluBI	AGCT	-2	-2	EcoBI:blocked	II	I	I:SibEnzyme B+BSA	
+AluI	AGCT	-2	-2	EcoBI:blocked	II	BIJNQRVX	N:rCutSmart Buffer,Q:CHIMERx 2,I:SibEnzyme B,J:Nippon M,X:EURx 2	
+Alw21I	GWGCWC	-1	-5	CpG:cut,EcoBI:cut,EcoKI:cut	II	BV		
+Alw26I	GTCTC	1	5	CpG:variable,EcoBI:-	II	BVZ		
+Alw44I	GTGCAC	-5	-1	CpG:blocked,EcoKI:cut	II	BJRV	J:Nippon H	
+AlwI	GGATC	4	5	Dam:blocked,Dcm:cut,CpG:cut,EcoBI:cut	II	NZ	N:rCutSmart Buffer	
+AlwNI	CAGNNNCTG	-3	-6	Dcm:blocked,EcoBI:some blocked	II	N	N:rCutSmart Buffer	
+AlwXI	GCAGC	8	12	CpG:-,EcoBI:-	II			
+Ama87I	CYCGRG	-5	-1	CpG:-	II	IV	I:SibEnzyme W	
+AmaCSI	GCTCCA	11	9	Dcm:-,CpG:-	II			
+AocI	CCTNAGG	-5	-2	EcoBI:-	II			
+AocII	GDGCHC	-1	-5	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+Aor13HI	TCCGGA	-5	-1	Dam:-,CpG:-	II	V		
+Aor51HI	AGCGCT	-3	-3	CpG:blocked,EcoBI:-	II			
+AorI	CCWGG	-3	-2	Dcm:cut	II			
+AosI	TGCGCA	-3	-3	CpG:-,EcoKI:-	II			
+AosII	GRCGYC	-4	-2	Dcm:-,CpG:blocked,EcoBI:-	II			
+ApaBI	GCANNNNNTGC	-3	-8	CpG:-,EcoBI:-	II			
+ApaCI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+ApaI	GGGCCC	-1	-5	Dcm:some blocked,CpG:some blocked	II	BIJNQRVXZ	N:rCutSmart Buffer,Q:CHIMERx 3,I:SibEnzyme Y,J:Nippon L,X:EURx 3	
+ApaLI	GTGCAC	-5	-1	CpG:blocked,EcoKI:variable	II	NSVZ	N:rCutSmart Buffer	
+ApaORI	CCWGG	-3	-2	Dcm:-	II			
+ApeKI	GCWGC	-4	-1	CpG:some blocked,EcoBI:cut	II	N	N:NEBuffer r3.1	
+ApiI	CTGCAG	-1	-5		II			
+AplI	CTGCAG	-1	-5		II			
+ApoI	RAATTY	-5	-1	CpG:cut,EcoBI:some blocked	II	NVZ	N:NEBuffer r3.1	
+ApyI	CCWGG	-3	-2	Dcm:cut	II			
+ApyPI	ATCGAC	20	18	Dam:-,CpG:-,EcoBI:-	II			
+AquI	CYCGRG	-5	-1	CpG:-	II			
+AquII	GCCGNAC	20	18	CpG:-,EcoKI:-	II			
+AquIII	GAGGAG	20	18	CpG:-,EcoBI:-	II			
+AquIV	GRGGAAG	19	17	Dcm:-,CpG:-,EcoBI:-	II			
+ArsI	GACNNNNNNTTYG	-21,11	-26,6	CpG:-	II	I	I:SibEnzyme Y+BSA	
+AscI	GGCGCGCC	-6	-2	Dcm:cut,CpG:variable	II	NSZ	N:rCutSmart Buffer	
+AseI	ATTAAT	-4	-2	EcoBI:variable	II	JNV	N:NEBuffer r3.1,J:Nippon H	
+AseII	CCSGG	-3	-2	CpG:-	II			
+Asi256I	GATC	-3	-1	Dam:-,CpG:-,EcoBI:-	II			
+Asi372I	ATGCAT	-1	-5	EcoBI:-	II			
+AsiAI	ACCGGT	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II			
+AsiGI	ACCGGT	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme O	
+AsiI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+AsiSI	GCGATCGC	-3	-5	Dam:cut,CpG:variable	II	IN	N:rCutSmart Buffer	
+AsnI	ATTAAT	-4	-2	EcoBI:-	II			
+Asp10HI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+Asp10HII	CCANNNNNTGG	-4	-7	Dcm:-	II			
+Asp26HI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+Asp27HI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+Asp35HI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+Asp36HI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+Asp40HI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+Asp50HI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+Asp700I	GAANNNNTTC	-5	-5	CpG:-,EcoBI:blocked,EcoKI:cut	II			
+Asp713I	CTGCAG	-1	-5		II			
+Asp718I	GGTACC	-5	-1	Dcm:blocked,CpG:blocked	II			
+Asp745I	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+AspA2I	CCTAGG	-5	-1		II	IV	I:SibEnzyme W+BSA	
+AspAI	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+AspBHII	RGGWCCY	-5	-2	Dcm:-,CpG:-,EcoBI:-	II			
+AspEI	GACNNNNNGTC	-5	-6	CpG:-	II	V		
+AspHI	GWGCWC	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+AspI	GACNNNGTC	-5	-4	CpG:-,EcoBI:-	II			
+AspLEI	GCGC	-1	-3	CpG:blocked	II	IV	I:SibEnzyme O	
+AspMDI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+AspMI	AGGCCT	-3	-3	Dcm:blocked,EcoBI:-	II			
+AspNI	GGNNCC	-3	-3	Dcm:-,CpG:-	II			
+AspS9I	GGNCC	-4	-1	Dcm:blocked,CpG:blocked	II	IV	I:SibEnzyme W	
+AssI	AGTACT	-3	-3	EcoBI:-	II			
+AstWI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+AsuC2I	CCSGG	-3	-2	CpG:-	II	I	I:SibEnzyme Y	
+AsuHPI	GGTGA	8	7	Dam:-,Dcm:-,CpG:-,EcoBI:-	II	IV	I:SibEnzyme O	
+AsuI	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+AsuII	TTCGAA	-4	-2	CpG:cut,EcoKI:-	II	V		
+AsuIII	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+AsuNHI	GCTAGC	-5	-1	CpG:cut	II	IV	I:SibEnzyme B	
+AtsI	GACNNNGTC	-5	-4	CpG:-,EcoBI:-	II			
+AvaI	CYCGRG	-5	-1	CpG:blocked	II	JNQRVXZ	N:rCutSmart Buffer,J:Nippon M	
+AvaII	GGWCC	-4	-1	Dcm:blocked,CpG:blocked	II	JNRVXZ	N:rCutSmart Buffer,J:Nippon M	
+AvcI	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+AviII	TGCGCA	-3	-3	CpG:blocked,EcoKI:-	II	V		
+AvoI	RCATGY	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+AvrBII	CCTAGG	-5	-1		II			
+AvrII	CCTAGG	-5	-1		II	NSVXZ	N:rCutSmart Buffer	
+AxyI	CCTNAGG	-5	-2	EcoBI:-	II	J	J:Nippon M	
+Bac36I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BaeGI	GKGCMC	-1	-5	Dcm:cut,CpG:cut,EcoKI:variable	II	N	N:NEBuffer r3.1	
+BaeI	ACNNNNGTAYC	-21,12	-26,7	Dcm:cut,CpG:variable,EcoBI:blocked	II	N	N:rCutSmart Buffer + SAM	
+Bal228I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BalI	TGGCCA	-3	-3	Dcm:impaired	II	JQRVXZ	J:Nippon H,X:EURx 21	
+BamGI	CAGCTG	-3	-3	EcoBI:-	II			
+BamHI	GGATCC	-5	-1	Dam:cut,Dcm:cut,CpG:cut	II	BIJNQRSVXZ	N:NEBuffer r3.1,R:Promega E,Q:Chimerx 1,I:SibEnzyme G,J:Nippon A,X:EURx 1	
+BamNII	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+BanAI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BanI	GGYRCC	-5	-1	Dcm:some blocked,CpG:variable,EcoKI:impaired	II	NRV	N:rCutSmart Buffer	
+BanII	GRGCYC	-1	-5	Dcm:cut,CpG:cut,EcoBI:cut	II	NRVX	N:rCutSmart Buffer,X:EURx 3	
+BanIII	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BarI	GAAGNNNNNNTAC	-20,12	-25,7	CpG:-	II	I	I:SibEnzyme 2K	
+BasI	CCANNNNNTGG	-4	-7	Dcm:-	II			
+BauI	CACGAG	-5	-1	CpG:cut,EcoBI:-,EcoKI:-	II	B		
+BavAI	CAGCTG	-3	-3	EcoBI:-	II			
+BavAII	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BavBI	CAGCTG	-3	-3	EcoBI:-	II			
+BavBII	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BavCI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BavI	CAGCTG	-3	-3	EcoBI:-	II			
+BbeI	GGCGCC	-1	-5	Dcm:cut,CpG:variable	II			
+Bbi24I	ACGCGT	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II			
+BbiII	GRCGYC	-4	-2	Dcm:-,CpG:blocked,EcoBI:-	II			
+Bbr7I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BbrI	AAGCTT	-5	-1	EcoBI:-	II			
+BbrPI	CACGTG	-3	-3	CpG:blocked,EcoBI:-,EcoKI:-	II	V		
+BbsI	GAAGAC	2	6	CpG:cut,EcoBI:cut	II	NV	N:NEBuffer r2.1	
+BbtI	GCGC	-3	-1	CpG:-	II			
+BbuI	GCATGC	-1	-5	CpG:-,EcoBI:blocked	II	R		
+Bbv12I	GWGCWC	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II	I	I:SibEnzyme O	
+Bbv16II	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BbvAI	GAANNNNTTC	-5	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+BbvAII	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BbvAIII	TCCGGA	-5	-1	Dam:-,CpG:-	II			
+BbvBI	GGYRCC	-5	-1	Dcm:-,CpG:-,EcoKI:-	II			
+BbvCI	CCTCAGC	-5	-2	CpG:impaired,EcoBI:cut	II	NZ	N:rCutSmart Buffer	
+BbvI	GCAGC	8	12	CpG:cut,EcoBI:cut	II	NZ	N:rCutSmart Buffer	
+BbvII	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+Bca77I	WCCGGW	-5	-1	Dam:-,CpG:impaired,EcoBI:-,EcoKI:-	II			
+BccI	CCATC	4	5	CpG:cut,EcoBI:cut	II	N	N:rCutSmart Buffer	
+Bce22I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+Bce243I	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+Bce4I	GCNNNNNNNGC	-4	-7	CpG:-	II			
+Bce751I	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+Bce83I	CTTGAG	16	14	EcoBI:-	II			
+BceAI	ACGGC	12	14	CpG:blocked,EcoBI:blocked,EcoKI:blocked	II	N	N:NEBuffer r3.1	
+BceBI	CGCG	-2	-2	CpG:-	II			
+BceCI	GCNNNNNNNGC	-4	-7	CpG:-	II			
+BcefI	ACGGC	12	13	CpG:-,EcoBI:-,EcoKI:-	II			
+BceSI	CGAAG	27	29	CpG:-	III			
+BceSIII	ACGGC	12	14	CpG:-,EcoBI:-,EcoKI:-	II			
+BceSIV	GCAGC	-12,9	-10,11	CpG:-,EcoBI:-	II			
+BcgI	CGANNNNNNTGC	-22,12	-24,10		II	N	N:NEBuffer r3.1 + SAM	
+Bci29I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+Bci528I	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+BciBI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BciBII	CCWGG	-3	-2	Dcm:-	II			
+BciT130I	CCWGG	-3	-2	Dcm:cut	II			
+BciVI	GTATCC	6	5	Dcm:cut,CpG:cut	II	N	N:rCutSmart Buffer	
+BclI	TGATCA	-5	-1		II	BJNRSVZ	N:NEBuffer r3.1,R:Promega C,J:Nippon H	
+BcmI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BcnI	CCSGG	-3	-2	CpG:impaired	II	B		
+Bco116I	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+Bco118I	RCCGGY	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II			
+Bco27I	CCGG	-3	-1	CpG:-	II			
+Bco5I	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+BcoAI	CACGTG	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II			
+BcoDI	GTCTC	1	5	CpG:some impaired,EcoBI:cut	II	N	N:rCutSmart Buffer	
+BcoI	CYCGRG	-5	-1	CpG:-	II			
+BcoKI	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+BcuAI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+BcuI	ACTAGT	-5	-1	EcoBI:-,EcoKI:-	II	B		
+BdaI	TGANNNNNNTCA	-22,12	-24,10	Dam:blocked	II			
+BdiI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BdiSI	CTRYAG	-5	-1		II			
+BecAII	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BepI	CGCG	-2	-2	CpG:-	II			
+BetI	WCCGGW	-5	-1	Dam:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BfaI	CTAG	-3	-1		II	N	N:rCutSmart Buffer	
+Bfi57I	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+Bfi89I	YGGCCR	-5	-1	Dcm:-,CpG:-	II			
+BfiI	ACTGGG	5	4	EcoBI:-,EcoKI:-	II			
+BflI	CCNNNNNNNGG	-4	-7	Dcm:-,CpG:-	II			
+BfmI	CTRYAG	-5	-1		II	B		
+BfoI	RGCGCY	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+BfrBI	ATGCAT	-1	-5	EcoBI:variable	II			
+BfrI	CTTAAG	-5	-1		II			
+BfuAI	ACCTGC	4	8	CpG:impaired,EcoBI:blocked,EcoKI:blocked	II	N	N:NEBuffer r3.1	
+BfuAII	GCATGC	-1	-5	CpG:-,EcoBI:-	II			
+BfuCI	GATC	-4	0	Dam:cut,CpG:blocked,EcoBI:cut	II			
+BfuI	GTATCC	6	5	Dcm:cut,CpG:cut	II	B		
+BgiI	GACNNNGTC	-5	-4	CpG:-,EcoBI:-	II			
+BglI	GCCNNNNNGGC	-4	-7	Dcm:cut,CpG:variable	II	BIJNQRXZ	N:NEBuffer r3.1,R:Promega D,Q:Chimerx 1,I:SibEnzyme W,J:Nippon H,X:EURx 1	
+BglII	AGATCT	-5	-1	Dam:cut,EcoBI:some blocked	II	BIJNQRSXZ	N:NEBuffer r3.1,I:SibEnzyme O,J:Nippon H,X:EURx 4	
+Bim19I	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+Bim19II	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BimI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+BinI	GGATC	4	5	Dam:blocked,Dcm:-,CpG:-,EcoBI:-	II			
+BinSII	GGCGCC	-1	-5	Dcm:-,CpG:-	II			
+BlfI	TCCGGA	-5	-1	Dam:-,CpG:-	II			
+Bli41I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+Bli736I	GGTCTC	1	5	Dcm:-,CpG:-,EcoBI:-	II			
+Bli86I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BliAI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BliHKI	CCTNAGG	-5	-2	EcoBI:-	II			
+BliRI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BlnI	CCTAGG	-5	-1		II			
+BloHI	RGATCY	-5	-1	Dam:blocked,Dcm:-,CpG:-,EcoBI:-	II			
+BloHII	CTGCAG	-1	-5		II			
+BlpI	GCTNAGC	-5	-2	CpG:cut,EcoBI:cut	II	NV	N:rCutSmart Buffer	
+BluI	CTCGAG	-5	-1	CpG:-	II			
+BmaHI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+BmcAI	AGTACT	-3	-3	EcoBI:-	II	V		
+Bme12I	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+Bme1390I	CCNGG	-3	-2	Dcm:blocked,CpG:-	II	B		
+Bme142I	RGCGCY	-3	-3	Dcm:-,CpG:-,EcoBI:-	II			
+Bme1580I	GKGCMC	-1	-5	Dcm:cut,CpG:cut,EcoKI:blocked	II			
+Bme18I	GGWCC	-4	-1	Dcm:-,CpG:-	II	IV	I:SibEnzyme O	
+Bme216I	GGWCC	-4	-1	Dcm:blocked,CpG:blocked	II			
+Bme361I	GGCC	-2	-2	Dcm:-,CpG:-	II			
+Bme585I	CCCGC	4	6	CpG:-	II			
+BmeRI	GACNNNNNGTC	-5	-6	CpG:-	II	V		
+BmeT110I	CYCGRG	-5	-1	CpG:cut	II			
+BmgBI	CACGTC	-3	-3	CpG:some blocked,EcoBI:some blocked,EcoKI:impaired	II	N	N:NEBuffer r3.1	
+BmgT120I	GGNCC	-4	-1	Dcm:blocked,CpG:blocked	II			
+BmiI	GGNNCC	-3	-3	Dcm:-,CpG:-	II	V		
+BmpI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+BmrFI	CCNGG	-3	-2	Dcm:-,CpG:-	II	V		
+BmrI	ACTGGG	5	4	EcoBI:blocked,EcoKI:blocked	II	N	N:NEBuffer r2.1	
+BmsI	GCATC	5	9	CpG:-,EcoBI:-	II			
+BmtI	GCTAGC	-1	-5	CpG:cut	II	INV	N:NEBuffer r3.1,I:SibEnzyme W	
+BmuI	ACTGGG	5	4	EcoBI:-,EcoKI:-	II	I	I:SibEnzyme Y	
+BmyI	GDGCHC	-1	-5	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II	V		
+BnaI	GGATCC	-5	-1	Dam:cut,Dcm:-,CpG:-	II			
+BoxI	GACNNNNGTC	-5	-5	CpG:variable,EcoBI:-	II	BV		
+Bpa34I	AGTACT	-3	-3	EcoBI:-	II			
+BpcI	CTRYAG	-5	-1		II			
+BpiI	GAAGAC	2	6	CpG:cut,EcoBI:-	II	B		
+BplI	GAGNNNNNCTC	-19,13	-24,8	CpG:cut	II	B		
+BpmI	CTGGAG	16	14	Dcm:cut	II	IN	N:NEBuffer r3.1,I:SibEnzyme W+BSA	
+BpoAI	ATTAAT	-4	-2	EcoBI:-	II			
+BptI	CCWGG	-3	-2	Dcm:-	II			
+Bpu10I	CCTNAGC	-5	-2	CpG:cut,EcoBI:cut	II	BINV	N:NEBuffer r3.1,I:SibEnzyme K	
+Bpu1102I	GCTNAGC	-5	-2	CpG:cut,EcoBI:-	II	B		
+Bpu14I	TTCGAA	-4	-2	CpG:-,EcoKI:-	II	IV	I:SibEnzyme G	
+Bpu95I	CGCG	-2	-2	CpG:-	II			
+BpuAI	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BpuAmI	GAGCTC	-3	-3	CpG:-,EcoBI:-	II			
+BpuB5I	CGTACG	-5	-1	CpG:-	II			
+BpuDI	CCTNAGC	-5	-2	CpG:-,EcoBI:-	II			
+BpuEI	CTTGAG	16	14	EcoBI:blocked	II	N	N:rCutSmart Buffer + SAM	
+BpuI	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+BpuMI	CCSGG	-3	-2	CpG:-	II	V		
+BpuSI	GGGAC	10	14	Dcm:-,CpG:-	II			
+BpvUI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+Bsa29I	ATCGAT	-4	-2	Dam:blocked,CpG:-,EcoBI:-	II	I	I:SibEnzyme G	
+BsaAI	YACGTR	-3	-3	CpG:blocked,EcoBI:some impaired,EcoKI:some impaired	II	NV	N:rCutSmart Buffer	
+BsaBI	GATNNNNATC	-5	-5	Dam:blocked,CpG:some blocked,EcoBI:some blocked	II	NV	N:rCutSmart Buffer	
+BsaHI	GRCGYC	-4	-2	Dcm:variable,CpG:variable,EcoBI:cut	II	NV	N:rCutSmart Buffer	
+BsaI	GGTCTC	1	5	Dcm:variable,CpG:variable,EcoBI:cut	II	NSVZ	N:rCutSmart Buffer	
+BsaJI	CCNNGG	-5	-1	Dcm:cut,CpG:cut	II	N	N:rCutSmart Buffer	
+BsaMI	GAATGC	1	-1	CpG:-,EcoBI:-	II	RV		
+BsaOI	CGRYCG	-2	-4	Dam:-,CpG:-	II			
+BsaWI	WCCGGW	-5	-1	Dam:cut,CpG:cut,EcoBI:impaired,EcoKI:impaired	II	NZ	N:rCutSmart Buffer	
+BsaXI	ACNNNNNCTCC	-20,10	-23,7	Dcm:cut,CpG:cut	II	N	N:rCutSmart Buffer	
+BsbI	CAACAC	21	19	CpG:-,EcoBI:-,EcoKI:-	II			
+Bsc107I	CCNNNNNNNGG	-4	-7	Dcm:-,CpG:-	II			
+Bsc4I	CCNNNNNNNGG	-4	-7	Dcm:blocked,CpG:blocked	II	IV	I:SibEnzyme W	
+Bsc91I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BscAI	GCATC	4	6	CpG:-,EcoBI:-	II			
+BscBI	GGNNCC	-3	-3	Dcm:-,CpG:-	II			
+BscCI	GAATGC	1	-1	CpG:-,EcoBI:-	II			
+BscFI	GATC	-4	0	Dam:blocked,CpG:-,EcoBI:blocked	II			
+BscI	ATCGAT	-4	-2	Dam:blocked,CpG:-,EcoBI:-	II			
+BscXI	GCAGGC	-1	-5	CpG:-,EcoBI:-	II			
+BscXII	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+Bse118I	RCCGGY	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme O	
+Bse15I	CYCGRG	-5	-1	CpG:-	II			
+Bse16I	CCWGG	-3	-2	Dcm:-	II			
+Bse17I	CCWGG	-3	-2	Dcm:-	II			
+Bse1I	ACTGG	1	-1	EcoBI:blocked,EcoKI:blocked	II	IV	I:SibEnzyme Y	
+Bse21I	CCTNAGG	-5	-2	EcoBI:-	II	I	I:SibEnzyme B	
+Bse24I	CCWGG	-3	-2	Dcm:-	II			
+Bse3DI	GCAATG	2	0	CpG:cut,EcoBI:-	II	I	I:SibEnzyme G	
+Bse634I	RCCGGY	-5	-1	CpG:blocked,EcoBI:-,EcoKI:-	II			
+Bse64I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+Bse8I	GATNNNNATC	-5	-5	Dam:blocked,CpG:variable,EcoBI:blocked	II	IV	I:SibEnzyme G	
+BseAI	TCCGGA	-5	-1	Dam:blocked,CpG:impaired	II			
+BseBI	CCWGG	-3	-2	Dcm:-	II	V		
+BseCI	ATCGAT	-4	-2	Dam:blocked,CpG:blocked,EcoBI:-	II			
+BseDI	CCNNGG	-5	-1	Dcm:-,CpG:cut	II	B		
+BseGI	GGATG	2	0	Dcm:cut,CpG:cut,EcoBI:-	II	B		
+BseJI	GATNNNNATC	-5	-5	Dam:blocked,CpG:cut,EcoBI:blocked	II	B		
+BseKI	GCAGC	8	12	CpG:-,EcoBI:-	II			
+BseLI	CCNNNNNNNGG	-4	-7	Dcm:some blocked,CpG:some blocked	II	B		
+BseMI	GCAATG	2	0	CpG:cut,EcoBI:-	II	B		
+BseMII	CTCAG	10	8	EcoBI:-	II	B		
+BseNI	ACTGG	1	-1	EcoBI:-,EcoKI:-	II	B		
+BsePI	GCGCGC	-5	-1	CpG:-	II	IV	I:SibEnzyme G	
+BseQI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BseRI	GAGGAG	10	8	CpG:cut,EcoBI:cut	II	N	N:rCutSmart Buffer	
+BseSI	GKGCMC	-1	-5	Dcm:cut,CpG:cut,EcoKI:impaired	II	B		
+BseT10I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BseT9I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BseX3I	CGGCCG	-5	-1	CpG:-	II	IV	I:SibEnzyme O	
+BseXI	GCAGC	8	12	CpG:cut,EcoBI:-	II	B		
+BseYI	CCCAGC	-5	-1	CpG:blocked	II	N	N:NEBuffer r3.1	
+BseZI	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+BsgI	GTGCAG	16	14	CpG:cut,EcoKI:blocked	II	N	N:rCutSmart Buffer + SAM	
+Bsh1236I	CGCG	-2	-2	CpG:blocked	II	B		
+Bsh1285I	CGRYCG	-2	-4	Dam:blocked,CpG:blocked	II	B		
+Bsh1365I	GATNNNNATC	-5	-5	Dam:blocked,CpG:-,EcoBI:blocked	II			
+Bsh45I	GWGCWC	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+BshFI	GGCC	-2	-2	Dcm:cut,CpG:cut	II			
+BshGI	CCWGG	-3	-2	Dcm:cut	II			
+BshI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BshKI	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BshNI	GGYRCC	-5	-1	Dcm:some blocked,CpG:some blocked,EcoKI:-	II	B		
+BshTI	ACCGGT	-5	-1	CpG:blocked,EcoBI:-,EcoKI:-	II	B		
+BshVI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II	V		
+BsiBI	GATNNNNATC	-5	-5	Dam:blocked,CpG:-,EcoBI:blocked	II			
+BsiCI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+BsiEI	CGRYCG	-2	-4	Dam:cut,CpG:some blocked	II	NV	N:rCutSmart Buffer	
+BsiHKAI	GWGCWC	-1	-5	CpG:cut,EcoBI:some impaired,EcoKI:some impaired	II	NV	N:rCutSmart Buffer	
+BsiHKCI	CYCGRG	-5	-1	CpG:-	II	QX	Q:CHIMERx 5,X:EURx 17	
+BsiI	CACGAG	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II			
+BsiKI	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BsiLI	CCWGG	-3	-2	Dcm:cut	II			
+BsiMI	TCCGGA	-5	-1	Dam:blocked,CpG:-	II			
+BsiQI	TGATCA	-5	-1	Dam:blocked,EcoBI:blocked	II			
+BsiSI	CCGG	-3	-1	CpG:cut	II			
+BsiWI	CGTACG	-5	-1	CpG:blocked	II	NZ	N:NEBuffer r3.1	
+BsiXI	ATCGAT	-4	-2	Dam:blocked,CpG:-,EcoBI:-	II			
+BsiYI	CCNNNNNNNGG	-4	-7	Dcm:-,CpG:-	II			
+BsiZI	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BslFI	GGGAC	10	14	Dcm:-,CpG:-	II	I	I:SibEnzyme Y+BSA	
+BslI	CCNNNNNNNGG	-4	-7	Dcm:variable,CpG:variable	II	NVZ	N:rCutSmart Buffer	
+Bsm6I	GWGCWC	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+BsmAI	GTCTC	1	5	CpG:variable,EcoBI:cut	II	NV	N:rCutSmart Buffer	
+BsmBI	CGTCTC	1	5	CpG:some blocked,EcoBI:impaired	II	NSZ	N:NEBuffer r3.1	
+BsmFI	GGGAC	10	14	Dcm:blocked,CpG:blocked	II	N	N:rCutSmart Buffer	
+BsmI	GAATGC	1	-1	CpG:cut,EcoBI:blocked	II	JNV	N:rCutSmart Buffer,J:Nippon A	
+BsmRI	TGTACA	-5	-1		II			
+BsmSI	CCWWGG	-5	-1		II			
+BsnI	GGCC	-2	-2	Dcm:-,CpG:-	II	V		
+Bso31I	GGTCTC	1	5	Dcm:impaired,CpG:some impaired,EcoBI:-	II	IV	I:SibEnzyme O	
+BsoBI	CYCGRG	-5	-1	CpG:cut	II	NZ	N:rCutSmart Buffer	
+BsoCI	GDGCHC	-1	-5	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BsoFI	GCNGC	-3	-2	CpG:variable	II			
+BsoMAI	GTCTC	1	5	CpG:-,EcoBI:-	II			
+Bsp105I	GATC	-4	0	Dam:blocked,CpG:-,EcoBI:blocked	II			
+Bsp106I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+Bsp119I	TTCGAA	-4	-2	CpG:blocked,EcoKI:-	II	B		
+Bsp120I	GGGCCC	-5	-1	Dcm:blocked,CpG:blocked	II	B		
+Bsp123I	CGCG	-2	-2	CpG:-	II			
+Bsp1286I	GDGCHC	-1	-5	Dcm:cut,CpG:cut,EcoBI:cut,EcoKI:cut	II	JNR	N:rCutSmart Buffer,J:Nippon A	
+Bsp13I	TCCGGA	-5	-1	Dam:-,CpG:-	II	IV	I:SibEnzyme Bsp13I	
+Bsp1407I	TGTACA	-5	-1		II	B		
+Bsp143I	GATC	-4	0	Dam:cut,CpG:blocked,EcoBI:cut	II	BV		
+Bsp143II	RGCGCY	-1	-5	Dcm:-,CpG:blocked,EcoBI:-	II			
+Bsp153AI	CAGCTG	-3	-3	EcoBI:-	II			
+Bsp1720I	GCTNAGC	-5	-2	CpG:cut,EcoBI:cut	II	IV	I:SibEnzyme G	
+Bsp1894I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+Bsp19I	CCATGG	-5	-1		II	IV	I:SibEnzyme W	
+Bsp2095I	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+Bsp211I	GGCC	-2	-2	Dcm:-,CpG:-	II			
+Bsp24I	GACNNNNNNTGG	-20,12	-25,7	Dcm:-,CpG:-	II			
+Bsp4009I	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+Bsp423I	GCAGC	8	12	CpG:-,EcoBI:-	II			
+Bsp50I	CGCG	-2	-2	CpG:-	II			
+Bsp519I	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+Bsp63I	CTGCAG	-1	-5		II			
+Bsp67I	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+Bsp68I	TCGCGA	-3	-3	Dam:cut,CpG:blocked	II	B		
+Bsp6I	GCNGC	-3	-2	CpG:-	II			
+Bsp98I	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+BspA2I	CCTAGG	-5	-1		II			
+BspAAI	CTCGAG	-5	-1	CpG:-	II			
+BspAAII	TCTAGA	-5	-1	Dam:-	II			
+BspAAIII	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+BspACI	CCGC	-3	-1	CpG:-	II	I	I:SibEnzyme O+BSA	
+BspAI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+BspANI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BspBI	CTGCAG	-1	-5		II			
+BspBII	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BspBRI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BspBS31I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BspCI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+BspCNI	CTCAG	9	7	EcoBI:impaired	II	N	N:rCutSmart Buffer + SAM	
+BspD6I	GAGTC	4	6	CpG:-,EcoBI:-	II			
+BspDI	ATCGAT	-4	-2	Dam:blocked,CpG:blocked,EcoBI:some blocked	II	N	N:rCutSmart Buffer	
+BspEI	TCCGGA	-5	-1	Dam:blocked,CpG:impaired	II	NVZ	N:NEBuffer r3.1	
+BspF4I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+BspFI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+BspFNI	CGCG	-2	-2	CpG:-	II	I	I:SibEnzyme Y	
+BspHI	TCATGA	-5	-1	Dam:variable,EcoBI:variable	II	NXZ	N:rCutSmart Buffer	
+BspIS4I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BspJI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+BspJII	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BspKI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BspKMI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+BspKT5I	CTGAAG	16	14	EcoBI:-	II			
+BspKT6I	GATC	-1	-3	Dam:blocked,CpG:-,EcoBI:blocked	II			
+BspKT8I	AAGCTT	-5	-1	EcoBI:-	II			
+BspLAI	GCGC	-1	-3	CpG:-	II			
+BspLAII	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+BspLAIII	AAGCTT	-5	-1	EcoBI:-	II			
+BspLI	GGNNCC	-3	-3	Dcm:variable,CpG:variable	II	B		
+BspLS2I	GDGCHC	-1	-5	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BspLU11I	ACATGT	-5	-1	EcoBI:-,EcoKI:-	II			
+BspLU11III	GGGAC	10	14	Dcm:-,CpG:-	II			
+BspLU4I	CYCGRG	-5	-1	CpG:-	II			
+BspM39I	CAGCTG	-3	-3	EcoBI:-	II			
+BspM90I	GTATAC	-3	-3	CpG:-	II			
+BspMAI	CTGCAG	-1	-5		II			
+BspMI	ACCTGC	4	8	CpG:cut,EcoBI:blocked,EcoKI:blocked	II	N	N:NEBuffer r3.1	
+BspMII	TCCGGA	-5	-1	Dam:cut,CpG:blocked	II			
+BspMKI	GTCGAC	-5	-1	CpG:-	II			
+BspNI	CCWGG	-3	-2	Dcm:-	II			
+BspO4I	CAGCTG	-3	-3	EcoBI:-	II			
+BspOI	GCTAGC	-1	-5	CpG:-	II	B		
+BspOVI	GACNNNNNGTC	-5	-6	CpG:-	II			
+BspOVII	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BspPI	GGATC	4	5	Dam:blocked,Dcm:cut,CpG:cut,EcoBI:-	II	B		
+BspQI	GCTCTTC	1	4	CpG:cut,EcoBI:cut	II	KNZ	N:NEBuffer r3.1	
+BspR7I	CCTNAGG	-5	-2	EcoBI:-	II			
+BspRI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BspST5I	GCATC	5	9	CpG:-,EcoBI:blocked	II			
+BspT104I	TTCGAA	-4	-2	CpG:blocked,EcoKI:-	II			
+BspT107I	GGYRCC	-5	-1	Dcm:-,CpG:some impaired,EcoKI:-	II			
+BspTI	CTTAAG	-5	-1		II	B		
+BspTNI	GGTCTC	1	5	Dcm:-,CpG:-,EcoBI:-	II			
+BspTS514I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BspUI	GCSGC	-1	-4	CpG:-	II			
+BspWI	GCNNNNNNNGC	-4	-7	CpG:-	II			
+BspXI	ATCGAT	-4	-2	Dam:blocked,CpG:-,EcoBI:-	II			
+BspXII	TGATCA	-5	-1	Dam:blocked,EcoBI:blocked	II			
+BspZEI	ATCGAT	-4	-2	Dam:blocked,CpG:-,EcoBI:-	II			
+BsrAI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+BsrBI	CCGCTC	-3	-3	CpG:variable,EcoBI:cut	II	NV	N:rCutSmart Buffer	
+BsrBRI	GATNNNNATC	-5	-5	Dam:blocked,CpG:-,EcoBI:blocked	II			
+BsrDI	GCAATG	2	0	CpG:cut,EcoBI:some blocked	II	NV	N:NEBuffer r2.1	
+BsrFI	RCCGGY	-5	-1	CpG:variable,EcoBI:cut,EcoKI:cut	II	NZ	N:rCutSmart Buffer	
+BsrGI	TGTACA	-5	-1		II	NS	N:NEBuffer r2.1	
+BsrI	ACTGG	1	-1	EcoBI:blocked,EcoKI:blocked	II	NV	N:NEBuffer r3.1	
+BsrSI	ACTGG	1	-1	EcoBI:-,EcoKI:-	II	R		
+BssAI	RCCGGY	-5	-1	CpG:cut,EcoBI:-,EcoKI:-	II			
+BssECI	CCNNGG	-5	-1	Dcm:-,CpG:cut	II	I	I:SibEnzyme Y	
+BssHI	CTCGAG	-5	-1	CpG:-	II			
+BssHII	GCGCGC	-5	-1	CpG:some blocked	II	JNQRVX	N:rCutSmart Buffer,Q:CHIMERx 2,J:Nippon A,X:EURx 2	
+BssIMI	GGGTC	-3	0	Dcm:-,CpG:-,EcoBI:-	II			
+BssKI	CCNGG	-5	0	Dcm:blocked,CpG:blocked	II			
+BssMI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II	V		
+BssNAI	GTATAC	-3	-3	CpG:-	II	IV	I:SibEnzyme W	
+BssNI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II	V		
+BssSI	CACGAG	-5	-1	CpG:cut,EcoBI:cut,EcoKI:cut	II	N	N:NEBuffer r3.1	
+BssT1I	CCWWGG	-5	-1		II	IV	I:SibEnzyme W	
+Bst100I	CCWGG	-3	-2	Dcm:-	II			
+Bst1107I	GTATAC	-3	-3	CpG:some blocked	II	BV		
+Bst11I	ACTGG	1	-1	EcoBI:-,EcoKI:-	II			
+Bst12I	GCAGC	8	12	CpG:-,EcoBI:-	II			
+Bst19I	GCATC	4	6	CpG:-,EcoBI:-	II			
+Bst19II	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+Bst1I	CCWGG	-3	-2	Dcm:-	II			
+Bst22I	CCNNNNNNNGG	-4	-7	Dcm:-,CpG:-	II			
+Bst28I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+Bst2BI	CACGAG	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II	I	I:SibEnzyme Y	
+Bst2I	CCWGG	-3	-2	Dcm:-	II			
+Bst2UI	CCWGG	-3	-2	Dcm:cut	II	IV	I:SibEnzyme G	
+Bst31NI	CCGCTC	-3	-3	CpG:-,EcoBI:-	II			
+Bst31TI	GGATC	4	5	Dam:-,Dcm:-,CpG:-,EcoBI:-	II			
+Bst38I	CCWGG	-3	-2	Dcm:-	II			
+Bst40I	CCGG	-3	-1	CpG:-	II			
+Bst4CI	ACNGT	-2	-3	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme Bst4CI	
+Bst6I	CTCTTC	1	4	CpG:blocked,EcoBI:-	II	IV	I:SibEnzyme Y	
+Bst71I	GCAGC	8	12	CpG:-,EcoBI:-	II			
+Bst98I	CTTAAG	-5	-1		II	RV		
+BstACI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II	I	I:SibEnzyme W	
+BstAFI	CTTAAG	-5	-1		II	I	I:SibEnzyme BstAFI	
+BstAPI	GCANNNNNTGC	-4	-7	CpG:variable,EcoBI:blocked	II	IN	N:rCutSmart Buffer,I:SibEnzyme W	
+BstAUI	TGTACA	-5	-1		II	IV	I:SibEnzyme W	
+BstB7SI	RCCGGY	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II			
+BstBAI	YACGTR	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme W	
+BstBI	TTCGAA	-4	-2	CpG:blocked,EcoKI:some blocked	II	NS	N:rCutSmart Buffer	
+BstBS32I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BstBSI	GTATAC	-3	-3	CpG:-	II			
+BstBZ153I	GCGCGC	-5	-1	CpG:-	II			
+BstC8I	GCNNGC	-3	-3	CpG:blocked	II	I	I:SibEnzyme Y	
+BstD102I	CCGCTC	-3	-3	CpG:-,EcoBI:-	II			
+BstDEI	CTNAG	-4	-1	EcoBI:cut	II	IV	I:SibEnzyme G	
+BstDSI	CCRYGG	-5	-1	CpG:-	II	IV	I:SibEnzyme Y	
+BstEII	GGTNACC	-6	-1	Dcm:cut,CpG:cut,EcoBI:impaired,EcoKI:impaired	II	JNRSV	N:NEBuffer r3.1,J:Nippon H	
+BstENI	CCTNNNNNAGG	-6	-5	Dcm:-,EcoBI:-	II	IV	I:SibEnzyme Y	
+BstENII	GATC	-4	0	Dam:impaired,CpG:-,EcoBI:impaired	II			
+BstEZ359I	GTTAAC	-3	-3	CpG:-,EcoKI:-	II			
+BstF5I	GGATG	2	0	Dcm:cut,CpG:cut,EcoBI:blocked	II	I	I:SibEnzyme Y	
+BstFI	AAGCTT	-5	-1	EcoBI:-	II	V		
+BstFNI	CGCG	-2	-2	CpG:-	II	IV	I:SibEnzyme Y	
+BstFZ438I	CCCGC	4	6	CpG:-	II			
+BstGZ53I	CGTCTC	1	5	CpG:-,EcoBI:-	II			
+BstH2I	RGCGCY	-1	-5	Dcm:-,CpG:-,EcoBI:-	II	IV	I:SibEnzyme Y	
+BstH9I	GGATC	4	5	Dam:-,Dcm:-,CpG:-,EcoBI:-	II			
+BstHHI	GCGC	-1	-3	CpG:cut	II	IV	I:SibEnzyme Y+BSA	
+BstHPI	GTTAAC	-3	-3	CpG:-,EcoKI:-	II			
+BstHZ55I	CCANNNNNNTGG	-4	-8	Dcm:-	II			
+BstI	GGATCC	-5	-1	Dam:cut,Dcm:-,CpG:-	II			
+BstIZ316I	CACNNNGTG	-3	-6	CpG:-,EcoBI:-,EcoKI:-	II			
+BstJZ301I	CTNAG	-4	-1	EcoBI:-	II			
+BstKTI	GATC	-1	-3	Dam:blocked,CpG:cut,EcoBI:variable	II	I	I:SibEnzyme W	
+BstM6I	CCWGG	-3	-2	Dcm:-	II			
+BstMAI	GTCTC	1	5	CpG:cut,EcoBI:-	II	IV	I:SibEnzyme W	
+BstMBI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II	IV	I:SibEnzyme O	
+BstMCI	CGRYCG	-2	-4	Dam:-,CpG:-	II	IV	I:SibEnzyme B	
+BstMWI	GCNNNNNNNGC	-4	-7	CpG:some blocked	II	I	I:SibEnzyme Y	
+BstMZ611I	CCNGG	-5	0	Dcm:-,CpG:-	II			
+BstNI	CCWGG	-3	-2	Dcm:cut	II	NV	N:NEBuffer r3.1	
+BstNSI	RCATGY	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme B	
+BstNZ169I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+BstOI	CCWGG	-3	-2	Dcm:cut	II	R		
+BstOZ616I	GGGAC	10	14	Dcm:-,CpG:-	II			
+BstPAI	GACNNNNGTC	-5	-5	CpG:-,EcoBI:-	II	IV	I:SibEnzyme Y	
+BstPI	GGTNACC	-6	-1	Dcm:cut,CpG:cut,EcoBI:-,EcoKI:-	II			
+BstPZ740I	CTTAAG	-5	-1		II			
+BstRZ246I	ATTTAAAT	-4	-4	EcoBI:-	II			
+BstSCI	CCNGG	-5	0	Dcm:blocked,CpG:-	II	I	I:SibEnzyme Y	
+BstSFI	CTRYAG	-5	-1		II	I	I:SibEnzyme O	
+BstSI	CYCGRG	-5	-1	CpG:-	II			
+BstSLI	GKGCMC	-1	-5	Dcm:cut,CpG:cut,EcoKI:-	II	I	I:SibEnzyme G+BSA	
+BstSNI	TACGTA	-3	-3	CpG:-	II	IV	I:SibEnzyme B	
+BstSWI	ATTTAAAT	-4	-4	EcoBI:-	II			
+BstT10I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BstT7I	TGATCA	-5	-1	Dam:-,EcoBI:-	II			
+BstT9I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+BstTS5I	GAAGAC	2	6	CpG:-,EcoBI:-	II			
+BstUI	CGCG	-2	-2	CpG:blocked	II	NV	N:rCutSmart Buffer	
+BstV1I	GCAGC	8	12	CpG:cut,EcoBI:impaired	II	I	I:SibEnzyme G	
+BstV2I	GAAGAC	2	6	CpG:cut,EcoBI:-	II	IV	I:SibEnzyme Y	
+BstVI	CTCGAG	-5	-1	CpG:-	II			
+BstX2I	RGATCY	-5	-1	Dam:-,Dcm:-,CpG:-,EcoBI:-	II	IV	I:SibEnzyme G	
+BstXI	CCANNNNNNTGG	-4	-8	Dcm:variable	II	BIJNQRVX	N:NEBuffer r3.1,Q:Chimerx 1,I:SibEnzyme O,J:Nippon H,X:EURx 2	
+BstYI	RGATCY	-5	-1	Dam:cut,Dcm:cut,CpG:cut,EcoBI:impaired	II	NZ	N:NEBuffer r2.1	
+BstZ17I	GTATAC	-3	-3	CpG:some blocked	II	N	N:rCutSmart Buffer	
+BstZI	CGGCCG	-5	-1	CpG:-	II	R		
+Bsu1532I	CGCG	-2	-2	CpG:-	II			
+Bsu15I	ATCGAT	-4	-2	Dam:blocked,CpG:blocked,EcoBI:-	II	B		
+Bsu1854I	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+Bsu23I	TCCGGA	-5	-1	Dam:-,CpG:-	II			
+Bsu36I	CCTNAGG	-5	-2	EcoBI:cut	II	NR	N:rCutSmart Buffer	
+Bsu537I	GGTCTC	1	5	Dcm:-,CpG:-,EcoBI:-	II			
+Bsu54I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+Bsu6I	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+BsuBI	CTGCAG	-1	-5		II			
+BsuFI	CCGG	-3	-1	CpG:-	II			
+BsuI	GTATCC	6	5	Dcm:-,CpG:cut	II	I	I:SibEnzyme Y	
+BsuRI	GGCC	-2	-2	Dcm:cut,CpG:cut	II	BIV	I:SibEnzyme G	
+BsuTUI	ATCGAT	-4	-2	Dam:blocked,CpG:-,EcoBI:-	II			
+BteI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+BtgI	CCRYGG	-5	-1	CpG:cut	II	N	N:rCutSmart Buffer	
+BtgZI	GCGATG	10	14	CpG:some impaired,EcoBI:blocked	II	N	N:rCutSmart Buffer	
+BthAI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+BthCI	GCNGC	-1	-4	CpG:-	II			
+BthDI	CCWGG	-3	-2	Dcm:-	II			
+BthEI	CCWGG	-3	-2	Dcm:-	II			
+BthP35I	CTRYAG	-5	-1		II			
+BtkI	CGCG	-2	-2	CpG:-	II			
+BtkII	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+BtrI	CACGTC	-3	-3	CpG:variable,EcoBI:variable,EcoKI:cut	II	I	I:SibEnzyme O	
+BtsCI	GGATG	2	0	Dcm:cut,CpG:cut,EcoBI:blocked	II	NZ	N:rCutSmart Buffer	
+BtsI	GCAGTG	2	0	CpG:cut,EcoBI:variable,EcoKI:cut	II	N	N:rCutSmart Buffer	
+BtsIMutI	CAGTG	2	0	EcoBI:-,EcoKI:-	II	N	N:rCutSmart Buffer	
+BtuMI	TCGCGA	-3	-3	Dam:-,CpG:-	II	V		
+BveI	ACCTGC	4	8	CpG:impaired,EcoBI:-,EcoKI:-	II	B		
+BvuBI	CGTACG	-5	-1	CpG:-	II			
+BvuI	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+Cac8I	GCNNGC	-3	-3	CpG:some blocked	II	N	N:rCutSmart Buffer	
+CacI	GATC	-4	0	Dam:-,CpG:-,EcoBI:blocked	II			
+CaiI	CAGNNNCTG	-3	-6	Dcm:blocked,EcoBI:blocked	II	B		
+CatHI	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+CauB3I	TCCGGA	-5	-1	Dam:-,CpG:-	II			
+CauI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+CauII	CCSGG	-3	-2	CpG:-	II			
+CbeI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+CbiI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+CboI	CCGG	-3	-1	CpG:impaired	II			
+CbrI	CCWGG	-3	-2	Dcm:blocked	II			
+CchI	CTAG	-3	-1		II			
+CchII	GGARGA	11	9	Dam:-,Dcm:-,CpG:-	II			
+CchIII	CCCAAG	20	18		II			
+CciI	TCATGA	-5	-1	Dam:-,EcoBI:-	II	I	I:SibEnzyme W+BSA	
+CciNI	GCGGCCGC	-6	-2	CpG:-	II	IV	I:SibEnzyme Y	
+CcoI	GCCGGC	-3	-3	CpG:-	II			
+CcrI	CTCGAG	-5	-1	CpG:-	II			
+CcuI	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+CcyI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+CdiI	CATCG	-1	-1	CpG:-,EcoBI:-	II			
+CdpI	GCGGAG	20	18	CpG:-	II			
+CelI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+CelII	GCTNAGC	-5	-2	CpG:-,EcoBI:-	II	V		
+CeqI	GATATC	-3	-3	CpG:-,EcoBI:-	II			
+CfaI	RAATTY	-5	-1	CpG:-,EcoBI:-	II			
+CflI	CTGCAG	-1	-5		II			
+CfoI	GCGC	-1	-3	CpG:blocked	II	R		
+Cfr10I	RCCGGY	-5	-1	CpG:blocked,EcoBI:-,EcoKI:-	II	BVZ		
+Cfr13I	GGNCC	-4	-1	Dcm:blocked,CpG:blocked	II	BV		
+Cfr42I	CCGCGG	-2	-4	CpG:blocked	II	BVZ		
+Cfr6I	CAGCTG	-3	-3	EcoBI:-	II			
+Cfr9I	CCCGGG	-5	-1	CpG:impaired	II	BZ		
+CfrA4I	CTGCAG	-1	-5		II			
+CfrBI	CCWWGG	-5	-1		II			
+CfrI	YGGCCR	-5	-1	Dcm:blocked,CpG:blocked	II			
+CfrJ4I	CCCGGG	-3	-3	CpG:-	II			
+CfuII	CTGCAG	-1	-5		II			
+ChaI	GATC	0	-4	Dam:-,CpG:-,EcoBI:-	II			
+CjeI	CCANNNNNNGT	-19,15	-25,9	Dcm:-,CpG:-	II			
+CjeNIII	GKAAYG	19	17	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+CjePI	CCANNNNNNNTC	-19,14	-25,8	Dam:-,Dcm:-,CpG:-	II			
+ClaI	ATCGAT	-4	-2	Dam:blocked,CpG:blocked,EcoBI:variable	II	NQRSVXZ	N:rCutSmart Buffer	
+CltI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+CpfI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+CpoI	CGGWCCG	-5	-2	CpG:blocked	II	B		
+CscI	CCGCGG	-2	-4	CpG:-	II			
+CseI	GACGC	5	10	CpG:blocked,EcoBI:blocked	II	B		
+CsiAI	ACCGGT	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II			
+CsiBI	GCGGCCGC	-6	-2	CpG:-	II			
+CsiI	ACCWGGT	-6	-1	Dcm:-,EcoBI:-,EcoKI:-	II			
+Csp45I	TTCGAA	-4	-2	CpG:-,EcoKI:-	II	R		
+Csp68KI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+Csp68KII	TTCGAA	-4	-2	CpG:blocked,EcoKI:-	II			
+Csp68KIII	ATGCAT	-1	-5	EcoBI:-	II			
+Csp68KVI	CGCG	-2	-2	CpG:-	II			
+Csp6I	GTAC	-3	-1	CpG:cut	II	B		
+CspAI	ACCGGT	-5	-1	CpG:cut,EcoBI:-,EcoKI:-	II			
+CspBI	GCGGCCGC	-6	-2	CpG:-	II			
+CspCI	CAANNNNNGTGG	-23,12	-25,10	CpG:cut	II	N	N:rCutSmart Buffer + SAM	
+CspI	CGGWCCG	-5	-2	CpG:blocked	II	R		
+CstI	CTGCAG	-1	-5		II			
+CstMI	AAGGAG	20	18	EcoBI:-	II			
+CthII	CCWGG	-3	-2	Dcm:cut	II			
+CviAI	GATC	-4	0	Dam:blocked,CpG:-,EcoBI:blocked	II	Z		
+CviAII	CATG	-3	-1	EcoBI:blocked	II			
+CviBI	GANTC	-4	-1	CpG:-,EcoBI:blocked	II			
+CviJI	RGCY	-2	-2	Dcm:-,CpG:-,EcoBI:-	II	QX	X:EURx 6	
+CviKI	RGCY	-2	-2	Dcm:-,CpG:-,EcoBI:-	II			
+CviKI-1	RGCY	-2	-2	Dcm:cut,CpG:cut,EcoBI:variable	II	N	N:rCutSmart Buffer	
+CviQI	GTAC	-3	-1	CpG:some impaired	II	N	N:NEBuffer r3.1	
+CviRI	TGCA	-2	-2	EcoKI:blocked	II			
+CviRII	GTAC	-3	-1	CpG:-	II			
+CvnI	CCTNAGG	-5	-2	EcoBI:-	II			
+DdeI	CTNAG	-4	-1	EcoBI:blocked	II	NQRVXZ	N:rCutSmart Buffer	
+DinI	GGCGCC	-3	-3	Dcm:-,CpG:-	II	V		
+DmaI	CAGCTG	-3	-3	EcoBI:-	II			
+DpaI	AGTACT	-3	-3	EcoBI:-	II			
+DpnII	GATC	-4	0		II	NSZ	N:NEBuffer DpnII	
+DraI	TTTAAA	-3	-3	EcoKI:blocked	II	BIJNQRSVXZ	N:rCutSmart Buffer,Q:CHIMERx 2,I:SibEnzyme G,J:Nippon M,X:EURx 2	
+DraII	RGGNCCY	-5	-2	Dcm:blocked,CpG:-,EcoBI:-	II			
+DraIII	CACNNNGTG	-3	-6	CpG:some impaired,EcoBI:some blocked,EcoKI:impaired	II	INV	N:rCutSmart Buffer,I:SibEnzyme 2K+BSA	
+DraRI	CAAGNAC	20	18	CpG:-,EcoBI:-,EcoKI:-	II			
+DrdI	GACNNNNNNGTC	-5	-7	CpG:variable	II	N	N:rCutSmart Buffer	
+DrdIV	TACGAC	20	18	CpG:-	II			
+DrdV	CATGNAC	10	8	CpG:-,EcoBI:-,EcoKI:-	II			
+DriI	GACNNNNNGTC	-5	-6	CpG:-	II	I	I:SibEnzyme Y	
+DsaI	CCRYGG	-5	-1	CpG:-	II	V		
+DsaII	GGCC	-2	-2	Dcm:-,CpG:-	II			
+DsaIII	RGATCY	-5	-1	Dam:-,Dcm:-,CpG:-,EcoBI:-	II			
+DsaIV	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+DsaV	CCNGG	-5	0	Dcm:blocked,CpG:-	II			
+DseDI	GACNNNNNNGTC	-5	-7	CpG:-	II	IV	I:SibEnzyme Y	
+EacI	GGATC	4	5	Dam:-,Dcm:-,CpG:-,EcoBI:-	II			
+Eae46I	CCGCGG	-2	-4	CpG:-	II			
+EaeAI	CCCGGG	-5	-1	CpG:-	II			
+EaeI	YGGCCR	-5	-1	Dcm:blocked,CpG:blocked	II	N	N:rCutSmart Buffer	
+EagBI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+EagI	CGGCCG	-5	-1	CpG:blocked	II	NSVZ	N:NEBuffer r3.1	
+EagMI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+Eam1104I	CTCTTC	1	4	CpG:cut,EcoBI:-	II	B		
+Eam1105I	GACNNNNNGTC	-5	-6	CpG:cut	II	BV		
+EarI	CTCTTC	1	4	CpG:impaired,EcoBI:blocked	II	NV	N:rCutSmart Buffer	
+EcaI	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+Eci125I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+EciI	GGCGGA	11	9	Dam:blocked,Dcm:cut,CpG:variable	II	N	N:rCutSmart Buffer	
+Ecl136II	GAGCTC	-3	-3	CpG:some blocked,EcoBI:-	II	B		
+Ecl18kI	CCNGG	-5	0	Dcm:blocked,CpG:-	II			
+Ecl2zI	CTGCAG	-1	-5		II			
+Ecl37kI	CTGCAG	-1	-5		II			
+EclHKI	GACNNNNNGTC	-5	-6	CpG:-	II	R		
+EclI	CAGCTG	-3	-3	EcoBI:-	II			
+EclRI	CCCGGG	-5	-1	CpG:-	II			
+EclXI	CGGCCG	-5	-1	CpG:blocked	II			
+Eco105I	TACGTA	-3	-3	CpG:blocked	II	B		
+Eco130I	CCWWGG	-5	-1		II	B		
+Eco137kI	CCNGG	-5	0	Dcm:-,CpG:-	II			
+Eco13kI	CCNGG	-5	0	Dcm:-,CpG:-	II			
+Eco147I	AGGCCT	-3	-3	Dcm:blocked,EcoBI:blocked	II	B		
+Eco1524I	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II			
+Eco1831I	CCSGG	-5	0	CpG:-	II			
+Eco21kI	CCNGG	-5	0	Dcm:-,CpG:-	II			
+Eco24I	GRGCYC	-1	-5	Dcm:cut,CpG:cut,EcoBI:-	II	B		
+Eco255I	AGTACT	-3	-3	EcoBI:-	II			
+Eco27kI	CYCGRG	-5	-1	CpG:-	II			
+Eco29kI	CCGCGG	-2	-4	CpG:-	II			
+Eco31I	GGTCTC	1	5	Dcm:impaired,CpG:some impaired,EcoBI:-	II	BV		
+Eco32I	GATATC	-3	-3	CpG:cut,EcoBI:-	II	B		
+Eco47I	GGWCC	-4	-1	Dcm:blocked,CpG:blocked	II	BZ		
+Eco47III	AGCGCT	-3	-3	CpG:blocked,EcoBI:blocked	II	BRS		
+Eco52I	CGGCCG	-5	-1	CpG:blocked	II	B		
+Eco53kI	GAGCTC	-3	-3	CpG:variable,EcoBI:cut	II	N	N:rCutSmart Buffer	
+Eco56I	GCCGGC	-5	-1	CpG:-	II			
+Eco57I	CTGAAG	16	14	EcoBI:-	II	B		
+Eco57MI	CTGRAG	16	14	Dcm:blocked,EcoBI:-	II			
+Eco64I	GGYRCC	-5	-1	Dcm:-,CpG:-,EcoKI:-	II			
+Eco72I	CACGTG	-3	-3	CpG:blocked,EcoBI:-,EcoKI:-	II	B		
+Eco75KI	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+Eco78I	GGCGCC	-3	-3	Dcm:-,CpG:-	II			
+Eco81I	CCTNAGG	-5	-2	EcoBI:-	II	B		
+Eco88I	CYCGRG	-5	-1	CpG:impaired	II	B		
+Eco91I	GGTNACC	-6	-1	Dcm:cut,CpG:cut,EcoBI:-,EcoKI:-	II	B		
+EcoA4I	GGTCTC	1	5	Dcm:-,CpG:-,EcoBI:-	II			
+EcoHI	CCSGG	-5	0	CpG:-	II			
+EcoHK31I	YGGCCR	-5	-1	Dcm:-,CpG:-	II			
+EcoICRI	GAGCTC	-3	-3	CpG:-,EcoBI:-	II	IRV	I:SibEnzyme G+BSA	
+EcoNI	CCTNNNNNAGG	-6	-5	Dcm:cut,EcoBI:variable	II	NVZ	N:rCutSmart Buffer	
+EcoO109I	RGGNCCY	-5	-2	Dcm:variable,CpG:cut,EcoBI:cut	II	BJNZ	N:rCutSmart Buffer,J:Nippon M	
+EcoO128I	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+EcoO44I	GGTCTC	1	5	Dcm:-,CpG:-,EcoBI:-	II			
+EcoO65I	GGTNACC	-6	-1	Dcm:cut,CpG:cut,EcoBI:-,EcoKI:-	II			
+EcoP15I	CAGCAG	25	27	EcoBI:blocked	III	N	N:NEBuffer r3.1 + ATP	
+EcoPI	AGACC	25	27	Dcm:-,CpG:-,EcoBI:-	III			
+EcoRI	GAATTC	-5	-1	CpG:variable,EcoBI:variable	II	BIJNQRSVXZ	N:NEBuffer EcoRI,R:Promega H,Q:Chimerx 1,I:SibEnzyme W,J:Nippon H,X:EURx 1	
+EcoRII	CCWGG	-5	0	Dcm:blocked	II	BJSV	J:Nippon M	
+EcoRV	GATATC	-3	-3	CpG:some impaired,EcoBI:some blocked	II	IJNQRSVXZ	N:NEBuffer r3.1,R:Promega D,Q:Chimerx 1,I:SibEnzyme W,J:Nippon H,X:EURx 1	
+EcoT14I	CCWWGG	-5	-1		II			
+EcoT22I	ATGCAT	-1	-5	EcoBI:-	II			
+EcoT38I	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II	JZ	J:Nippon M	
+EcoVIII	AAGCTT	-5	-1	EcoBI:-	II			
+EgeI	GGCGCC	-3	-3	Dcm:-,CpG:-	II	IV	I:SibEnzyme B	
+EheI	GGCGCC	-3	-3	Dcm:cut,CpG:variable	II	B		
+ErhB9I	CGATCG	-2	-4	Dam:-,CpG:-	II			
+ErhB9II	CCWWGG	-5	-1		II			
+ErhI	CCWWGG	-5	-1		II	I	I:SibEnzyme W	
+ErpI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+EsaBC3I	TCGA	-2	-2	Dam:cut,CpG:cut	II			
+EsaBC4I	GGCC	-2	-2	Dcm:cut,CpG:cut	II			
+EscI	CTCGAG	-5	-1	CpG:-	II			
+Esp1396I	CCANNNNNTGG	-4	-7	Dcm:blocked	II			
+Esp3I	CGTCTC	1	5	CpG:variable,EcoBI:cut	II	BNSZ	N:rCutSmart Buffer	
+Esp4I	CTTAAG	-5	-1		II			
+EspI	GCTNAGC	-5	-2	CpG:-,EcoBI:-	II			
+FaeI	CATG	0	-4	EcoBI:-	II	I	I:SibEnzyme Y+BSA	
+FaiI	YATR	-2	-2	EcoBI:-	II	I	I:SibEnzyme B	
+FalI	AAGNNNNNCTT	-19,13	-24,8		II	I	I:SibEnzyme W+SAM	
+FalII	CGCG	-2	-2	CpG:-	II			
+FaqI	GGGAC	10	14	Dcm:cut,CpG:variable	II	B		
+FatI	CATG	-4	0	EcoBI:cut	II	IN	N:NEBuffer r2.1,I:SibEnzyme G	
+FauBII	CGCG	-2	-2	CpG:-	II			
+FauI	CCCGC	4	6	CpG:variable	II	IN	N:rCutSmart Buffer,I:SibEnzyme B	
+FauNDI	CATATG	-4	-2	EcoBI:-	II	IV	I:SibEnzyme Y	
+FbaI	TGATCA	-5	-1	Dam:blocked,EcoBI:blocked	II			
+FblI	GTMKAC	-4	-2	CpG:-	II	I	I:SibEnzyme Y	
+FbrI	GCNGC	-3	-2	CpG:-	II			
+FdiI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+FdiII	TGCGCA	-3	-3	CpG:-,EcoKI:-	II			
+FgoI	CTAG	-3	-1		II			
+FmuI	GGNCC	-1	-4	Dcm:-,CpG:-	II			
+Fnu4HI	GCNGC	-3	-2	CpG:blocked	II	N	N:rCutSmart Buffer	
+FnuCI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+FnuDI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+FnuDII	CGCG	-2	-2	CpG:blocked	II			
+FnuDIII	GCGC	-1	-3	CpG:-	II			
+FnuEI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+FokI	GGATG	9	13	Dcm:some impaired,CpG:some impaired,EcoBI:impaired	II	IJNVXZ	N:rCutSmart Buffer,I:SibEnzyme Y,J:Nippon M	
+FpsJI	CCGG	-3	-1	CpG:-	II			
+FriOI	GRGCYC	-1	-5	Dcm:cut,CpG:cut,EcoBI:blocked	II	IV	I:SibEnzyme Y	
+FseI	GGCCGGCC	-2	-6	Dcm:some impaired,CpG:variable	II	NZ	N:rCutSmart Buffer	
+FsiI	RAATTY	-5	-1	CpG:-,EcoBI:-	II			
+Fsp1604I	CCWGG	-3	-2	Dcm:-	II			
+Fsp291I	ACCTGC	4	8	CpG:-,EcoBI:-,EcoKI:-	II			
+Fsp4HI	GCNGC	-3	-2	CpG:blocked	II	I	I:SibEnzyme O	
+FspAI	RTGCGCAY	-4	-4	CpG:blocked,EcoBI:-,EcoKI:-	II	B		
+FspBI	CTAG	-3	-1		II	B		
+FspI	TGCGCA	-3	-3	CpG:blocked,EcoKI:cut	II	JNSZ	N:rCutSmart Buffer,J:Nippon A	
+FspII	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+FspMSI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+FssI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+FunI	AGCGCT	-3	-3	CpG:-,EcoBI:-	II			
+FunII	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+GalI	CCGCGG	-2	-4	CpG:-	II			
+GceGLI	CCGCGG	-2	-4	CpG:-	II			
+GceI	CCGCGG	-2	-4	CpG:-	II			
+GdiI	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II			
+GdiII	CGGCCR	-5	-1	Dcm:-,CpG:-	II			
+GeoICI	GCAGC	8	12	CpG:-,EcoBI:-	II			
+GsaI	CCCAGC	-1	-5	CpG:blocked	II	I		
+GstI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+GstTIII	GGTNACC	-6	-1		II			
+GsuI	CTGGAG	16	14	Dcm:blocked	II	B		
+HacI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+HaeI	WGGCCW	-3	-3	Dcm:-,EcoBI:-	II			
+HaeII	RGCGCY	-1	-5	Dcm:cut,CpG:variable,EcoBI:cut	II	JNRVZ	N:rCutSmart Buffer,J:Nippon M	
+HaeIII	GGCC	-2	-2	Dcm:some impaired,CpG:some impaired	II	IJNQRVXZ	N:rCutSmart Buffer,R:Promega C,Q:CHIMERx 2,I:SibEnzyme G,J:Nippon M,X:EURx 2	
+HaeIV	GAYNNNNNRTC	-18,14	-24,9	Dam:blocked,CpG:-,EcoBI:-	II			
+HalI	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+HalII	CTGCAG	-1	-5		II			
+HapII	CCGG	-3	-1	CpG:blocked	II			
+HauII	TGGCCA	11	9	Dcm:-	II			
+HgaI	GACGC	5	10	CpG:variable,EcoBI:blocked	II	INZ	N:NEBuffer r1.1,I:SibEnzyme B	
+HgiAI	GWGCWC	-1	-5	CpG:cut,EcoBI:-,EcoKI:-	II			
+HgiBI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+HgiCI	GGYRCC	-5	-1	Dcm:-,CpG:-,EcoKI:-	II			
+HgiCII	GGWCC	-4	-1	Dcm:blocked,CpG:blocked	II			
+HgiCIII	GTCGAC	-5	-1	CpG:-	II			
+HgiDI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+HgiDII	GTCGAC	-5	-1	CpG:-	II			
+HgiEI	GGWCC	-4	-1	Dcm:blocked,CpG:blocked	II			
+HgiGI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+HgiHI	GGYRCC	-5	-1	Dcm:blocked,CpG:blocked,EcoKI:-	II			
+HgiHII	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+HgiHIII	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+HgiI	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+HgiJI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+HgiJII	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+HgiS22I	CCSGG	-3	-2	CpG:-	II			
+HhaI	GCGC	-1	-3	CpG:variable	II	BJNQRVX	N:rCutSmart Buffer,J:Nippon A	
+HhaII	GANTC	-4	-1	CpG:blocked,EcoBI:blocked	II			
+Hin1I	GRCGYC	-4	-2	Dcm:impaired,CpG:some blocked,EcoBI:-	II	BV		
+Hin1II	CATG	0	-4	EcoBI:-	II	B		
+Hin2I	CCGG	-3	-1	CpG:-	II			
+Hin4I	GAYNNNNNVTC	-19,13	-24,8	Dam:blocked,CpG:impaired,EcoBI:-	II			
+Hin4II	CCTTC	6	5	CpG:-,EcoBI:-	II			
+Hin6I	GCGC	-3	-1	CpG:blocked	II	B		
+HincII	GTYRAC	-3	-3	CpG:variable,EcoBI:blocked,EcoKI:blocked	II	BJNQRVXZ	N:NEBuffer r3.1,Q:CHIMERx 2,J:Nippon M,X:EURx 2	
+HindII	GTYRAC	-3	-3	CpG:blocked,EcoBI:-,EcoKI:blocked	II	IZ	I:SibEnzyme G	
+HindIII	AAGCTT	-5	-1	EcoBI:some blocked	II	BIJNQRSVXZ	N:NEBuffer r2.1,R:Promega E,Q:CHIMERx 2,I:SibEnzyme W,J:Nippon A,X:EURx 2	
+HinfI	GANTC	-4	-1	CpG:variable,EcoBI:blocked	II	BIJNQRSVXZ	N:rCutSmart Buffer,R:Promega B,Q:CHIMERx 2,I:SibEnzyme O,J:Nippon H,X:EURx 2	
+HinJCI	GTYRAC	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II			
+HinP1I	GCGC	-3	-1	CpG:variable	II	NZ	N:rCutSmart Buffer	
+HjaI	GATATC	-3	-3	CpG:-,EcoBI:-	II			
+HpaI	GTTAAC	-3	-3	CpG:variable,EcoKI:variable	II	IJNQRSVXZ	N:rCutSmart Buffer,Q:CHIMERx 8,I:SibEnzyme Y,J:Nippon A,X:EURx 8	
+HpaII	CCGG	-3	-1	CpG:blocked	II	BINQRSVXZ	N:rCutSmart Buffer,Q:CHIMERx 3,I:SibEnzyme B,X:EURx 3	
+HphI	GGTGA	8	7	Dam:blocked,Dcm:cut,CpG:cut,EcoBI:blocked	II	BNVZ	N:rCutSmart Buffer	
+Hpy166II	GTNNAC	-3	-3	CpG:some blocked,EcoBI:blocked,EcoKI:blocked	II	N	N:rCutSmart Buffer	
+Hpy178III	TCNNGA	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+Hpy188I	TCNGA	-2	-3	Dam:blocked,CpG:cut,EcoBI:blocked	II	NZ	N:rCutSmart Buffer	
+Hpy188III	TCNNGA	-4	-2	Dam:blocked,CpG:blocked,EcoBI:blocked	II	N	N:rCutSmart Buffer	
+Hpy51I	GTSAC	-5	0	CpG:-,EcoBI:-	II			
+Hpy8I	GTNNAC	-3	-3	CpG:impaired,EcoBI:-,EcoKI:blocked	II	B		
+Hpy99I	CGWCG	0	-5	CpG:some blocked	II	NZ	N:rCutSmart Buffer	
+HpyAV	CCTTC	6	5	CpG:impaired,EcoBI:blocked	II	N	N:rCutSmart Buffer	
+HpyBI	GTAC	-2	-2	CpG:-	II			
+HpyBII	GTNNAC	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II			
+HpyCH4I	CATG	0	-4	EcoBI:-	II			
+HpyCH4III	ACNGT	-2	-3	CpG:cut,EcoBI:cut,EcoKI:cut	II	N	N:rCutSmart Buffer	
+HpyCH4IV	ACGT	-3	-1	CpG:blocked,EcoBI:cut,EcoKI:cut	II	N	N:rCutSmart Buffer	
+HpyCH4V	TGCA	-2	-2	EcoKI:impaired	II	NZ	N:rCutSmart Buffer	
+HpyCI	GATATC	-3	-3	CpG:-,EcoBI:-	II			
+HpyF10VI	GCNNNNNNNGC	-4	-7	CpG:some blocked	II	B		
+HpyF3I	CTNAG	-4	-1	EcoBI:-	II	B		
+HpyF44III	TGCA	-2	-2	EcoKI:-	II			
+HpySE526I	ACGT	-3	-1	CpG:blocked,EcoBI:-,EcoKI:-	II	I	I:SibEnzyme Y	
+HsoI	GCGC	-3	-1	CpG:blocked	II			
+HsoII	CAYNNNNNRTG	-19,14	-25,8	CpG:-,EcoBI:-	II			
+Hsp92I	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II	R		
+Hsp92II	CATG	0	-4	EcoBI:-	II	R		
+HspAI	GCGC	-3	-1	CpG:cut	II	IV	I:SibEnzyme Y	
+HsuI	AAGCTT	-5	-1	EcoBI:-	II			
+ItaI	GCNGC	-3	-2	CpG:variable	II			
+KasI	GGCGCC	-5	-1	Dcm:cut,CpG:variable	II	NZ	N:rCutSmart Buffer	
+Kaz48kI	RGGNCCY	-2	-5	Dcm:-,CpG:-,EcoBI:-	II			
+KflI	GGGWCCC	-5	-2	Dcm:-,CpG:-	II			
+KoxII	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+Kpn2I	TCCGGA	-5	-1	Dam:cut,CpG:blocked	II	BZ		
+Kpn2kI	CCNGG	-5	0	Dcm:-,CpG:-	II			
+Kpn378I	CCGCGG	-2	-4	CpG:-	II			
+Kpn49kI	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+Kpn49kII	CCSGG	-5	0	CpG:-	II			
+KpnI	GGTACC	-1	-5	Dcm:cut,CpG:cut	II	BIJNQRSVXZ	N:NEBuffer r1.1,R:Promega J,Q:CHIMERx 3,I:SibEnzyme B,J:Nippon L,X:EURx 3	
+KroNI	GCCGGC	-3	-3	CpG:-	II	I	I:SibEnzyme B	
+Ksp22I	TGATCA	-5	-1	Dam:blocked,EcoBI:blocked	II	IV	I:SibEnzyme G	
+Ksp632I	CTCTTC	1	4	CpG:-,EcoBI:-	II			
+KspAI	GTTAAC	-3	-3	CpG:some blocked,EcoKI:blocked	II	BV		
+KspI	CCGCGG	-2	-4	CpG:-	II	S		
+Kzo49I	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+Kzo9I	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II	IV	I:SibEnzyme G	
+LcaI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+LguI	GCTCTTC	1	4	CpG:cut,EcoBI:-	II	B		
+LlaAI	GATC	-4	0	Dam:blocked,CpG:-,EcoBI:blocked	II			
+LlaBI	CTRYAG	-5	-1		II			
+LlaCI	AAGCTT	-5	-1	EcoBI:-	II			
+LlaG2I	GCTAGC	-5	-1	CpG:-	II			
+LmnI	GCTCC	1	-1	Dcm:-,CpG:-	II	I	I:SibEnzyme B	
+Lmu60I	CCTNAGG	-5	-2	EcoBI:-	II			
+LplI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+LpnI	RGCGCY	-3	-3	Dcm:-,CpG:-,EcoBI:-	II			
+LraI	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+Lsp1109I	GCAGC	8	12	CpG:-,EcoBI:-	II	BZ		
+LspI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+LweI	GCATC	5	9	CpG:impaired,EcoBI:blocked	II	B		
+MabI	ACCWGGT	-6	-1	Dcm:cut,EcoBI:-,EcoKI:-	II	I	I:SibEnzyme W+BSA	
+MaeI	CTAG	-3	-1		II			
+MaeII	ACGT	-3	-1	CpG:blocked,EcoBI:-,EcoKI:-	II			
+MaeIII	GTNAC	-5	0	CpG:-,EcoBI:-,EcoKI:-	II			
+MaeK81I	CGTACG	-5	-1	CpG:-	II			
+MaeK81II	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+MamI	GATNNNNATC	-5	-5	Dam:blocked,CpG:-,EcoBI:blocked	II	V		
+MaqI	CRTTGAC	21	19	CpG:-,EcoBI:-,EcoKI:-	II			
+MauBI	CGCGCGCG	-6	-2	CpG:-	II	B		
+MavI	CTCGAG	-5	-1	CpG:-	II			
+MbiI	CCGCTC	-3	-3	CpG:some blocked,EcoBI:cut	II	BV		
+MboI	GATC	-4	0	Dam:blocked,CpG:some impaired,EcoBI:some blocked	II	BNQRVXZ	N:rCutSmart Buffer,Q:CHIMERx 9,X:EURx 9	
+MboII	GAAGA	8	7	Dam:blocked,CpG:cut,EcoBI:cut	II	BIJNQRVXZ	N:rCutSmart Buffer,Q:CHIMERx 3,I:SibEnzyme Y,J:Nippon L,X:EURx 3	
+McaTI	GCGCGC	-2	-4	CpG:-	II			
+MchAI	GCGGCCGC	-6	-2	CpG:-	II			
+MchAII	GGCC	-2	-2	Dcm:-,CpG:-	II			
+MchI	GGCGCC	-4	-2	Dcm:-,CpG:-	II			
+McrI	CGRYCG	-2	-4	Dam:-,CpG:-	II			
+MfeI	CAATTG	-5	-1	EcoBI:blocked	II	IN	N:rCutSmart Buffer	
+MflI	RGATCY	-5	-1	Dam:blocked,Dcm:-,CpG:-,EcoBI:impaired	II			
+MfoAI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+Mgl14481I	CCSGG	-3	-2	CpG:-	II			
+MgoI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+MhaAI	CTGCAG	-1	-5		II			
+MhlI	GDGCHC	-1	-5	Dcm:cut,CpG:cut,EcoBI:blocked,EcoKI:-	II	IV	I:SibEnzyme W	
+MkrAI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+MlaAI	CTCGAG	-5	-1	CpG:-	II			
+MlaI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+MlsI	TGGCCA	-3	-3	Dcm:blocked	II	BV		
+MltI	AGCT	-2	-2	EcoBI:-	II			
+Mlu23I	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+Mlu31I	TGGCCA	-3	-3	Dcm:-	II			
+MluB2I	TCGCGA	-3	-3	Dam:-,CpG:-	II			
+MluCI	AATT	-4	0	EcoBI:some blocked	II	N	N:rCutSmart Buffer	
+MluI	ACGCGT	-5	-1	CpG:blocked,EcoBI:variable,EcoKI:variable	II	BIJNQRSVXZ	N:NEBuffer r3.1,R:Promega D,Q:CHIMERx 2,I:SibEnzyme O,J:Nippon H	
+MluNI	TGGCCA	-3	-3	Dcm:-	II			
+Mly113I	GGCGCC	-4	-2	Dcm:-,CpG:-	II	I	I:SibEnzyme B	
+MlyI	GAGTC	5	5	CpG:cut,EcoBI:some blocked	II	N	N:rCutSmart Buffer	
+MmeI	TCCRAC	20	18	Dam:cut,CpG:variable,EcoKI:blocked	II	N	N:rCutSmart Buffer + SAM	
+MmoSTI	CCNGG	-5	0	Dcm:-,CpG:-	II			
+MnlI	CCTC	7	6	CpG:cut,EcoBI:blocked	II	BINQSVXZ	N:rCutSmart Buffer,I:SibEnzyme G+BSA,X:EURx 2	
+MnoI	CCGG	-3	-1	CpG:-	II			
+Mox20I	TGGCCA	-3	-3	Dcm:-	II	I		
+Mph1103I	ATGCAT	-1	-5	EcoBI:-	II	B		
+Mpr154I	CCGCGG	-2	-4	CpG:-	II			
+MreI	CGCCGGCG	-6	-2	CpG:-	II	B		
+MroI	TCCGGA	-5	-1	Dam:cut,CpG:blocked	II	V		
+MroNI	GCCGGC	-5	-1	CpG:-	II	IV	I:SibEnzyme B	
+MroXI	GAANNNNTTC	-5	-5	CpG:cut,EcoBI:-,EcoKI:cut	II	IV	I:SibEnzyme W	
+MscI	TGGCCA	-3	-3	Dcm:blocked	II	N	N:rCutSmart Buffer	
+MseI	TTAA	-3	-1	EcoKI:some blocked	II	NVZ	N:rCutSmart Buffer	
+MslI	CAYNNNNRTG	-5	-5	CpG:cut,EcoBI:some blocked,EcoKI:blocked	II	N	N:rCutSmart Buffer	
+Msp17I	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+Msp20I	TGGCCA	-3	-3	Dcm:-	II	V		
+Msp67I	CCNGG	-3	-2	Dcm:-,CpG:-	II			
+MspA1I	CMGCKG	-3	-3		II	INRVZ	N:rCutSmart Buffer,I:SibEnzyme Y	
+MspB4I	GGYRCC	-5	-1	Dcm:-,CpG:-,EcoKI:-	II			
+MspCI	CTTAAG	-5	-1		II			
+MspGI	GCCGGC	-1	-5	CpG:-	II			
+MspI	CCGG	-3	-1	CpG:some impaired	II	BIJNQRSVXZ	N:rCutSmart Buffer,Q:CHIMERx 2,I:SibEnzyme B,J:Nippon M,X:EURx 2	
+MspNI	GGWCC	-4	-1	Dcm:cut,CpG:cut	II			
+MspNII	RGATCY	-5	-1	Dam:cut,Dcm:-,CpG:-,EcoBI:-	II			
+MspR9I	CCNGG	-3	-2	Dcm:blocked,CpG:-	II	I	I:SibEnzyme O	
+MspSWI	ATTTAAAT	-4	-4	EcoBI:-	II			
+MspV281I	GWGCWC	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+MspYI	YACGTR	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II			
+MssI	GTTTAAAC	-4	-4	CpG:cut,EcoKI:blocked	II	B		
+MstI	TGCGCA	-3	-3	CpG:-,EcoKI:-	II			
+MstII	CCTNAGG	-5	-2	EcoBI:blocked	II			
+MthZI	CTAG	-3	-1		II			
+MunI	CAATTG	-5	-1	EcoBI:-	II	BZ		
+Mva1269I	GAATGC	1	-1	CpG:cut,EcoBI:-	II	B		
+MvaI	CCWGG	-3	-2	Dcm:cut	II	B		
+MvnI	CGCG	-2	-2	CpG:-	II			
+MvrI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+MwoI	GCNNNNNNNGC	-4	-7	CpG:variable	II	N	N:rCutSmart Buffer	
+MxaI	GAGCTC	-3	-3	CpG:-,EcoBI:-	II			
+NaeI	GCCGGC	-3	-3	CpG:some blocked	II	NRZ	N:rCutSmart Buffer	
+NarI	GGCGCC	-4	-2	Dcm:cut,CpG:variable	II	JNQRVX	N:rCutSmart Buffer,Q:CHIMERx 3,J:Nippon L,X:EURx 3	
+NblI	CGATCG	-2	-4	Dam:-,CpG:-	II			
+NciI	CCSGG	-3	-2	CpG:some blocked	II	JNRV	N:rCutSmart Buffer,J:Nippon L	
+NcoI	CCATGG	-5	-1		II	BJNQRSVXZ	N:NEBuffer r3.1,R:Promega D,S:Sigma Buffer SL,Q:Chimerx 1,J:Nippon H,X:EURx 1	
+NcrI	AGATCT	-5	-1	Dam:-,EcoBI:-	II			
+NcuI	GAAGA	8	7	Dam:blocked,CpG:-,EcoBI:-	II			
+NdaI	GGCGCC	-4	-2	Dcm:-,CpG:-	II			
+NdeI	CATATG	-4	-2	EcoBI:cut	II	BJNQRSVXZ	N:rCutSmart Buffer,R:Promega D,J:Nippon H	
+NdeII	GATC	-4	0	Dam:blocked,CpG:cut,EcoBI:blocked	II	JR	J:Nippon A	
+NflHII	CCGG	-3	-1	CpG:-	II			
+NgoAIII	CCGCGG	-2	-4	CpG:-	II			
+NgoAIV	GCCGGC	-5	-1	CpG:-	II			
+NgoAVII	GCCGC	7	7	CpG:-	II			
+NgoAVIII	GACNNNNNTGA	-23,13	-25,11	Dam:-,CpG:-,EcoBI:-	II			
+NgoMIV	GCCGGC	-5	-1	CpG:some blocked	II	NZ	N:rCutSmart Buffer	
+NgoPII	GGCC	-2	-2	Dcm:blocked,CpG:blocked	II			
+NgoPIII	CCGCGG	-2	-4	CpG:-	II			
+NheI	GCTAGC	-5	-1	CpG:some blocked	II	BJNQRVXZ	N:NEBuffer r2.1,R:Promega B,J:Nippon M	
+NlaCI	CATCAC	19	17	CpG:-,EcoBI:-	II			
+NlaII	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+NlaIII	CATG	0	-4	EcoBI:blocked	II	N	N:rCutSmart Buffer	
+NlaIV	GGNNCC	-3	-3	Dcm:blocked,CpG:blocked	II	NVZ	N:rCutSmart Buffer	
+Nli3877I	CYCGRG	-1	-5	CpG:-	II			
+NmeA6CIII	GCCGAC	21	19	CpG:-	II			
+NmeAIII	GCCGAG	21	19	CpG:cut	II	N	N:rCutSmart Buffer + SAM	
+NmeCI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+NmeDI	RCCGGY	-18,7	-13,12	CpG:-,EcoBI:-,EcoKI:-	II			
+NmeRI	CAGCTG	-3	-3	EcoBI:-	II			
+NmuCI	GTSAC	-5	0	CpG:impaired,EcoBI:-	II	B		
+NopI	GTCGAC	-5	-1	CpG:-	II			
+NotI	GCGGCCGC	-6	-2	CpG:variable	II	BJNQRSVXZ	N:NEBuffer r3.1,R:Promega D,S:Sigma Buffer SL,Q:Chimerx 1,J:Nippon H,X:EURx 1	
+NphI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+NruGI	GACNNNNNGTC	-5	-6	CpG:-	II			
+NruI	TCGCGA	-3	-3	Dam:blocked,CpG:blocked	II	IJNQRSVXZ	N:NEBuffer r3.1,Q:Chimerx 1,I:SibEnzyme W,J:Nippon A,X:EURx 1	
+NsbI	TGCGCA	-3	-3	CpG:blocked,EcoKI:cut	II	B		
+NsiCI	GATATC	-3	-3	CpG:-,EcoBI:-	II			
+NsiI	ATGCAT	-1	-5	EcoBI:some impaired	II	JNQRSVX	N:NEBuffer r3.1,J:Nippon H	
+Nsp29132II	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+Nsp7121I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+NspBII	CMGCKG	-3	-3	CpG:-,EcoBI:-	II			
+NspHI	RCATGY	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+NspI	RCATGY	-1	-5	CpG:cut,EcoBI:variable,EcoKI:cut	II	NV	N:rCutSmart Buffer	
+NspII	GDGCHC	-1	-5	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+NspIII	CYCGRG	-5	-1	CpG:-	II			
+NspIV	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+NspLKI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+NspMACI	AGATCT	-5	-1	Dam:-,EcoBI:-	II			
+NspSAI	CYCGRG	-5	-1	CpG:-	II			
+NspSAII	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II			
+NspSAIV	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+NspV	TTCGAA	-4	-2	CpG:blocked,EcoKI:-	II	J	J:Nippon L	
+NunII	GGCGCC	-4	-2	Dcm:-,CpG:-	II			
+OfoI	CYCGRG	-5	-1	CpG:-	II			
+OkrAI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+OliI	CACNNNNGTG	-5	-5	CpG:impaired,EcoBI:blocked,EcoKI:blocked	II	B		
+OxaNI	CCTNAGG	-5	-2	EcoBI:-	II			
+PabI	GTAC	-1	-3	CpG:-	II			
+Pac25I	CCCGGG	-5	-1	CpG:-	II			
+PacI	TTAATTAA	-3	-5	EcoKI:cut	II	BNS	N:rCutSmart Buffer	
+Pae14kI	CCGCGG	-2	-4	CpG:-	II			
+Pae17kI	CAGCTG	-3	-3	EcoBI:-	II			
+Pae18kI	AGATCT	-5	-1	Dam:-,EcoBI:-	II			
+Pae2kI	AGATCT	-5	-1	Dam:-,EcoBI:-	II			
+Pae5kI	CCGCGG	-2	-4	CpG:-	II			
+PaeAI	CCGCGG	-2	-4	CpG:-	II			
+PaeBI	CCCGGG	-3	-3	CpG:-	II			
+PaeHI	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+PaeHII	CTGCAG	-1	-5		II			
+PaeI	GCATGC	-1	-5	CpG:cut,EcoBI:blocked	II	B		
+PaeQI	CCGCGG	-2	-4	CpG:-	II			
+PaeR7I	CTCGAG	-5	-1	CpG:some blocked	II	NVZ	N:rCutSmart Buffer	
+PagI	TCATGA	-5	-1	Dam:impaired,EcoBI:impaired	II	B		
+PalAI	GGCGCGCC	-6	-2	Dcm:-,CpG:-	II	I	I:SibEnzyme Y	
+PalI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+Pam7686I	CCATGG	-5	-1		II			
+PamI	TGCGCA	-3	-3	CpG:-,EcoKI:-	II			
+PamII	GRCGYC	-4	-2	Dcm:-,CpG:-,EcoBI:-	II			
+PanI	CTCGAG	-5	-1	CpG:-	II			
+PaqCI	CACCTGC	4	8	CpG:impaired,EcoBI:-,EcoKI:-	II	N	N:rCutSmart Buffer	
+ParI	TGATCA	-5	-1	Dam:-,EcoBI:-	II			
+PasI	CCCWGGG	-5	-2	Dcm:cut	II	B		
+PauAI	RCATGY	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+PauAII	TTTAAA	-3	-3	EcoKI:-	II			
+PauI	GCGCGC	-5	-1	CpG:blocked	II	B		
+PbrTI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+PceI	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II	IV		
+PciI	ACATGT	-5	-1	EcoBI:some blocked,EcoKI:some blocked	II	IN	N:NEBuffer r3.1,I:SibEnzyme O	
+PciSI	GCTCTTC	1	4	CpG:-,EcoBI:-	II	I	I:SibEnzyme B	
+PctI	GAATGC	1	-1	CpG:cut,EcoBI:-	II	I	I:SibEnzyme O	
+Pde12I	GGNCC	-4	-1	Dcm:-,CpG:-	II			
+Pde133I	GGCC	-2	-2	Dcm:-,CpG:-	II			
+Pde137I	CCGG	-3	-1	CpG:-	II			
+PdiI	GCCGGC	-3	-3	CpG:blocked	II	B		
+PdmI	GAANNNNTTC	-5	-5	CpG:some blocked,EcoBI:-,EcoKI:-	II	B		
+PecI	TTATAA	-3	-3		II	I		
+PfaAI	GGYRCC	-5	-1	Dcm:-,CpG:-,EcoKI:-	II			
+PfaAII	CATATG	-4	-2	EcoBI:-	II			
+PfaAIII	GCATGC	-1	-5	CpG:-,EcoBI:-	II			
+PfeI	GAWTC	-4	-1	CpG:blocked,EcoBI:blocked	II	B		
+Pfl21I	CTGCAG	-1	-5		II			
+Pfl23II	CGTACG	-5	-1	CpG:blocked	II	B		
+Pfl27I	RGGWCCY	-5	-2	Dcm:-,CpG:-,EcoBI:-	II			
+Pfl8I	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+PflBI	CCANNNNNTGG	-4	-7	Dcm:-	II			
+PflFI	GACNNNGTC	-5	-4	CpG:cut,EcoBI:blocked	II	NV	N:rCutSmart Buffer	
+PflKI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+PflMI	CCANNNNNTGG	-4	-7	Dcm:blocked	II	NVZ	N:NEBuffer r3.1	
+PfoI	TCCNGGA	-6	-1	Dam:impaired,Dcm:blocked,CpG:blocked	II	B		
+PgaI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+PhaI	GCATC	5	9	CpG:-,EcoBI:-	II			
+PhoI	GGCC	-2	-2	Dcm:some impaired,CpG:some impaired	II			
+PinAI	ACCGGT	-5	-1	CpG:-,EcoBI:-,EcoKI:-	II	QVX		
+PinBI	ATGCAT	-1	-5	EcoBI:-	II			
+PinBII	TCCGGA	-5	-1	Dam:-,CpG:-	II			
+PlaAI	CYCGRG	-5	-1	CpG:-	II			
+PlaAII	GTAC	-2	-2	CpG:-	II			
+PlaDI	CATCAG	21	19	EcoBI:-	II			
+PlaI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+PlaII	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+Ple19I	CGATCG	-2	-4	Dam:cut,CpG:-	II	I	I:SibEnzyme Y	
+PleI	GAGTC	4	5	CpG:variable,EcoBI:blocked	II	NZ	N:rCutSmart Buffer	
+PluTI	GGCGCC	-1	-5	Dcm:cut,CpG:variable	II	NZ	N:rCutSmart Buffer	
+PmaCI	CACGTG	-3	-3	CpG:blocked,EcoBI:-,EcoKI:-	II			
+Pme55I	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II			
+PmeI	GTTTAAAC	-4	-4	CpG:cut,EcoKI:some blocked	II	NS	N:rCutSmart Buffer	
+PmlI	CACGTG	-3	-3	CpG:blocked,EcoBI:some blocked,EcoKI:some blocked	II	NV	N:rCutSmart Buffer	
+PpaAI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+PpaAII	TCGA	-3	-1	Dam:-,CpG:-	II			
+PpeI	GGGCCC	-1	-5	Dcm:-,CpG:-	II			
+PpiI	GAACNNNNNCTC	-19,13	-24,8	CpG:some impaired	II			
+PpsI	GAGTC	4	5	CpG:-,EcoBI:-	II	I	I:SibEnzyme Y	
+Ppu10I	ATGCAT	-5	-1	EcoBI:-	II			
+Ppu111I	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+Ppu21I	YACGTR	-3	-3	CpG:blocked,EcoBI:-,EcoKI:-	II	B		
+PpuAI	CGTACG	-5	-1	CpG:-	II			
+PpuMI	RGGWCCY	-5	-2	Dcm:variable,CpG:cut,EcoBI:cut	II	N	N:rCutSmart Buffer	
+PpuXI	RGGWCCY	-5	-2	Dcm:-,CpG:-,EcoBI:-	II			
+Pru2I	GGCC	-2	-2	Dcm:-,CpG:-	II			
+PscI	ACATGT	-5	-1	EcoBI:-,EcoKI:-	II	B		
+Pse31I	GGTCTC	1	5		II	I		
+PshAI	GACNNNNGTC	-5	-5	CpG:variable,EcoBI:blocked	II	NV	N:rCutSmart Buffer	
+PshBI	ATTAAT	-4	-2	EcoBI:-	II			
+PsiI	TTATAA	-3	-3	EcoKI:blocked	II	IN	N:rCutSmart Buffer,I:SibEnzyme B	
+Psp03I	GGWCC	-1	-4	Dcm:-,CpG:-	II			
+Psp1009I	GCCNNNNNGGC	-4	-7	Dcm:-,CpG:-	II			
+Psp124BI	GAGCTC	-1	-5	CpG:-,EcoBI:-	II	IV	I:SibEnzyme G	
+Psp1406I	AACGTT	-4	-2	CpG:blocked,EcoBI:-,EcoKI:-	II	B		
+Psp23I	CTGCAG	-1	-5		II			
+Psp5II	RGGWCCY	-5	-2	Dcm:blocked,CpG:-,EcoBI:-	II	B		
+Psp6I	CCWGG	-5	0	Dcm:-	II	I	I:SibEnzyme B	
+PspAI	CCCGGG	-5	-1	CpG:-	II			
+PspALI	CCCGGG	-3	-3	CpG:-	II			
+PspCI	CACGTG	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme B	
+PspEI	GGTNACC	-6	-1	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme B	
+PspFI	CCCAGC	-5	-1	CpG:-	II			
+PspGI	CCWGG	-5	0	Dcm:blocked	II	NSZ	N:rCutSmart Buffer	
+PspLI	CGTACG	-5	-1	CpG:-	II	I	I:SibEnzyme Y	
+PspN4I	GGNNCC	-3	-3	Dcm:impaired,CpG:impaired	II	I	I:SibEnzyme Y	
+PspOMI	GGGCCC	-5	-1	Dcm:blocked,CpG:blocked	II	INV	N:rCutSmart Buffer,I:SibEnzyme Y	
+PspOMII	CGCCCAR	20	18	Dcm:-,CpG:-,EcoKI:-	II			
+PspPI	GGNCC	-4	-1	Dcm:blocked,CpG:blocked	II			
+PspPPI	RGGWCCY	-5	-2	Dcm:-,CpG:-,EcoBI:-	II	I	I:SibEnzyme Y	
+PspPRI	CCYCAG	15	13	Dcm:-,EcoBI:-	II			
+PspXI	VCTCGAGB	-6	-2	CpG:some impaired,EcoBI:cut,EcoKI:cut	II	IN	N:rCutSmart Buffer,I:SibEnzyme Y+BSA	
+PsrI	GAACNNNNNNTAC	-20,12	-25,7	CpG:impaired	II	I	I:SibEnzyme Y+BSA	
+PssI	RGGNCCY	-2	-5	Dcm:-,CpG:-,EcoBI:-	II			
+PstI	CTGCAG	-1	-5		II	BIJNQRSVXZ	N:NEBuffer r3.1,R:Promega H,Q:CHIMERx 10,I:SibEnzyme O,J:Nippon H,X:EURx 10	
+PstII	CTGATG	25	27	EcoBI:-	III			
+PstNHI	GCTAGC	-5	-1	CpG:-	II			
+PstNI	CAGNNNCTG	-3	-6	Dcm:-,EcoBI:blocked	II	I	I:SibEnzyme Y	
+Psu161I	CGATCG	-2	-4	Dam:-,CpG:-	II			
+PsuAI	YACGTR	-3	-3	CpG:-,EcoBI:-,EcoKI:-	II			
+PsuI	RGATCY	-5	-1	Dam:cut,Dcm:cut,CpG:cut,EcoBI:-	II	B		
+PsyI	GACNNNGTC	-5	-4	CpG:cut,EcoBI:-	II	B		
+PtaI	TCCGGA	-5	-1	Dam:-,CpG:-	II			
+PteI	GCGCGC	-5	-1	CpG:-	II			
+Pun14627I	TGCGCA	-3	-3	CpG:-,EcoKI:-	II			
+Pun14627II	CAGCTG	-3	-3	EcoBI:-	II			
+PunAI	CYCGRG	-5	-1	CpG:-	II			
+PunAII	RCATGY	-1	-5	CpG:-,EcoBI:-,EcoKI:-	II			
+Pvu84II	CAGCTG	-3	-3	EcoBI:-	II			
+PvuI	CGATCG	-2	-4	Dam:cut,CpG:blocked	II	BNQRXZ	N:NEBuffer r3.1,R:Promega D,Q:CHIMERx 11,X:EURx 11	
+PvuII	CAGCTG	-3	-3	EcoBI:variable	II	BIJNQRSVXZ	N:NEBuffer r3.1,I:SibEnzyme G,J:Nippon M,X:EURx 1	
+RalF40I	GATC	-4	0	Dam:blocked,CpG:-,EcoBI:blocked	II			
+RaqI	CCGCGG	-2	-4	CpG:-	II			
+RcaI	TCATGA	-5	-1	Dam:-,EcoBI:-	II			
+RceI	CATCGAC	20	18	CpG:-,EcoBI:-	II			
+RdeGBII	ACCCAG	20	18	Dcm:-,EcoBI:-,EcoKI:-	II			
+RdeGBIII	TGRYCA	-15,11	-17,9	Dam:-,Dcm:-,EcoBI:-	II			
+RflFI	GTCGAC	-5	-1	CpG:-	II			
+RflFII	AGTACT	-3	-3	EcoBI:-	II			
+RgaI	GCGATCGC	-3	-5	Dam:-,CpG:-	II	I	I:SibEnzyme Y	
+RigI	GGCCGGCC	-2	-6	Dcm:-,CpG:blocked	II	I	I:SibEnzyme RigI	
+RlaII	ACACAG	20	18	EcoBI:-,EcoKI:-	II			
+RleAI	CCCACA	12	9		II			
+RmaI	CTAG	-3	-1		II			
+Rme21I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+RpaB5I	CGRGGAC	20	18	CpG:-	II			
+RpaBI	CCCGCAG	20	18	CpG:-	II			
+RpaI	GTYGGAG	11	9	CpG:-,EcoKI:-	II			
+Rrh4273I	GTCGAC	-5	-1	CpG:-	II			
+RrhJ1I	GCCGGC	-3	-3	CpG:-	II			
+RruI	TCGCGA	-3	-3	Dam:-,CpG:-	II			
+RsaI	GTAC	-2	-2	CpG:variable	II	BIJNQRVXZ	N:rCutSmart Buffer,R:Promega C,Q:CHIMERx 2,I:SibEnzyme B,J:Nippon M,X:EURx 2	
+RsaNI	GTAC	-3	-1	CpG:cut	II	I	I:SibEnzyme B	
+RseI	CAYNNNNRTG	-5	-5	CpG:-,EcoBI:-,EcoKI:-	II	B		
+RshI	CGATCG	-2	-4	Dam:cut,CpG:-	II			
+RspLKI	GCATGC	-1	-5	CpG:-,EcoBI:-	II			
+RspLKII	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+RspXI	TCATGA	-5	-1	Dam:blocked,EcoBI:blocked	II			
+Rsr2I	CGGWCCG	-5	-2	CpG:-	II	IV	I:SibEnzyme Y	
+RsrI	GAATTC	-5	-1	CpG:-,EcoBI:blocked	II			
+RsrII	CGGWCCG	-5	-2	CpG:blocked	II	NQX	N:rCutSmart Buffer,Q:CHIMERx 12,X:EURx 20	
+Rtr63I	GTCGAC	-5	-1	CpG:-	II			
+RtrI	GTCGAC	-5	-1	CpG:-	II			
+SacI	GAGCTC	-1	-5	CpG:cut,EcoBI:cut	II	BJNQRSVXZ	N:NEBuffer r1.1,R:Promega J,S:Sigma Buffer SM,Q:CHIMERx 3,J:Nippon L,X:EURx 3	
+SacII	CCGCGG	-2	-4	CpG:blocked	II	JNQRSVXZ	N:rCutSmart Buffer,Q:CHIMERx 3,J:Nippon L,X:EURx 3	
+SacNI	GRGCYC	-1	-5	Dcm:-,CpG:-,EcoBI:-	II			
+Sag16I	CTGCAG	-1	-5		II			
+Sag23I	CTGCAG	-1	-5		II			
+SalI	GTCGAC	-5	-1	CpG:some blocked	II	BIJNQRSVXZ	N:NEBuffer r3.1,R:Promega D,I:SibEnzyme O,J:Nippon H,X:EURx 1	
+SalPI	CTGCAG	-1	-5		II			
+SanDI	GGGWCCC	-5	-2	Dcm:-,CpG:-	II			
+SapI	GCTCTTC	1	4	CpG:cut,EcoBI:blocked	II	N	N:rCutSmart Buffer	
+SaqAI	TTAA	-3	-1	EcoKI:-	II			
+SarI	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II			
+SatI	GCNGC	-3	-2	CpG:blocked	II	B		
+Sau3239I	CTCGAG	-5	-1	CpG:-	II			
+Sau3AI	GATC	-4	0	Dam:cut,CpG:some blocked,EcoBI:some impaired	II	JNRVX	N:NEBuffer r1.1,J:Nippon M	
+Sau96I	GGNCC	-4	-1	Dcm:blocked,CpG:blocked	II	JNVZ	N:rCutSmart Buffer,J:Nippon M	
+SauBMKI	GCCGGC	-3	-3	CpG:-	II			
+SauHPI	GCCGGC	-3	-3	CpG:-	II			
+SauI	CCTNAGG	-5	-2	EcoBI:-	II			
+SauLPI	GCCGGC	-3	-3	CpG:-	II			
+SauLPII	CTCGAG	-5	-1	CpG:-	II			
+SauMI	GATC	-4	0	Dam:cut,CpG:-,EcoBI:cut	II			
+SauNI	GCCGGC	-3	-3	CpG:-	II			
+SauSI	GCCGGC	-3	-3	CpG:-	II			
+SbfI	CCTGCAGG	-2	-6		II	INSVZ	N:rCutSmart Buffer,I:SibEnzyme Y	
+Sbi68I	CTCGAG	-5	-1	CpG:-	II			
+Sbo13I	TCGCGA	-3	-3	Dam:cut,CpG:-	II			
+SbvI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+ScaI	AGTACT	-3	-3	EcoBI:blocked	II	BJNQRVXZ	N:rCutSmart Buffer,Q:Chimerx 1,J:Nippon H,X:EURx 1	
+SceIII	GCCGGC	-5	-1	CpG:-	II			
+SchI	GAGTC	5	5	CpG:cut,EcoBI:blocked	II	B		
+SchZI	CCGCGG	-2	-4	CpG:-	II			
+SciI	CTCGAG	-3	-3	CpG:-	II			
+SciNI	GCGC	-3	-1	CpG:-	II			
+ScrFI	CCNGG	-3	-2	Dcm:blocked,CpG:blocked	II	JNVX	N:rCutSmart Buffer,J:Nippon H	
+SdaI	CCTGCAGG	-2	-6		II	BVZ		
+SdeAI	CAGRAG	21	19	Dcm:-,EcoBI:-	II			
+SdeAII	CCWGG	-5	0	Dcm:-	II			
+SdeOSI	GACNNNNRTGA	-22,12	-24,10	Dam:-,CpG:-,EcoBI:-	II			
+SdiI	GGCCNNNNNGGCC	-5	-8	Dcm:-,CpG:-	II			
+SduI	GDGCHC	-1	-5	Dcm:cut,CpG:cut,EcoBI:-,EcoKI:-	II	B		
+SecI	CCNNGG	-5	-1	Dcm:-,CpG:-	II			
+SelI	CGCG	-4	0	CpG:-	II			
+SenPT14bI	CCGCGG	-2	-4	CpG:-	II			
+SenPT16I	CGGCCG	-5	-1	CpG:-	II			
+SepI	ATGCAT	-1	-5	EcoBI:-	II			
+SepMI	GATATC	-3	-3	CpG:-,EcoBI:-	II			
+SetI	ASST	0	-4	Dcm:-,CpG:-,EcoBI:-,EcoKI:-	II	I	I:SibEnzyme Y	
+SexAI	ACCWGGT	-6	-1	Dcm:blocked,EcoBI:cut,EcoKI:cut	II	N	N:rCutSmart Buffer	
+SexBI	CCGCGG	-2	-4	CpG:-	II			
+SexCI	CCGCGG	-2	-4	CpG:-	II			
+SfaAI	GCGATCGC	-3	-5	Dam:-,CpG:-	II	B		
+SfaI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+SfaNI	GCATC	5	9	CpG:some impaired,EcoBI:blocked	II	INV	N:NEBuffer r3.1,I:SibEnzyme O	
+SfcI	CTRYAG	-5	-1		II	N	N:rCutSmart Buffer	
+SfeI	CTRYAG	-5	-1		II			
+SfiI	GGCCNNNNNGGCC	-5	-8	Dcm:some impaired,CpG:variable	II	BIJNQRSVXZ	N:rCutSmart Buffer,Q:CHIMERx 2,I:SibEnzyme G,J:Nippon M,X:EURx 2	
+SflI	CTGCAG	-1	-5		II			
+SfoI	GGCGCC	-3	-3	Dcm:variable,CpG:variable	II	NV	N:rCutSmart Buffer	
+Sfr274I	CTCGAG	-5	-1	CpG:-	II	IV	I:SibEnzyme B	
+Sfr303I	CCGCGG	-2	-4	CpG:-	II	IV	I:SibEnzyme B	
+SfuI	TTCGAA	-4	-2	CpG:cut,EcoKI:-	II	V		
+SgfI	GCGATCGC	-3	-5	Dam:cut,CpG:blocked	II	R	R:Promega C	
+SgrAI	CRCCGGYG	-6	-2	CpG:variable,EcoBI:some blocked,EcoKI:some blocked	II	NZ	N:rCutSmart Buffer	
+SgrBI	CCGCGG	-2	-4	CpG:blocked	II			
+SgrDI	CGTCGACG	-6	-2	CpG:-	II	B		
+SgsI	GGCGCGCC	-6	-2	Dcm:cut,CpG:variable	II	B		
+SimI	GGGTC	-3	0	Dcm:-,CpG:-,EcoBI:-	II			
+SinI	GGWCC	-4	-1	Dcm:-,CpG:-	II	R		
+SlaI	CTCGAG	-5	-1	CpG:impaired	II			
+SleI	CCWGG	-5	0	Dcm:-	II			
+Slu1777I	GCCGGC	-3	-3	CpG:-	II			
+SmaI	CCCGGG	-3	-3	CpG:blocked	II	BIJNQRSVXZ	N:rCutSmart Buffer,R:Promega J,S:Sigma Buffer SM,Q:CHIMERx 14,I:SibEnzyme Y,J:Nippon A,X:EURx 14	
+SmiI	ATTTAAAT	-4	-4	EcoBI:-	II	BIV	I:SibEnzyme O	
+SmiMI	CAYNNNNRTG	-5	-5	CpG:-,EcoBI:-,EcoKI:-	II	IV	I:SibEnzyme O	
+SmlI	CTYRAG	-5	-1	CpG:cut,EcoBI:impaired	II	N	N:rCutSmart Buffer	
+SmoI	CTYRAG	-5	-1	CpG:cut,EcoBI:-	II	B		
+SmoLI	CCGG	-3	-1	CpG:-	II			
+SmuEI	GGWCC	-4	-1	Dcm:-,CpG:-	II			
+SmuI	CCCGC	4	6	CpG:blocked	II			
+SnaBI	TACGTA	-3	-3	CpG:blocked	II	NRZ	N:rCutSmart Buffer	
+SniI	CCWGG	-3	-2	Dcm:-	II			
+SnoI	GTGCAC	-5	-1	CpG:-,EcoKI:cut	II			
+Sol10179I	CTCGAG	-5	-1	CpG:-	II			
+SolI	GGATCC	-5	-1	Dam:blocked,Dcm:-,CpG:-	II			
+SpaHI	GCATGC	-1	-5	CpG:-,EcoBI:-	II			
+SpeI	ACTAGT	-5	-1	EcoBI:blocked,EcoKI:blocked	II	JNQRVXZ	N:rCutSmart Buffer,R:Promega B,Q:CHIMERx 2,J:Nippon M,X:EURx 2	
+SphI	GCATGC	-1	-5	CpG:cut,EcoBI:blocked	II	IJNQRSVXZ	N:NEBuffer r2.1,I:SibEnzyme G,J:Nippon H,X:EURx 15	
+SplI	CGTACG	-5	-1	CpG:-	II			
+SpmI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+SpoI	TCGCGA	-3	-3	Dam:blocked,CpG:-	II			
+SpuI	CCGCGG	-2	-4	CpG:-	II			
+SrfI	GCCCGGGC	-4	-4	CpG:variable	II	N	N:rCutSmart Buffer	
+Srl32DII	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+Srl55DI	GAATTC	-5	-1	CpG:-,EcoBI:-	II			
+Srl56DI	CTRYAG	-5	-1		II			
+Srl5DI	CTGCAG	-1	-5		II			
+SrlI	GCCGGC	-5	-1	CpG:-	II			
+Sru30DI	AGGCCT	-3	-3	Dcm:blocked,EcoBI:-	II			
+Sru4DI	ATTAAT	-4	-2	EcoBI:-	II			
+SruI	TTTAAA	-3	-3	EcoKI:-	II			
+SsbI	AAGCTT	-5	-1	EcoBI:-	II			
+SscL1I	GANTC	-4	-1	CpG:-,EcoBI:blocked	II			
+Sse1825I	GGGWCCC	-5	-2	Dcm:-,CpG:-	II			
+Sse232I	CGCCGGCG	-6	-2	CpG:-	II			
+Sse8387I	CCTGCAGG	-2	-6		II			
+Sse8647I	AGGWCCT	-5	-2	Dcm:-,EcoBI:-	II			
+Sse9I	AATT	-4	0	EcoBI:-	II	IVZ	I:SibEnzyme Sse9I	
+SseAI	GGCGCC	-4	-2	Dcm:-,CpG:-	II			
+SseBI	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II			
+SshAI	CCTNAGG	-5	-2	EcoBI:-	II			
+SsiAI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+SsiBI	GATC	-4	0	Dam:-,CpG:-,EcoBI:-	II			
+SsiI	CCGC	-3	-1	CpG:blocked	II	B		
+SslI	CCWGG	-3	-2	Dcm:-	II			
+SsoI	GAATTC	-5	-1	CpG:-,EcoBI:blocked	II			
+SsoII	CCNGG	-5	0	Dcm:blocked,CpG:blocked	II			
+Ssp1I	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+Ssp27144I	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+Ssp4800I	TGTACA	-5	-1		II			
+Ssp5230I	GACGTC	-1	-5	CpG:-,EcoBI:-	II			
+SspAI	CCWGG	-5	0	Dcm:-	II			
+SspBI	TGTACA	-5	-1		II			
+SspCI	GCCGGC	-3	-3	CpG:-	II			
+SspD5I	GGTGA	8	8	Dam:-,Dcm:-,CpG:-,EcoBI:-	II			
+SspD5II	ATGCAT	-1	-5	EcoBI:-	II			
+SspDI	GGCGCC	-5	-1	Dcm:-,CpG:-	II	B		
+SspI	AATATT	-3	-3	EcoBI:cut	II	BIJNQRSVXZ	N:NEBuffer SspI,Q:CHIMERx 2,I:SibEnzyme Y,J:Nippon A,X:EURx 15	
+SspMI	CTAG	-3	-1		II	I		
+SspRFI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+SsrI	GTTAAC	-3	-3	CpG:-,EcoKI:-	II			
+Sst12I	CTGCAG	-1	-5		II			
+SstE37I	CGAAGAC	20	18	CpG:-	II			
+SstI	GAGCTC	-1	-5	CpG:cut,EcoBI:-	II			
+SstII	CCGCGG	-2	-4	CpG:-	II			
+SteI	AGGCCT	-3	-3	Dcm:-,EcoBI:-	II			
+Sth117I	CCWGG	-3	-2	Dcm:-	II			
+Sth132I	CCCG	4	8	CpG:-	II			
+Sth134I	CCGG	-3	-1	CpG:-	II			
+Sth302I	CCWGG	-3	-2	Dcm:cut	II			
+Sth302II	CCGG	-2	-2	CpG:-	II			
+Sth368I	GATC	-4	0	Dam:cut,CpG:blocked,EcoBI:cut	II			
+SthI	GGTACC	-5	-1	Dcm:-,CpG:-	II			
+StrI	CTCGAG	-5	-1	CpG:-	II			
+StsI	GGATG	10	14	Dcm:-,CpG:-,EcoBI:-	II			
+StuI	AGGCCT	-3	-3	Dcm:blocked,EcoBI:cut	II	JNQRSXZ	N:rCutSmart Buffer,Q:CHIMERx 2,J:Nippon M,X:EURx 2	
+StyD4I	CCNGG	-5	0	Dcm:blocked,CpG:impaired	II	NZ	N:rCutSmart Buffer	
+StyI	CCWWGG	-5	-1		II	JNR	N:NEBuffer r3.1,J:Nippon H	
+SuaI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+SuiI	GCWGC	-4	-1	CpG:blocked,EcoBI:-	II			
+SunI	CGTACG	-5	-1	CpG:-	II			
+SurI	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+SviI	TTCGAA	-4	-2	CpG:-,EcoKI:-	II			
+SwaI	ATTTAAAT	-4	-4	EcoBI:cut	II	JNZ	N:NEBuffer r3.1	
+TaaI	ACNGT	-2	-3	CpG:impaired,EcoBI:-,EcoKI:-	II	B		
+TaiI	ACGT	0	-4	CpG:blocked,EcoBI:blocked,EcoKI:blocked	II	B		
+Taq52I	GCWGC	-4	-1	CpG:-,EcoBI:-	II			
+TaqI	TCGA	-3	-1	Dam:blocked,CpG:cut	II	BIJNQRVXZ	N:rCutSmart Buffer,R:Promega E,Q:CHIMERx 16,I:SibEnzyme Bst4CI,J:Nippon A,X:EURx 16	
+TaqII	GACCGA	11	9	Dam:-,CpG:-,EcoBI:blocked	II	QX	X:EURx 18	
+TaqII		5	3	Dam:-,CpG:-,EcoBI:blocked	II	QX	X:EURx 18	
+TaqIII	CACCCA	11	9	Dcm:-,EcoBI:-,EcoKI:-	II			
+TaqXI	CCWGG	-3	-2	Dcm:cut	II			
+TasI	AATT	-4	0	EcoBI:blocked	II	BV		
+TatI	WGTACW	-5	-1	EcoBI:-	II	B		
+TauI	GCSGC	-1	-4	CpG:blocked	II	B		
+TelI	GACNNNGTC	-5	-4	CpG:-,EcoBI:-	II			
+TfiI	GAWTC	-4	-1	CpG:variable,EcoBI:blocked	II	N	N:rCutSmart Buffer	
+ThaI	CGCG	-2	-2	CpG:blocked	II			
+TkoI	GTGAAG	20	18	CpG:-,EcoBI:-	II			
+TkoII	TTCAAG	10	8	EcoBI:-,EcoKI:-	II			
+TliI	CTCGAG	-5	-1	CpG:impaired	II			
+TneDI	CGCG	-2	-2	CpG:-	II			
+Tru1I	TTAA	-3	-1	EcoKI:blocked	II	B		
+Tru201I	RGATCY	-5	-1	Dam:-,Dcm:-,CpG:-,EcoBI:-	II			
+Tru9I	TTAA	-3	-1	EcoKI:blocked	II	IRV	I:SibEnzyme W	
+TscAI	CASTG	2	-7	EcoBI:-,EcoKI:-	II	B		
+TscI	ACGT	0	-4	CpG:-,EcoBI:-,EcoKI:-	II			
+TseFI	GTSAC	-5	0	CpG:-,EcoBI:-	II	I	I:SibEnzyme B	
+TseI	GCWGC	-4	-1	CpG:variable,EcoBI:cut	II	N	N:rCutSmart Buffer	
+TsoI	TARCCA	11	9	Dcm:cut,EcoKI:-	II			
+Tsp1I	ACTGG	1	-1	EcoBI:-,EcoKI:-	II			
+Tsp32I	TCGA	-3	-1	Dam:-,CpG:-	II			
+Tsp32II	TCGA	-3	-1	Dam:-,CpG:-	II			
+Tsp45I	GTSAC	-5	0	CpG:cut,EcoBI:blocked	II	N	N:rCutSmart Buffer	
+Tsp49I	ACGT	0	-4	CpG:-,EcoBI:-,EcoKI:-	II			
+Tsp4CI	ACNGT	-2	-3	CpG:-,EcoBI:-,EcoKI:-	II			
+Tsp509I	AATT	-4	0	EcoBI:some blocked	II			
+Tsp8EI	GCCNNNNNGGC	-4	-7	Dcm:-,CpG:-	II			
+TspBI	CCRYGG	-5	-1	CpG:-	II			
+TspDTI	ATGAA	11	9	EcoBI:-,EcoKI:-	II	QX	X:EURx 5	
+TspEI	AATT	-4	0	EcoBI:-	II			
+TspGWI	ACGGA	11	9	Dam:-,CpG:-,EcoBI:-,EcoKI:-	II	QX	X:EURx 19	
+TspMI	CCCGGG	-5	-1	CpG:blocked	II	NZ	N:rCutSmart Buffer	
+TspRI	CASTG	2	-7	EcoBI:cut,EcoKI:cut	II	N	N:rCutSmart Buffer	
+TstI	CACNNNNNNTCC	-20,12	-25,7	Dam:blocked,Dcm:cut,CpG:cut	II			
+Tth111I	GACNNNGTC	-5	-4	CpG:cut,EcoBI:blocked	II	INQRVXZ	N:rCutSmart Buffer,Q:Chimerx 1,I:SibEnzyme Y,X:EURx 1	
+Tth111II	CAARCA	11	9	EcoBI:-,EcoKI:-	II			
+TthHB27I	CAARCA	11	9	EcoBI:-,EcoKI:-	II			
+TthHB8I	TCGA	-3	-1	Dam:blocked,CpG:-	II			
+Tvu2HI	GGCC	-2	-2	Dcm:-,CpG:-	II			
+Uba153AI	CAGCTG	-3	-3	EcoBI:-	II			
+Uba4009I	GGATCC	-5	-1	Dam:-,Dcm:-,CpG:-	II			
+UbaLAI	CCWGG	-3	-2	Dcm:-	II			
+UbaM39I	CAGCTG	-3	-3	EcoBI:-	II			
+UcoMSI	GAGCTC	-13,5	-11,7	CpG:-,EcoBI:-	II			
+UnbI	GGNCC	-5	0	Dcm:-,CpG:-	II			
+UpaP162I	CATG	-2	-2		II			
+Uur960I	GCNGC	-3	-2	CpG:-	II			
+Van91I	CCANNNNNTGG	-4	-7	Dcm:blocked	II	BV		
+Vha464I	CTTAAG	-5	-1		II	V		
+VneI	GTGCAC	-5	-1	CpG:blocked,EcoKI:-	II	IV	I:SibEnzyme O	
+VpaK11AI	GGWCC	-5	0	Dcm:-,CpG:-	II			
+VpaK11BI	GGWCC	-4	-1	Dcm:blocked,CpG:blocked	II			
+VpaK32I	GCTCTTC	1	4	CpG:-,EcoBI:-	II			
+VspI	ATTAAT	-4	-2	EcoBI:cut	II	BIRV	I:SibEnzyme W	
+WviI	CACRAG	21	19	CpG:-,EcoBI:-,EcoKI:-	II			
+XagI	CCTNNNNNAGG	-6	-5	Dcm:-,EcoBI:-	II	BV		
+XapI	RAATTY	-5	-1	CpG:cut,EcoBI:blocked	II	BV		
+XbaI	TCTAGA	-5	-1	Dam:blocked	II	BIJMNQRSVXZ	M:Boehringer H,N:rCutSmart Buffer,R:Promega D,S:Sigma Buffer SL,Q:Chimerx 1,I:SibEnzyme O,J:Nippon M,X:EURx 1	
+XcaI	GTATAC	-3	-3	CpG:-	II			
+XceI	RCATGY	-1	-5	CpG:cut,EcoBI:-,EcoKI:-	II	BV		
+XciI	GTCGAC	-5	-1	CpG:-	II			
+XcmI	CCANNNNNNNNNTGG	-7	-8	Dcm:cut	II	NZ	N:NEBuffer r2.1	
+XcpI	CTGCAG	-1	-5		II			
+XcyI	CCCGGG	-5	-1	CpG:-	II			
+XhoI	CTCGAG	-5	-1	CpG:impaired	II	BJNQRVXZ	N:rCutSmart Buffer,R:Promega D,Q:Chimerx 1,J:Nippon H,X:EURx 1	
+XhoII	RGATCY	-5	-1	Dam:cut,Dcm:-,CpG:-,EcoBI:-	II	RV		
+XmaCI	CCCGGG	-5	-1	CpG:-	II	V		
+XmaI	CCCGGG	-5	-1	CpG:some impaired	II	INRVZ	N:rCutSmart Buffer,I:SibEnzyme Y	
+XmaIII	CGGCCG	-5	-1	CpG:-	II			
+XmaJI	CCTAGG	-5	-1		II	BV		
+XmiI	GTMKAC	-4	-2	CpG:blocked	II	BV		
+XmnI	GAANNNNTTC	-5	-5	CpG:variable,EcoBI:blocked,EcoKI:cut	II	NRV	N:rCutSmart Buffer	
+XorII	CGATCG	-2	-4	Dam:cut,CpG:blocked	II			
+XpaI	CTCGAG	-5	-1	CpG:-	II			
+XspI	CTAG	-3	-1		II			
+YenI	CTGCAG	-1	-5		II			
+ZanI	CCWGG	-3	-2	Dcm:cut	II			
+ZhoI	ATCGAT	-4	-2	Dam:-,CpG:-,EcoBI:-	II			
+ZraI	GACGTC	-3	-3	CpG:variable,EcoBI:some blocked	II	INV	N:rCutSmart Buffer,I:SibEnzyme B	
+ZrmI	AGTACT	-3	-3	EcoBI:blocked	II	IV	I:SibEnzyme Y	
+Zsp2I	ATGCAT	-1	-5	EcoBI:-	II	V		

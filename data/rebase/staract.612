@@ -1,0 +1,962 @@
+ 
+REBASE version 612                                              staract.612
+ 
+    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+    REBASE, The Restriction Enzyme Database   http://rebase.neb.com
+    Copyright (c)  Dr. Richard J. Roberts, 2024.   All rights reserved.
+    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+ 
+Rich Roberts                                                    Nov 30 2026
+ 
+
+Star Activity
+
+Many restriction enzymes have been reported to cleave sequences that are
+similar to their defined recognition site.  This is called star activity
+and is usually found when restriction enzymes are used under non-standard
+conditions.  Star activity was first reported for EcoRI, when it is
+incubated in low ionic strength, high pH buffer.  Other conditions that
+can induce star activity include substituting Mn2+ for Mg2+, high levels
+of organic solvents such as glycerol, DMSO or some detergents.  Not all
+restriction enzymes have been tested for star activity, and only a few
+have been examined systematically.
+
+Those for which star activity has been seen experimentally are listed
+below, with references.  It should be noted that typically the sites
+recognized under star conditions differ from the canonical recognition
+sequence at one position.  Thus under star conditions, EcoRI (canonical
+recognition sequence: GAATTC) will probably cleave NAATTC, GNATTC, GANTTC,
+GAANTC, GAATNC and GAATTN.  Note that not all possibilities have been
+tested experimentally either in this case or in any of the other cases
+listed below.
+
+As a general guide, star activity is likely to result in cleavage at
+sequences that differ by one base from the canonical recognition sequence.
+However, one can expect different star sites to be cleaved at different
+rates.  It is probable that under sufficiently extreme buffer conditions,
+most, if not all, restriction enzymes can be persuaded to cleave at
+non-canonical sites and hence would show star activity.
+
+
+REBASE codes for commercial sources of enzymes
+
+                B        Thermo Fisher Scientific (5/23)
+                E        Agilent Technologies (8/20)
+                I        SibEnzyme Ltd. (12/21)
+                J        Nippon Gene Co., Ltd. (10/22)
+                K        Takara Bio Inc. (3/22)
+                M        Roche Custom Biotech (3/25)
+                N        New England Biolabs (8/24)
+                O        Toyobo Biochemicals (8/14)
+                Q        Molecular Biology Resources - CHIMERx (10/22)
+                R        Promega Corporation (11/20)
+                S        Sigma Chemical Corporation (3/25)
+                V        Vivantis Technologies (1/18)
+                X        EURx Ltd. (5/23)
+                Z        Enzynomics (10/26)
+
+
+Enzymes exhibiting star activity
+
+<1>enzyme name
+<2>prototype
+<3>recognition sequence
+<4>commercial suppliers
+<5>references related to star activity
+<>
+
+<1>AdeI
+<2>DraIII
+<3>CACNNN^GTG
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>AfaI
+<2>RsaI
+<3>GT^AC
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>AgeI
+<2>
+<3>A^CCGGT
+<4>JNRSVZ
+<5>Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>AloI
+<2>
+<3>(7/12)GAACNNNNNNTCC(12/7)
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Alw26I
+<2>BsmAI
+<3>GTCTC(1/5)
+<4>BVZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>ApoI
+<2>
+<3>R^AATTY
+<4>NVZ
+<5>Robinson, D., Unpublished observations.
+<>
+
+<1>AvaI
+<2>
+<3>C^YCGRG
+<4>JNQRVXZ
+<5>Xu, S.-Y., Unpublished observations.
+Sawaragi, H., Unpublished observations.
+<>
+
+<1>AvaII
+<2>
+<3>G^GWCC
+<4>JNRVXZ
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>AvrII
+<2>
+<3>C^CTAGG
+<4>NSVXZ
+<5>Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>BamHI
+<2>
+<3>G^GATCC
+<4>BIJNQRSVXZ
+<5>George, J., Blakesley, R.W., Chirikjian, J.G., (1980) J. Biol. Chem., vol. 255, pp. 6521-6524.
+George, J., Chirikjian, J.G., (1982) Proc. Natl. Acad. Sci. U. S. A., vol. 79, pp. 2432-2436.
+Kolesnikov, V.A., Zinovev, V.V., Yashina, L.N., Karginov, V.A., Baclanov, M.M., Malygin, E.G., (1981) FEBS Lett., vol. 132, pp. 101-104.
+Malyguine, E., Vannier, P., Yot, P., (1980) Gene, vol. 8, pp. 163-177.
+Nardone, G., George, J., Chirikjian, J.G., (1984) J. Biol. Chem., vol. 259, pp. 10357-10362.
+Robinson, C.R., Sligar, S.G., (1995) Proc. Natl. Acad. Sci. U. S. A., vol. 92, pp. 3444-3448.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>BanI
+<2>HgiCI
+<3>G^GYRCC
+<4>NRV
+<5>Maekawa, Y., Kawakami, B., (1990) J. Ferment. Bioeng., vol. 69, pp. 57-59.
+<>
+
+<1>BanII
+<2>HgiJII
+<3>GRGCY^C
+<4>NRVX
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>BceAI
+<2>BcefI
+<3>ACGGC(12/14)
+<4>N
+<5>Montello, M., Unpublished observations.
+<>
+
+<1>BclI
+<2>
+<3>T^GATCA
+<4>BJNRSVZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+Huang, F., Unpublished observations.
+<>
+
+<1>BfmI
+<2>SfeI
+<3>C^TRYAG
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BfuI
+<2>BciVI
+<3>GTATCC(6/5)
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BglI
+<2>
+<3>GCCNNNN^NGGC
+<4>BIJNQRXZ
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>Bme216I
+<2>AvaII
+<3>G^GWCC
+<4>
+<5>Matvienko, N.I., Kramarov, V.M., Pachkunov, D.M., (1987) Eur. J. Biochem., vol. 165, pp. 565-570.
+<>
+
+<1>BplI
+<2>
+<3>(8/13)GAGNNNNNCTC(13/8)
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Bpu10I
+<2>
+<3>CCTNAGC(-5/-2)
+<4>BINV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BseXI
+<2>BbvI
+<3>GCAGC(8/12)
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Bsh1285I
+<2>McrI
+<3>CGRY^CG
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Bsh1365I
+<2>BsaBI
+<3>GATNN^NNATC
+<4>
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BshTI
+<2>AgeI
+<3>A^CCGGT
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Bsp68I
+<2>NruI
+<3>TCG^CGA
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Bsp143I
+<2>MboI
+<3>^GATC
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Bsp143II
+<2>HaeII
+<3>RGCGC^Y
+<4>
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BspMI
+<2>
+<3>ACCTGC(4/8)
+<4>N
+<5>Davis, T.B., Unpublished observations.
+<>
+
+<1>BsrBRI
+<2>BsaBI
+<3>GATNN^NNATC
+<4>
+<5>Kappelman, J., Unpublished observations.
+<>
+
+<1>BsrDI
+<2>
+<3>GCAATG(2/0)
+<4>NV
+<5>Xu, S.Y., Zhu, Z., Zhang, P., Chan, S.H., Samuelson, J.C., Xiao, J., Ingalls, D., Wilson, G.G., (2007) Nucleic Acids Res., vol. 35, pp. 4608-4618.
+<>
+
+<1>BssHII
+<2>BsePI
+<3>G^CGCGC
+<4>JNQRVX
+<5>Sweeney, S., Unpublished observations.
+<>
+
+<1>BstI
+<2>BamHI
+<3>G^GATCC
+<4>
+<5>Clarke, C.M., Hartley, B.S., (1979) Biochem. J., vol. 177, pp. 49-62.
+<>
+
+<1>Bst1107I
+<2>SnaI
+<3>GTA^TAC
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BstEII
+<2>
+<3>G^GTNACC
+<4>JNRSV
+<5>Gardner, R.C., Unpublished observations.
+Williams, R., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>BstPI
+<2>BstEII
+<3>G^GTNACC
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>BstXI
+<2>
+<3>CCANNNNN^NTGG
+<4>BIJNQRVX
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>BsuRI
+<2>HaeIII
+<3>GG^CC
+<4>BIV
+<5>Heininger, K., Horz, W., Zachau, H.G., (1977) Gene, vol. 1, pp. 291-303.
+<>
+
+<1>CeqI
+<2>EcoRV
+<3>GAT^ATC
+<4>
+<5>Izsvak, Z., Duda, E., (1989) Biochem. J., vol. 258, pp. 301-303.
+<>
+
+<1>CfrI
+<2>
+<3>Y^GGCCR
+<4>
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Cfr9I
+<2>SmaI
+<3>C^CCGGG
+<4>BZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Cfr10I
+<2>
+<3>R^CCGGY
+<4>BVZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>CviJI
+<2>
+<3>RG^CY
+<4>QX
+<5>Fitzgerald, M.C., Skowron, P., Van Etten, J.L., Smith, L.M., Mead, D.A., (1992) Nucleic Acids Res., vol. 20, pp. 3753-3762.
+Swaminathan, N., George, D., McMaster, K., Szablewski, J., Van Etten, J.L., Mead, D.A., (1994) Nucleic Acids Res., vol. 22, pp. 1470-1475.
+<>
+
+<1>EagI
+<2>XmaIII
+<3>C^GGCCG
+<4>NSVZ
+<5>Xu, S.-Y., Unpublished observations.
+Roberts, R.J., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>Eam1105I
+<2>
+<3>GACNNN^NNGTC
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Eco31I
+<2>
+<3>GGTCTC(1/5)
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Eco32I
+<2>EcoRV
+<3>GAT^ATC
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Eco57I
+<2>
+<3>CTGAAG(16/14)
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Eco72I
+<2>PmaCI
+<3>CAC^GTG
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Eco105I
+<2>SnaBI
+<3>TAC^GTA
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>EcoKMcrBC
+<2>
+<3>?
+<4>
+<5>Raja, M.C., Dharmalingam, K., (1991) J. Genetics, vol. 70, pp. 91-101.
+<>
+
+<1>EcoO65I
+<2>BstEII
+<3>G^GTNACC
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>EcoRI
+<2>
+<3>G^AATTC
+<4>BIJNQRSVXZ
+<5>Gardner, R.C., Howarth, A.J., Messing, J., Shepherd, R.J., (1982) DNA, vol. 1, pp. 109-115.
+Heitman, J., Model, P., (1990) EMBO J., vol. 9, pp. 3369-3378.
+Hsu, M., Berg, P., (1978) Biochemistry, vol. 17, pp. 131-138.
+Polisky, B., Greene, P., Garfin, D.E., McCarthy, B.J., Goodman, H.M., Boyer, H.W., (1975) Proc. Natl. Acad. Sci. U. S. A., vol. 72, pp. 3310-3314.
+Tikchonenko, T.I., Karamov, E.V., Zavizion, B.A., Naroditsky, B.S., (1978) Gene, vol. 4, pp. 195-212.
+Woodbury, C.P. Jr., Hagenbuchle, O., von Hippel, P.H., (1980) J. Biol. Chem., vol. 255, pp. 11534-11546.
+Woodbury, C.P. Jr., von Hippel, P.H., (1981) Gene Amplif. Anal., ed. Chirikjian, J.G. (Elsevier North Holland), vol. 1, pp. 181-207.
+Anderson, B., McDonald, G., (1993) Anal. Biochem., vol. 211, pp. 325-327.
+Robinson, C.R., Sligar, S.G., (1993) J. Mol. Biol., vol. 234, pp. 302-306.
+Flores, H., Osuna, J., Heitman, J., Soberon, X., (1995) Gene, vol. 157, pp. 295-301.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>M.EcoRI
+<2>EcoRI
+<3>GAATTC
+<4>N
+<5>Woodbury, C.P. Jr., von Hippel, P.H., (1981) Gene Amplif. Anal., ed. Chirikjian, J.G. (Elsevier North Holland), vol. 1, pp. 181-207.
+<>
+
+<1>EcoRV
+<2>
+<3>GAT^ATC
+<4>IJNQRSVXZ
+<5>Alves, J., Kohler, E., Selent, U., Thielking, V., Wolfes, H., Pingoud, A., (1991) Biol. Chem. Hoppe Seyler, vol. 372, pp. 627.
+Halford, S.E., Lovelady, B.M., McCallum, S.A., (1986) Gene, vol. 41, pp. 173-181.
+Kuzmin, N.P., Loseva, S.P., Belyaeva, R.K., Kravets, A.N., Solonin, A.S., Tanyashin, V.I., Baev, A.A., (1984) Mol. Biol. (Mosk), vol. 18, pp. 166-173.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>EcoT22I
+<2>AvaIII
+<3>ATGCA^T
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>EheI
+<2>NarI
+<3>GGC^GCC
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>FbaI
+<2>BclI
+<3>T^GATCA
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>HaeIII
+<2>
+<3>GG^CC
+<4>IJNQRVXZ
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>HhaI
+<2>
+<3>GCG^C
+<4>BJNQRVX
+<5>Malyguine, E., Vannier, P., Yot, P., (1980) Gene, vol. 8, pp. 163-177.
+Sawaragi, H., Unpublished observations.
+<>
+
+<1>HindIII
+<2>
+<3>A^AGCTT
+<4>BIJNQRSVXZ
+<5>Hsu, M., Berg, P., (1978) Biochemistry, vol. 17, pp. 131-138.
+Nasri, M., Thomas, D., (1988) Ann. NY Acad. Sci., vol. 542, pp. 255-265.
+Nasri, M., Thomas, D., (1986) Nucleic Acids Res., vol. 14, pp. 811-821.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>HinfI
+<2>
+<3>G^ANTC
+<4>BIJNQRSVXZ
+<5>Kriss, J., Herrin, G., Forman, L., Cotton, R., (1990) Nucleic Acids Res., vol. 18, pp. 3665.
+Petronzio, T., Schildkraut, I., (1990) Nucleic Acids Res., vol. 18, pp. 3666.
+<>
+
+<1>HpaI
+<2>
+<3>GTT^AAC
+<4>IJNQRSVXZ
+<5>Sawaragi, H., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>HphI
+<2>
+<3>GGTGA(8/7)
+<4>BNVZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>KpnI
+<2>
+<3>GGTAC^C
+<4>BIJNQRSVXZ
+<5>Xu, S.-Y., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>KspAI
+<2>HpaI
+<3>GTT^AAC
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>LraI
+<2>EcoRI
+<3>G^AATTC
+<4>
+<5>Miljkovic, M., Malesevic, M., Filipic, B., Vukotic, G., Kojic, M., (2018) Biomed. Res. Int., vol. 2018, pp. 5657085.
+<>
+
+<1>MamI
+<2>BsaBI
+<3>GATNN^NNATC
+<4>V
+<5>Striebel, H.-M., Schmitz, G.G., Kaluza, K., Jarsch, M., Kessler, C., (1990) Gene, vol. 91, pp. 95-100.
+<>
+
+<1>MbiI
+<2>BsrBI
+<3>CCGCTC(-3/-3)
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>MboII
+<2>
+<3>GAAGA(8/7)
+<4>BIJNQRVXZ
+<5>Sektas, M., Kaczorowski, T., Podhajska, A.J., (1992) Nucleic Acids Res., vol. 20, pp. 433-438.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>MfeI
+<2>
+<3>C^AATTG
+<4>IN
+<5>Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>MluI
+<2>
+<3>A^CGCGT
+<4>BIJNQRSVXZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Mph1103I
+<2>AvaIII
+<3>ATGCA^T
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>MspA1I
+<2>NspBII
+<3>CMG^CKG
+<4>INRVZ
+<5>Kappelman, J., Unpublished observations.
+<>
+
+<1>MunI
+<2>MfeI
+<3>C^AATTG
+<4>BZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>MvaI
+<2>EcoRII
+<3>CC^WGG
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>NciI
+<2>CauII
+<3>CC^SGG
+<4>JNRV
+<5>Kappelman, J., Unpublished observations.
+<>
+
+<1>NcoI
+<2>
+<3>C^CATGG
+<4>BJNQRSVXZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>NcuI
+<2>MboII
+<3>GAAGA(8/7)
+<4>
+<5>Furmanek, B., Gromek, K., Sektas, M., Kaczorowski, T., (2001) FEMS Microbiol. Lett., vol. 196, pp. 171-176.
+<>
+
+<1>NdeI
+<2>
+<3>CA^TATG
+<4>BJNQRSVXZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>NgoMIV
+<2>NaeI
+<3>G^CCGGC
+<4>NZ
+<5>Kline, M., Unpublished observations.
+<>
+
+<1>NheI
+<2>
+<3>G^CTAGC
+<4>BJNQRVXZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>NotI
+<2>
+<3>GC^GGCCGC
+<4>BJNQRSVXZ
+<5>Roberts, R.J., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>PagI
+<2>BspHI
+<3>T^CATGA
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>PauI
+<2>BsePI
+<3>G^CGCGC
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>PdmI
+<2>XmnI
+<3>GAANN^NNTTC
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>PmeI
+<2>
+<3>GTTT^AAAC
+<4>NS
+<5>Robinson, D., Unpublished observations.
+<>
+
+<1>PpiI
+<2>
+<3>(7/12)GAACNNNNNCTC(13/8)
+<4>
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+Jurenaite-Urbanaviciene, S., Serksnaite, J., Kriukiene, E., Giedriene, J., Venclovas, C., Lubys, A., (2007) Proc. Natl. Acad. Sci. U. S. A., vol. 104, pp. 10358-10363.
+Jurenaite-Urbanaviciene, S., (2008) Ph.D. Thesis, Vilnius University, pp. 1-46.
+<>
+
+<1>PshBI
+<2>VspI
+<3>AT^TAAT
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>PstI
+<2>
+<3>CTGCA^G
+<4>BIJNQRSVXZ
+<5>Malyguine, E., Vannier, P., Yot, P., (1980) Gene, vol. 8, pp. 163-177.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>PsuI
+<2>XhoII
+<3>R^GATCY
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>PvuII
+<2>
+<3>CAG^CTG
+<4>BIJNQRSVXZ
+<5>Nasri, M., Sayadi, S., Thomas, D., (1985) FEBS Lett., vol. 185, pp. 101-104.
+Nasri, M., Thomas, D., (1987) Nucleic Acids Res., vol. 15, pp. 7677-7687.
+Nasri, M., Thomas, D., (1988) Ann. NY Acad. Sci., vol. 542, pp. 255-265.
+Robinson, C.R., Sligar, S.G., (1995) Proc. Natl. Acad. Sci. U. S. A., vol. 92, pp. 3444-3448.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>RsrI
+<2>EcoRI
+<3>G^AATTC
+<4>
+<5>Aiken, C., Gumport, R.I., (1988) Nucleic Acids Res., vol. 16, pp. 7901-7916.
+Aiken, C.R., (1991) Diss. Abstr., vol. 52, pp. 1399.
+<>
+
+<1>SacI
+<2>
+<3>GAGCT^C
+<4>BJNQRSVXZ
+<5>Nasri, M., Thomas, D., (1988) Ann. NY Acad. Sci., vol. 542, pp. 255-265.
+Gardner, R.C., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>SalI
+<2>
+<3>G^TCGAC
+<4>BIJNQRSVXZ
+<5>Malyguine, E., Vannier, P., Yot, P., (1980) Gene, vol. 8, pp. 163-177.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>SapI
+<2>
+<3>GCTCTTC(1/4)
+<4>N
+<5>Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>Sau3AI
+<2>MboI
+<3>^GATC
+<4>JNRVX
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>ScaI
+<2>
+<3>AGT^ACT
+<4>BJNQRVXZ
+<5>Petronzio, T., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>SchI
+<2>PleI
+<3>GAGTC(5/5)
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>SdaI
+<2>Sse8387I
+<3>CCTGCA^GG
+<4>BVZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>SduI
+<2>
+<3>GDGCH^C
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>SetI
+<2>
+<3>ASST^
+<4>I
+<5>Abdurashitov, M.A., Dedkov, V.S., Okhapkina, S.S., Gonchar, D.A., Belichenko, O.A., Tomilova, J.E., Degtyarev, S.K., Unpublished observations.
+<>
+
+<1>SfiI
+<2>
+<3>GGCCNNNN^NGGCC
+<4>BIJNQRSVXZ
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>SgfI
+<2>
+<3>GCGAT^CGC
+<4>R
+<5>Allen, J., Unpublished observations.
+<>
+
+<1>SgrAI
+<2>
+<3>CR^CCGGYG
+<4>NZ
+<5>Laue, F., Ankenbauer, W., Schmitz, G.G., Kessler, C., (1990) Nucleic Acids Res., vol. 18, pp. 3421.
+<>
+
+<1>SmaI
+<2>
+<3>CCC^GGG
+<4>BIJNQRSVXZ
+<5>Gardner, R.C., Unpublished observations.
+<>
+
+<1>SpeI
+<2>
+<3>A^CTAGT
+<4>JNQRVXZ
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>SphI
+<2>
+<3>GCATG^C
+<4>IJNQRSVXZ
+<5>Roberts, R.J., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>Sse8387I
+<2>
+<3>CCTGCA^GG
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>SspI
+<2>
+<3>AAT^ATT
+<4>BIJNQRSVXZ
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>SstI
+<2>SacI
+<3>GAGCT^C
+<4>
+<5>Malyguine, E., Vannier, P., Yot, P., (1980) Gene, vol. 8, pp. 163-177.
+<>
+
+<1>StyI
+<2>
+<3>C^CWWGG
+<4>JNR
+<5>Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+<1>SwaI
+<2>
+<3>ATTT^AAAT
+<4>JNZ
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>TaqI
+<2>
+<3>T^CGA
+<4>BIJNQRVXZ
+<5>Barany, F., (1988) Gene, vol. 65, pp. 149-165.
+Barany, F., (1989) J. Cell Biochem. Suppl., vol. 13A, pp. 82.
+Cao, W., Mayer, A.N., Barany, F., (1995) Biochemistry, vol. 34, pp. 2276-2283.
+<>
+
+<1>TatI
+<2>
+<3>W^GTACW
+<4>B
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>Tth111I
+<2>
+<3>GACN^NNGTC
+<4>INQRVXZ
+<5>Romanin, J., Unpublished observations.
+Sawaragi, H., Unpublished observations.
+<>
+
+<1>TthHB8I
+<2>TaqI
+<3>T^CGA
+<4>
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>Van91I
+<2>PflMI
+<3>CCANNNN^NTGG
+<4>BV
+<5>Sawaragi, H., Unpublished observations.
+<>
+
+<1>XapI
+<2>ApoI
+<3>R^AATTY
+<4>BV
+<5>Kazlauskiene, R., Lazareviciute, L., Petrusyte, M., Vaitkevicius, D., Vitkute, J., Butkus, V., Janulaitis, A., Unpublished observations.
+<>
+
+<1>XbaI
+<2>
+<3>T^CTAGA
+<4>BIJMNQRSVXZ
+<5>Malyguine, E., Vannier, P., Yot, P., (1980) Gene, vol. 8, pp. 163-177.
+<>
+
+<1>XmaI
+<2>SmaI
+<3>C^CCGGG
+<4>INRVZ
+<5>Wei, H., Therrien, C., Blanchard, A., Guan, S., Zhu, Z., (2008) Nucleic Acids Res., vol. 36.
+<>
+
+
