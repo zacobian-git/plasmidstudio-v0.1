@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-669 tests.
+685 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -435,6 +435,23 @@ them. This is the part that cannot be worked out from the sequence.
 GGATCC always contains GATC, so overlap alone marks BamHI as
 Dam-sensitive; it is not, and the table says `Dam: cut`. MboI and
 Sau3AI recognise the very same GATC and differ, blocked against cut.
+**Which buffer to use for two enzymes at once** — the Double digest
+buffer tool, for the 266 enzymes New England Biolabs charts. This is
+the question the earlier sources could not answer, because none of
+them said how well an enzyme works in a buffer that is *not* its
+recommended one.
+
+It is not solved by picking the highest pair of numbers. EcoRI and
+BamHI both read 100% in NEBuffer r2.1, and both may show star activity
+there; the answer is r3.1, where EcoRI manages only 50% but neither
+misbehaves. Incubation temperature is checked separately, because two
+enzymes can agree on buffer and still not share a tube.
+
+These numbers are NEB's, measured on NEB's enzymes in NEB's four
+buffers, and they are labelled that way everywhere they appear. 208 of
+the enzymes here are sold by fourteen companies, each with their own
+buffers; "r3.1" is not something the other thirteen sell.
+
 **Whether it cuts where it should not** — star activity, for the 64
 enzymes where it has actually been observed. This one is reported in
 one direction only. REBASE's own note is that most enzymes have never

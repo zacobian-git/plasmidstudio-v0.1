@@ -79,6 +79,7 @@ function enzymeQuery() {
 async function loadEnzymes() {
   const data = await getJSON('/api/enzymes');
   state.enzymes = data.enzymes;
+  fillDoubleDigestPickers();
   state.selected = new Set(data.default_selection);
   // Say where they came from. "652 in table" with no provenance invites
   // the question the README exists to answer.
@@ -2359,6 +2360,7 @@ document.addEventListener('DOMContentLoaded', init);
 const TOOL_TITLES = {
   digest: 'Restriction digest',
   gel: 'Virtual gel',
+  doubledigest: 'Double digest buffer',
   primers: 'Primer design',
   pcr: 'PCR product',
   mutagenesis: 'Mutagenesis primers',
@@ -2979,6 +2981,8 @@ function renderEnzymeBuffers(d) {
 
   renderEnzymeMethylation(box, d);
 
+  renderNebChart(box, d);
+
   if (d.star_activity) {
     const star = document.createElement('div');
     star.className = 'ed-sub';
@@ -3183,3 +3187,196 @@ function wireEnzymeDialog() {
 }
 
 wireEnzymeDialog();
+
+/* ── NEB's buffer chart ──────────────────────────────────────────── */
+
+/* Kept visibly separate from the REBASE data above it, and labelled
+   with the company every time. These are one supplier's measurements
+   of their own enzymes in their own buffers; "r3.1" is not something
+   anyone else sells, and most of the enzymes here come from the other
+   thirteen suppliers. */
+function renderNebChart(box, d) {
+  const n = d.neb;
+  if (!n.charted) return;
+
+  const section = document.createElement('div');
+  section.className = 'ed-sub neb-block';
+  const h = document.createElement('h4');
+  h.textContent = 'New England Biolabs — activity by buffer';
+  section.append(h);
+
+  const list = document.createElement('ul');
+  list.className = 'ed-verdicts neb-activity';
+  for (const a of n.activity) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'vd-system neb-buffer';
+    name.textContent = a.buffer;
+    const pct = document.createElement('span');
+    pct.className = `vd vd-${a.usable ? 'ok' : (a.percent >= 50 ? 'warn' : 'bad')}`;
+    pct.textContent = a.label;
+    li.append(name, pct);
+    if (a.buffer === n.supplied) {
+      const tag = document.createElement('span');
+      tag.className = 'neb-tag';
+      tag.textContent = 'supplied with';
+      li.append(tag);
+    }
+    /* The asterisk is the whole point of keeping the raw token: an
+       enzyme can read 75% in a buffer and still be wrong for it. */
+    if (a.star) {
+      const warn = document.createElement('span');
+      warn.className = 'neb-star';
+      warn.textContent = 'may show star activity here';
+      li.append(warn);
+    }
+    list.append(li);
+  }
+  section.append(list);
+
+  const dl = document.createElement('dl');
+  dl.className = 'fd-meta';
+  const facts = [
+    ['Incubate at', n.incubation],
+    ['Heat inactivation', n.heat_inactivation],
+  ];
+  if (n.diluent) facts.push(['Diluent', n.diluent]);
+  if (n.methylation.length) {
+    facts.push(['Methylation (NEB)',
+      n.methylation.map(m => `${m.system}: ${m.verdict}`).join(' · ')]);
+  }
+  if (n.hf_available) {
+    facts.push(['Also sold as', 'a high-fidelity version, charted separately']);
+  }
+  for (const [k, v] of facts) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  section.append(dl);
+
+  for (const note of n.notes) {
+    const p = document.createElement('p');
+    p.className = 'muted small';
+    p.textContent = note;
+    section.append(p);
+  }
+  const approx = document.createElement('p');
+  approx.className = 'muted small';
+  approx.textContent = n.approximate;
+  section.append(approx);
+  box.append(section);
+}
+
+/* ── Double digest ───────────────────────────────────────────────── */
+
+function fillDoubleDigestPickers() {
+  const names = state.enzymes.map(e => e.name).sort((a, b) =>
+    a.toLowerCase().localeCompare(b.toLowerCase()));
+  for (const id of ['dd-first', 'dd-second']) {
+    const sel = $(id);
+    if (!sel || sel.options.length) continue;
+    for (const name of names) {
+      const opt = document.createElement('option');
+      opt.value = opt.textContent = name;
+      sel.append(opt);
+    }
+  }
+  const first = $('dd-first'), second = $('dd-second');
+  if (first && second && names.length > 1) {
+    if (names.includes('EcoRI')) first.value = 'EcoRI';
+    if (names.includes('BamHI')) second.value = 'BamHI';
+  }
+}
+
+function renderDoubleDigest(d) {
+  const box = $('dd-results');
+  box.innerHTML = '';
+
+  if (!d.answerable) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = d.why;
+    box.append(p);
+    return;
+  }
+
+  const verdict = document.createElement('p');
+  verdict.className = d.recommended ? 'dd-verdict ok' : 'dd-verdict none';
+  verdict.textContent = d.verdict;
+  box.append(verdict);
+
+  /* Temperature is checked apart from the buffer because it can sink
+     a pairing the buffer column says is fine. */
+  if (!d.temperature.agree) {
+    const t = document.createElement('p');
+    t.className = 'warn-line';
+    t.textContent = d.temperature.note;
+    box.append(t);
+  }
+
+  const table = document.createElement('table');
+  table.className = 'dd-table';
+  const head = document.createElement('tr');
+  for (const label of ['Buffer', d.first, d.second, '']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    head.append(th);
+  }
+  table.append(head);
+
+  for (const o of d.options) {
+    const tr = document.createElement('tr');
+    if (o.both_work) tr.className = 'works';
+    const cells = [o.buffer, o.first.label, o.second.label];
+    for (const text of cells) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.append(td);
+    }
+    const last = document.createElement('td');
+    if (o.warning) {
+      last.className = 'dd-warn';
+      last.textContent = o.warning;
+    } else if (o.both_work) {
+      last.className = 'dd-ok';
+      last.textContent = 'both work';
+    }
+    tr.append(last);
+    table.append(tr);
+  }
+  box.append(table);
+
+  const heat = document.createElement('p');
+  heat.className = 'muted small';
+  heat.textContent =
+    `Heat inactivation — ${d.first}: ${d.heat_inactivation.first}; `
+    + `${d.second}: ${d.heat_inactivation.second}.`;
+  box.append(heat);
+
+  const who = document.createElement('p');
+  who.className = 'muted small';
+  who.textContent = `${d.supplier}. ${d.approximate}`;
+  box.append(who);
+}
+
+function wireDoubleDigest() {
+  const button = $('btn-dd');
+  if (!button) return;
+  button.addEventListener('click', async () => {
+    const first = $('dd-first').value, second = $('dd-second').value;
+    if (!first || !second) return;
+    try {
+      const d = await getJSON(
+        `/api/doubledigest?name=${encodeURIComponent(first)}`
+        + `&name=${encodeURIComponent(second)}`);
+      renderDoubleDigest(d);
+    } catch (err) {
+      $('dd-results').textContent = String(err.message || err);
+    }
+  });
+}
+
+wireDoubleDigest();

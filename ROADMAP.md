@@ -470,8 +470,41 @@ missing warning means the enzyme was not looked at, not that it is well
 behaved, and the note in the dialog says exactly that rather than
 leaving a reader to assume the generous reading.
 
-**There is no percent-activity file, and that was checked properly this
-time.** Three ways: REBASE's formats index, the `.txt` namespace where
+**And then the percent-activity data arrived too.** Not as a REBASE
+file -- that part was right -- but as NEB's own buffer performance
+chart, which carries percent activity in each of their four buffers,
+incubation temperature, heat inactivation, diluent and their own
+methylation verdicts, for 266 enzymes.
+
+It lives in `plasmid/neb.py` and `plasmid/neb_chart.py`, deliberately
+apart from the REBASE table. A field on `Enzyme` would quietly invite
+a reader to apply a NEB number to a Promega reaction. A separate table,
+keyed by name and labelled with the company at every point it surfaces,
+does not.
+
+Three things in that table are easy to parse wrongly, and each one
+changes the advice:
+
+`<10` is not 10. The column exists to rule buffers out; rounding up
+turns an unusable buffer into a poor one.
+
+`*` after a percentage means star activity **in that buffer**. Strip
+the marker for a clean integer and you keep the number that makes the
+buffer look fine and discard the reason not to use it. This is not
+hypothetical: EcoRI and BamHI both read 100% in NEBuffer r2.1 and both
+are starred there, so "highest pair wins" picks the wrong buffer for
+the most common double digest there is.
+
+The Dam, Dcm and CpG columns are images. A parser reading cell text
+sees three blanks and records the enzyme as untested; the verdict is in
+the SVG filename. The "blocked by overlapping" variants are conditional
+on sequence context and stay distinct from plain "blocked".
+
+Temperature is checked apart from the buffer, because a shared buffer
+does not make two enzymes one reaction.
+
+**There was no percent-activity file at REBASE, and that was checked
+properly.** Three ways: REBASE's formats index, the `.txt` namespace where
 `msbuffmoretabs` lives (fifteen candidate names, all 404), and a web
 search. Percent activity per buffer is each vendor's own product data --
 Promega, Takara, NEB and Sigma each publish their own chart. So the

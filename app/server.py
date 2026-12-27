@@ -298,6 +298,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(
                     api.ligate_json(SESSION.require(), query.get("enzymes", []))
                 )
+            if route == "/api/doubledigest":
+                names = query.get("name", [])
+                if len(names) != 2 or not all(names):
+                    raise ValueError("give exactly two enzymes")
+                return self._json(
+                    api.double_digest_json(names[0], names[1]))
+
             if route == "/api/enzyme":
                 names = query.get("name", [])
                 if not names or not names[0]:

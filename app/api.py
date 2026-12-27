@@ -30,6 +30,7 @@ from plasmid.enzymes import (
     unverified,
 )
 from plasmid import __version__
+from plasmid import neb
 from plasmid.render import CircularMap, LinearMap
 
 
@@ -1236,6 +1237,7 @@ def enzyme_detail_json(record: Record, name: str,
         "buffers": _buffer_json(enzyme),
         "methylation": _methylation_json(enzyme),
         "star_activity": enzyme.star_activity,
+        "neb": _neb_json(name),
         "star_note": STAR_NOTE if enzyme.star_activity else "",
         "sites": [_context(mol, s) for s in sites],
         "site_count": len(sites),
@@ -1288,6 +1290,123 @@ STAR_NOTE = (
     "enzyme. Most enzymes have never been tested for it, so its "
     "absence elsewhere in this table means nothing either way."
 )
+
+
+def _neb_json(name: str) -> dict[str, Any]:
+    """NEB's row for this enzyme, if they chart it.
+
+    Carried under its own key, and labelled with the company, because
+    these numbers are one supplier's and do not transfer. "r3.1" is
+    not a buffer anyone else sells.
+    """
+    entry = neb.get(name)
+    if entry is None:
+        return {
+            "charted": False,
+            "why": (
+                "New England Biolabs does not chart this enzyme. That "
+                "says nothing about the other thirteen suppliers, who "
+                "publish their own activity tables."
+            ),
+        }
+    return {
+        "charted": True,
+        "supplier": "New England Biolabs",
+        "supplied": entry.supplied,
+        "activity": [
+            {"buffer": a.buffer, "percent": a.percent, "label": a.label,
+             "star": a.star, "usable": a.usable,
+             "alternative": a.alternative}
+            for a in entry.activity
+        ],
+        "incubation": f"{entry.incubation_c}\u00b0C",
+        "heat_inactivation": entry.heat_inactivation_label,
+        "diluent": entry.diluent,
+        "methylation": [{"system": s, "verdict": v}
+                        for s, v in entry.methylation],
+        "hf_available": entry.hf_available,
+        "notes": list(entry.note_text),
+        "approximate": (
+            "NEB states these values are approximate. They were "
+            "measured on each enzyme's own unit assay substrate."
+        ),
+    }
+
+
+def double_digest_json(first: str, second: str) -> dict[str, Any]:
+    """Can these two be cut in one tube, and in which buffer?
+
+    The question this whole chart exists for, and it is not answered
+    by picking the highest pair of percentages. EcoRI and BamHI both
+    read 100% in NEBuffer r2.1, and both carry a star warning there;
+    the right answer is r3.1, where one of them only manages 50%. A
+    buffer an enzyme misbehaves in is not a candidate.
+
+    Incubation temperature is checked separately. Two enzymes can
+    agree perfectly on buffer and still not share a tube, because one
+    wants 37 degrees and the other 65.
+    """
+    one, two = neb.get(first), neb.get(second)
+    missing = [n for n, e in ((first, one), (second, two)) if e is None]
+    if missing:
+        return {
+            "answerable": False,
+            "missing": missing,
+            "why": (
+                f"{' and '.join(missing)} not in NEB's chart, so there "
+                f"is no measured activity to compare. Only NEB's own "
+                f"enzymes are charted here."
+            ),
+        }
+
+    options = []
+    for a, b in neb.shared_buffers(first, second):
+        options.append({
+            "buffer": a.buffer,
+            "first": {"label": a.label, "star": a.star,
+                      "percent": a.percent},
+            "second": {"label": b.label, "star": b.star,
+                       "percent": b.percent},
+            "both_work": a.usable and b.usable,
+            "warning": ("star activity" if (a.star or b.star) else ""),
+        })
+
+    workable = [o for o in options if o["both_work"]]
+    same_temperature = one.incubation_c == two.incubation_c
+    return {
+        "answerable": True,
+        "first": first,
+        "second": second,
+        "options": options,
+        "recommended": workable[0]["buffer"] if workable else "",
+        "verdict": (
+            f"Cut both in {workable[0]['buffer']}."
+            if workable else
+            "No single NEB buffer runs both well. Digest sequentially, "
+            "cleaning up in between, or cut the one needing the lower "
+            "salt first and add the second with more salt."
+        ),
+        "temperature": {
+            "agree": same_temperature,
+            "first": f"{one.incubation_c}\u00b0C",
+            "second": f"{two.incubation_c}\u00b0C",
+            "note": "" if same_temperature else (
+                f"{first} wants {one.incubation_c}\u00b0C and {second} "
+                f"wants {two.incubation_c}\u00b0C. A shared buffer does "
+                f"not make these one reaction -- digest in sequence."
+            ),
+        },
+        "heat_inactivation": {
+            "first": one.heat_inactivation_label,
+            "second": two.heat_inactivation_label,
+        },
+        "supplier": "New England Biolabs",
+        "approximate": (
+            "NEB states these values are approximate, so where two "
+            "buffers are close the choice can turn on something this "
+            "table does not know."
+        ),
+    }
 
 
 def _methylation_json(enzyme) -> dict[str, Any]:

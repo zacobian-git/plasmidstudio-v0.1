@@ -74,6 +74,7 @@
       <ul class="menu-list" role="menu">
         <li><button class="checkable" role="menuitemradio" data-tool="digest">Restriction digest</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="gel">Virtual gel</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="doubledigest">Double digest buffer</button></li>
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="primers">Primer design</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="pcr">PCR product</button></li>
@@ -283,6 +284,19 @@
 
       <section class="tool-pane" data-tool="gel" hidden>
         <div id="gel" class="gel"></div>
+      </section>
+
+      <section class="tool-pane" data-tool="doubledigest" hidden>
+        <p class="hint muted">Which single buffer runs two enzymes at once.
+          New England Biolabs' measurements of their own enzymes in their
+          own buffers &mdash; they do not carry over to the same enzyme
+          bought elsewhere.</p>
+        <div class="tool-form stacked">
+          <label>first <select id="dd-first"></select></label>
+          <label>second <select id="dd-second"></select></label>
+          <button id="btn-dd" class="btn ghost small">Compare</button>
+        </div>
+        <div id="dd-results"></div>
       </section>
 
       <section class="tool-pane" data-tool="primers" hidden>
