@@ -79,7 +79,15 @@ async function loadEnzymes() {
   const data = await getJSON('/api/enzymes');
   state.enzymes = data.enzymes;
   state.selected = new Set(data.default_selection);
-  $('enzyme-count').textContent = `${data.total} in table`;
+  // Say where they came from. "652 in table" with no provenance invites
+  // the question the README exists to answer.
+  $('enzyme-count').textContent = data.expanded_source
+    ? `${data.total} in table · ${data.curated_total} curated`
+    : `${data.total} in table`;
+  $('enzyme-count').title = data.expanded_source
+    ? `${data.curated_total} curated and checked by hand; the rest generated `
+      + `from ${data.expanded_source}`
+    : data.validated_against;
 
   // The README is explicit that an unverified cut position must not be
   // hidden: a wrong one yields a map that looks right and a ligation that
@@ -92,6 +100,19 @@ async function loadEnzymes() {
       `<strong>${data.unverified_count} of ${data.total} enzymes are not yet ` +
       `checked against REBASE.</strong> Cut positions are hand-curated and may ` +
       `be wrong. Run <code>tools/validate_enzymes.py</code> before planning real cloning.`;
+  } else if (data.expanded_source) {
+    // Two different claims, and running them together would overstate one
+    // of them. The curated entries were typed by a person and then checked
+    // against REBASE. The generated ones were read out of REBASE by a
+    // parser: no transcription step to get wrong, but no human review and
+    // no methylation data either. Say which is which.
+    banner.className = 'banner ok';
+    banner.innerHTML =
+      `<strong>${data.curated_total}</strong> enzymes hand-curated and ` +
+      `checked against <strong>${data.validated_against}</strong>; the other ` +
+      `<strong>${data.total - data.curated_total}</strong> read directly ` +
+      `from <strong>${data.expanded_source}</strong> and not reviewed by ` +
+      `hand. Methylation sensitivity is recorded for the curated set only.`;
   } else {
     banner.className = 'banner ok';
     banner.innerHTML =
@@ -165,10 +186,34 @@ function applyPreset(preset) {
     });
     return;
   } else if (preset === 'unique') {
-    // Keep only those cutting exactly once in this record.
+    // Keep only those cutting exactly once in this record. Note this works
+    // on the counts we have, which are for the SELECTED enzymes -- so it
+    // narrows a selection and cannot discover anything outside it. That is
+    // what 'unique-all' is for.
     state.selected = new Set(
       Object.entries(state.counts).filter(([, c]) => c === 1).map(([n]) => n),
     );
+  } else if (preset === 'unique-all') {
+    // Ask the server to scan the whole table. On the demo plasmid this is
+    // the difference between 13 single cutters and 91 -- between "no unique
+    // site in my insert region" and a list of options. It costs a round
+    // trip and ~80 ms of server time, so it is a button rather than the
+    // default.
+    const chip = $('chip-unique-all');
+    const was = chip.textContent;
+    chip.textContent = 'Scanning…';
+    chip.disabled = true;
+    getJSON('/api/sites?enzymes=*')
+      .then((d) => {
+        state.selected = new Set(d.unique.map((s) => s.name));
+        toast(`${d.unique.length} enzymes cut this molecule exactly once.`);
+        renderEnzymes();
+        saveUiState();
+        refreshAnalysis();
+      })
+      .catch((err) => toast(err.message))
+      .finally(() => { chip.textContent = was; chip.disabled = false; });
+    return;
   }
   renderEnzymes();
   saveUiState();

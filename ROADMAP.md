@@ -1,8 +1,8 @@
 # Phase 1 — "a lab can do a week's work in it"
 
 Written after engine v0.3 (FASTA I/O, ORF finding, sequence editing,
-mutagenesis primers; 359 tests). Items 1, 3, 4 and 5 are done, and
-item 2 is blocked; see their entries.
+mutagenesis primers; 359 tests). Items 1 to 5 are done; see
+their entries.
 
 ---
 
@@ -84,28 +84,54 @@ molecule span costs a flag on `Span` and a pass over every consumer of
 `wraps`, and it is a phase-2 decision, not a patch to slip into an
 importer.
 
-### 2. Enzyme table: 71 → ~600 — **blocked**
+### 2. Enzyme table: 71 → ~650 — **done**
 
 *Why:* 71 is a demo. The enzyme a lab has in its freezer is not on our
 list, and a map missing a site is worse than no map.
 
-*What:* generate from the REBASE download `tools/validate_enzymes.py`
-already parses, keeping the curated fields (end type, verified flag) and
-the startup check that reports disagreements.
+*What shipped:* `tools/build_enzyme_table.py`, which generates
+`plasmid/enzymes_rebase.py` from a REBASE file the user supplies. The
+engine imports it if it is there and runs on the built-in 71 if it is
+not.
 
-*Blocked on two things, neither of them code:*
+*How the licence question was answered:* by not needing an answer. The
+repository ships the code and the user's machine holds the data, so
+nothing REBASE-derived is committed and the generated file is in
+`.gitignore`. Redistribution is a decision for whoever publishes a
+repository, not for a build step, and the item does not have to wait on
+it.
 
-- The data. `ftp.neb.com` is reachable from the build environment now,
-  but NEB's server resets the TLS handshake from a datacenter address, so
-  the download has to be fetched by hand and dropped in.
-- The licence. REBASE is free for academic use; redistributing the table
-  inside this repository is a separate question with a separate answer,
-  and it needs settling before the generated table is committed, not
-  after.
+*The finding that shaped the selection:* REBASE 612 holds 4,639 names
+for 887 distinct specificities — mostly isoschizomers. Taking prototypes
+alone gives a clean ~636, and **deletes BsaI, BsmBI, BbsI, SbfI, XmaI,
+DraI, MspI and Sau3AI**, which REBASE files under Eco31I, Esp3I, BbvII,
+Sse8387I, SmaI, AhaIII, HpaII and MboI. Nobody orders Eco31I. So the
+built-in names are kept whatever their prototype is, which is what the
+curated 71 were always for: they are the record of which names a bench
+uses. 652 entries result.
 
-*Done when:* every enzyme in the NEB and Thermo catalogues with an
-unambiguous recognition site is present, and the startup check reports
-zero disagreements against the current release.
+XmaI and SmaI share a recognition site and not a cut, and the generated
+table keeps them apart; that case is in the tests, because collapsing by
+site alone would silently merge them.
+
+*Two claims, kept apart.* "Hand-curated and then checked against REBASE"
+and "read out of REBASE by a parser" are different guarantees — the
+second has no transcription step to get wrong and no human review or
+methylation data either. The banner says which is which rather than
+reporting "652 verified", and a curated entry wins a name collision
+because the generated one could only subtract. All 71 agree with their
+generated counterparts on site and both cut positions.
+
+*Verified:* `tools/validate_enzymes.py` against the real bionet.612 —
+71 agree, 0 disagree, 0 missing. 19 tests, most of them driven by a
+small bionet file written in the test rather than a download, so the
+generator is covered without shipping REBASE data. Full suite green both
+with the generated table and without it (4 skips without). In the
+browser: 652 listed, the filter still finds one name, and the whole-table
+scan takes the demo plasmid's single cutters from 13 to 91.
+
+*Not done:* no supplier or availability filter. bionet carries no
+supplier field; that is in `withrefm`, and nobody has asked for it yet.
 
 ### 3. Click-and-type editing in the sequence view — **done**
 
@@ -368,10 +394,16 @@ Named so that nobody has to re-litigate them mid-sprint:
 ## How this could be wrong
 
 - The one-lab-one-week bar may be cleared by fewer items than this, or
-  may need something not on the list. Items 1 and 6 are the ones most
-  likely to be judged differently once a real user is in front of the
-  program; the right response is to re-cut this list, not to work
-  through it out of loyalty.
+  may need something not on the list. Item 6 is the one most likely to
+  be judged differently once a real user is in front of the program; the
+  right response is to re-cut this list, not to work through it out of
+  loyalty.
+
+- Item 2 was called blocked on a licence decision for a week. It was
+  not: shipping the generator instead of the table removed the question
+  entirely. Worth remembering the next time something is filed as
+  blocked on somebody else — the block was in the shape of the solution,
+  not in the world.
 - Three months assumes the non-code items (6 and 8, and the licence
   questions in 2 and 6) start now and run in parallel with the code. Run
   serially, they, not the code, set the date.

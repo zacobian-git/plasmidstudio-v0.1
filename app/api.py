@@ -22,7 +22,9 @@ from plasmid import (
 from plasmid.enzymes import (
     ENZYMES,
     VALIDATED_AGAINST,
+    all_enzymes,
     common_set,
+    expanded_source,
     get as get_enzyme,
     unverified,
 )
@@ -166,6 +168,13 @@ def _resolve(names: list[str] | None):
     """Turn a list of enzyme names into Enzyme objects, ignoring unknowns."""
     if not names:
         return common_set()
+    # "*" means the whole table.  Spelled as a name rather than a separate
+    # parameter so that one code path resolves every request, and so the
+    # expensive case is something a caller asks for explicitly: scanning
+    # all 652 costs 80 ms against 0.7 ms for the common set, and the common
+    # set is what every map redraw uses.
+    if "*" in names:
+        return sorted(all_enzymes().values(), key=lambda e: e.name.lower())
     out = []
     for name in names:
         try:
@@ -211,6 +220,7 @@ def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
 
 def enzyme_catalogue() -> dict[str, Any]:
     """Every enzyme, with the verification state the README insists we show."""
+    table = all_enzymes()
     return {
         "enzymes": [
             {
@@ -221,13 +231,20 @@ def enzyme_catalogue() -> dict[str, Any]:
                 "type_iis": e.cuts_outside_site,
                 "blocked_by": list(e.blocked_by),
                 "isoschizomers": list(e.isoschizomers),
+                # Which table it came from.  Not decoration: the built-in
+                # entries carry methylation sensitivity and supplier notes
+                # that a bionet download does not, so "curated" means more
+                # is known about it, not merely that it is older.
+                "curated": e.name in ENZYMES,
             }
-            for e in sorted(ENZYMES.values(), key=lambda x: x.name.lower())
+            for e in sorted(table.values(), key=lambda x: x.name.lower())
         ],
         "default_selection": [e.name for e in common_set()],
         "unverified_count": len(unverified()),
-        "total": len(ENZYMES),
+        "total": len(table),
+        "curated_total": len(ENZYMES),
         "validated_against": VALIDATED_AGAINST,
+        "expanded_source": expanded_source(),
     }
 
 

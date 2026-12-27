@@ -134,6 +134,7 @@ tests/
   test_specificity.py   Second binding sites and spurious products
   test_fast_paths.py    The optimised paths against the ones they replaced
   test_tuning.py        The small fixes, so they stay fixed
+  test_enzyme_table.py  The generator, and loading an optional table
   test_orfs.py          Open reading frames
   test_edit.py          Editing, and what it does to the annotations
   test_primers.py       Tm, primer design, in-silico PCR
@@ -226,6 +227,61 @@ The table is a hand-curated working set of 71 enzymes, and every entry has
 been checked against **REBASE 612** by `tools/validate_enzymes.py`:
 71 agree, 0 disagree. `plasmid.enzymes.VALIDATED_AGAINST` records which
 release, because a `verified` flag with no reference behind it says little.
+
+### Expanding it to ~650
+
+71 is enough to demonstrate the engine and not enough for a bench. The
+enzyme in your freezer is probably not on the list, and a map missing a
+site is worse than no map at all.
+
+Download a REBASE file yourself and generate the rest:
+
+```bash
+python3 tools/build_enzyme_table.py path/to/bionet.612
+```
+
+That writes `plasmid/enzymes_rebase.py`, which the engine picks up
+automatically. Nothing else changes: the file is in `.gitignore`, the
+import is conditional, and every test passes with or without it.
+
+**Why a script and not a committed table.** REBASE is free for academic
+use and generous about it, but shipping a table derived from it is
+redistribution, and that is a decision for whoever publishes a repository
+rather than for a build step. So the repository carries the code and your
+machine carries the data.
+
+**What it selects, and why not all 4,639.** REBASE 612 lists 4,639 names
+for 887 distinct specificities. Most are isoschizomers — different
+enzymes, often from different organisms, cutting the same sequence at the
+same place. Listing all of them would show the same cut forty times under
+forty names, which hides the choices that actually differ. So the
+generator takes the ~636 prototypes, *plus every name already in the
+built-in table*.
+
+That second clause is the whole point. On a prototype-only table **BsaI,
+BsmBI, BbsI, SbfI, XmaI, DraI, MspI and Sau3AI all vanish** — REBASE
+calls them isoschizomers of Eco31I, Esp3I, BbvII, Sse8387I, SmaI, AhaIII,
+HpaII and MboI. Nobody orders Eco31I. A Golden Gate protocol that says
+BsaI and a menu that says Eco31I never meet. The curated 71 are the
+record of which names a bench actually uses, so they survive whatever
+REBASE calls their prototype. Add your own with `--keep`.
+
+**The two claims are kept apart.** A curated entry was typed by a person
+and then checked against REBASE; a generated one was read out of REBASE
+by a parser. The second has no transcription step to get wrong, but also
+no human review and no methylation data. The UI says which is which
+rather than reporting "652 verified", and a curated entry always wins a
+name collision — the generated one could only subtract.
+
+The two agree: all 71 built-in entries match the generated table on site,
+`cut_top` and `cut_bottom`, which is two independent paths to the same
+numbers.
+
+On the demo plasmid this takes the single cutters from **13 to 91** — the
+difference between "nothing cuts once in my insert region" and a list of
+options. The common set stays the default for map redraws, because
+scanning all 652 costs 80 ms against 0.7 ms; **Unique in all** in the
+enzyme panel runs the full scan when you want it.
 
 ### It re-checks itself on every start
 

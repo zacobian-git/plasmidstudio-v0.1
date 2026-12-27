@@ -14,3 +14,7 @@ rebase_data/*.part
 build/
 dist/
 *.spec
+
+# Generated from a REBASE download by tools/build_enzyme_table.py.
+# Derived from REBASE; not redistributed here. See the script for why.
+plasmid/enzymes_rebase.py
