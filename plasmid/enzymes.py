@@ -38,6 +38,7 @@ restriction and modification.  http://rebase.neb.com
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 
 from .seq import DnaSeq, IUPAC, reverse_complement
@@ -64,6 +65,23 @@ class Enzyme:
     #: Blocked by Dam/Dcm/CpG methylation; None means not recorded yet.
     blocked_by: tuple[str, ...] = ()
     supplier_note: str = ""
+    #: Companies that sell it, in full. Empty means no supplier is on
+    #: record -- which for most of REBASE means the enzyme exists in the
+    #: literature and cannot be bought. That is worth saying out loud:
+    #: of the 6,113 enzymes REBASE lists, 590 are available at all.
+    suppliers: tuple[str, ...] = ()
+    #: The organism it was isolated from.
+    organism: str = ""
+
+    @property
+    def available(self) -> bool:
+        """Can you actually order it?
+
+        Not the same question as "is it in the table". A list of 652
+        names in which 444 cannot be bought is a list that wastes the
+        reader's time unless it says which is which.
+        """
+        return bool(self.suppliers)
 
     def __post_init__(self) -> None:
         bad = set(self.site.upper()) - set(IUPAC)
@@ -273,14 +291,28 @@ def expanded_source() -> str:
 def all_enzymes() -> dict[str, Enzyme]:
     """Every enzyme available: the generated table if present, else the 71.
 
-    The built-in entries win on a name collision.  They are hand-curated and
-    carry methylation sensitivity and supplier notes that bionet does not, and
-    the validator has already shown the two agree on site and cut position --
-    so the only thing the generated entry could contribute on a collision is
-    the loss of those extra fields.
+    A collision is resolved field by field, not record by record.  The
+    built-in entry wins on everything it actually states -- it is
+    hand-curated, carries methylation sensitivity that REBASE's flat
+    files do not, and the validator has shown the two agree on site and
+    cut position.  But "the built-in wins" taken wholesale threw away
+    the fields the built-in has nothing to say about: with the
+    reference data loaded, EcoRI, BamHI and NotI came out marked as not
+    commercially available, which is both false and worse than silence,
+    because they are among the most widely sold enzymes there are.
     """
     if not _REBASE:
         return dict(ENZYMES)
     merged = dict(_REBASE)
-    merged.update(ENZYMES)
+    for name, curated in ENZYMES.items():
+        generated = _REBASE.get(name)
+        if generated is None:
+            merged[name] = curated
+            continue
+        merged[name] = dataclasses.replace(
+            curated,
+            suppliers=curated.suppliers or generated.suppliers,
+            organism=curated.organism or generated.organism,
+            isoschizomers=curated.isoschizomers or generated.isoschizomers,
+        )
     return merged

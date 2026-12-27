@@ -401,6 +401,33 @@ blocking; the answer is empirical and cannot be derived. The same holds
 for buffers, one step further: there is no sequence feature to derive
 them from at all.
 
+## What arrived with the reference files
+
+`withrefm.612` added commercial availability and the source organism to
+all 652 entries, and the generated table is now checked in, so the full
+set works with nothing to download.
+
+Two things worth writing down.
+
+**The two reference layouts are not the same, and no record says which
+you are reading.** `withrefm` puts the full isoschizomer list in `<2>`
+and moves the recognition sequence up to `<3>`; `withref` keeps the
+prototype in `<2>` and the sequence in `<5>`. Parsing one with the
+other's numbering puts an organism name where a DNA sequence belongs,
+and it fails quietly: the table builds, and every site in it is wrong.
+`detect_layout` settles it from the content of field 3.
+
+**"The curated entry wins" was too blunt a rule.** Taken record by
+record it also threw away the fields the curated entry has nothing to
+say about, and with availability loaded that marked EcoRI, BamHI and
+NotI as not for sale -- false, and worse than silence, since they are
+among the most widely sold enzymes there are. The merge is field by
+field now: everything the curated entry states is kept exactly, and
+only its blanks are filled.
+
+Still no buffers. They are not in any REBASE file; see the section
+above.
+
 ## Still open
 
 - `find_orfs` is the one thing that did not get faster in the

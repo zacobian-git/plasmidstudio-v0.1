@@ -21,6 +21,7 @@ const state = {
   rotation: 0,          // degrees; a property of the view, not the molecule
   mapMetrics: null,     // last circular map's geometry, for the unroll
   canUndo: false,       // the server holds the history; this mirrors it
+  buyableOnly: false,   // hide the enzymes no supplier sells
   // The selected span, 0-based half-open, or null.  start > end means it
   // crosses the origin, the same convention the engine uses, so a span
   // taken from a wrapping feature can be handed to /api/edit unchanged.
@@ -155,6 +156,11 @@ function renderEnzymes() {
   for (const enzyme of state.enzymes) {
     if (filter && !enzyme.name.toLowerCase().includes(filter)
         && !enzyme.site.toLowerCase().includes(filter)) continue;
+    // A name you cannot order is still worth having in the table -- it
+    // is how you recognise a site in someone else's map -- but it is
+    // not worth scrolling past when you are choosing what to cut with.
+    if (state.buyableOnly && !enzyme.available
+        && !state.selected.has(enzyme.name)) continue;
 
     const count = state.counts[enzyme.name];
     const li = document.createElement('li');
@@ -178,6 +184,11 @@ function renderEnzymes() {
     const name = document.createElement('span');
     name.className = 'nm';
     name.textContent = enzyme.name;
+    if (!enzyme.available) {
+      name.classList.add('unsold');
+      label.title = `${enzyme.name} is not sold by any supplier REBASE `
+        + 'lists. Double-click for the detail.';
+    }
 
     label.append(box, name);
 
@@ -1380,6 +1391,27 @@ async function setView(view) {
 
 const UI_KEY = 'plasmidstudio.ui';
 
+/* The stored state, read once, here, before anything can write over it.
+ *
+ * It used to be read inside restoreUiState(), which boot() calls after
+ * the catalogue has loaded. That was too late: showTool() persists the
+ * tool it opens, and the page wires itself -- including the opening
+ * call to showTool() -- at script load, which happens before
+ * DOMContentLoaded fires and boot() runs. So the defaults were written
+ * over the real state, and restoreUiState() then faithfully restored
+ * the defaults it had just destroyed. The symptom was "my tab and my
+ * ticked enzymes don't come back", which reads like a feature nobody
+ * wrote rather than one that was being overwritten a few milliseconds
+ * after load. Reading at load makes the restore independent of the
+ * order everything else happens in. */
+const SAVED_UI = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(UI_KEY) || 'null');
+  } catch (err) {
+    return null;    // private browsing, or something else wrote the key
+  }
+})();
+
 /* The record lives on the server, so a browser reload does not lose it.
  * What the browser does own is the view you were in and the enzymes you
  * had ticked, and losing those on every refresh is its own small
@@ -1392,6 +1424,8 @@ function saveUiState() {
       panels: state.panels,
       rotation: state.rotation,
       enzymes: [...state.selected],
+      buyableOnly: state.buyableOnly,
+      tool: state.tool,
     }));
   } catch (err) {
     /* private browsing, or storage full: the app works without it */
@@ -1399,16 +1433,20 @@ function saveUiState() {
 }
 
 function restoreUiState() {
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(UI_KEY) || 'null');
-  } catch (err) {
-    saved = null;
-  }
+  const saved = SAVED_UI;
   if (!saved) return;
   if (Array.isArray(saved.enzymes)) state.selected = new Set(saved.enzymes);
   if (saved.panels) Object.assign(state.panels, saved.panels);
   if (Number.isFinite(saved.rotation)) state.rotation = saved.rotation;
+  if (typeof saved.buyableOnly === 'boolean') {
+    state.buyableOnly = saved.buyableOnly;
+    const chip = $('chip-buyable');
+    if (chip) {
+      chip.setAttribute('aria-pressed', String(state.buyableOnly));
+      chip.classList.toggle('on', state.buyableOnly);
+    }
+  }
+  if (saved.tool && TOOL_TITLES[saved.tool]) showTool(saved.tool);
   if (['circular', 'linear', 'sequence'].includes(saved.view)) {
     state.view = saved.view;
     for (const tab of document.querySelectorAll('.tab')) {
@@ -2833,8 +2871,18 @@ function enzymeMeta(d) {
   if (d.palindromic) shape.push('palindromic');
   if (d.degenerate) shape.push('degenerate site');
   if (shape.length) rows.push(['Site', shape.join(', ')]);
+  rows.push(['Available from', d.suppliers.length
+    ? d.suppliers.join(', ')
+    : 'no supplier on record — this one exists in the literature '
+      + 'but is not sold']);
+  if (d.organism) rows.push(['Isolated from', d.organism]);
   if (d.isoschizomers.length) {
-    rows.push(['Same site', d.isoschizomers.join(', ')]);
+    // Long enough to be a wall of names on a prototype like BamHI, and
+    // the question behind it is "what can I use instead", which the
+    // first few answer as well as all ninety.
+    const iso = d.isoschizomers;
+    rows.push(['Same site', iso.slice(0, 8).join(', ')
+      + (iso.length > 8 ? ` and ${iso.length - 8} more` : '')]);
   }
   if (d.blocked_by.length) {
     rows.push(['Blocked by', `${d.blocked_by.join(', ')} methylation`]);
@@ -2999,6 +3047,24 @@ async function openEnzymeDialog(name, at) {
     toast(String(err.message || err));
   }
 }
+
+function wireBuyableFilter() {
+  const chip = $('chip-buyable');
+  if (!chip) return;
+  const sync = () => {
+    chip.setAttribute('aria-pressed', String(state.buyableOnly));
+    chip.classList.toggle('on', state.buyableOnly);
+  };
+  chip.addEventListener('click', () => {
+    state.buyableOnly = !state.buyableOnly;
+    sync();
+    saveUiState();
+    renderEnzymes();
+  });
+  sync();
+}
+
+wireBuyableFilter();
 
 function wireEnzymeDialog() {
   const dialog = $('enzyme-dialog');

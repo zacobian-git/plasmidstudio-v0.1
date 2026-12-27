@@ -173,10 +173,39 @@ class TestTheRealGeneratedTable(unittest.TestCase):
                     (generated.site, generated.cut_top, generated.cut_bottom),
                     (built_in.site, built_in.cut_top, built_in.cut_bottom))
 
-    def test_a_hand_curated_entry_is_never_replaced(self):
+    def test_a_hand_curated_entry_is_never_contradicted(self):
+        """The merge is field by field, not record by record.
+
+        "The built-in wins" taken wholesale also threw away the fields
+        the built-in has nothing to say about. With commercial
+        availability loaded, that marked EcoRI, BamHI and NotI as not
+        for sale -- false, and worse than silence, since they are among
+        the most widely sold enzymes there are. So: everything the
+        curated entry states is kept exactly, and only the blanks are
+        filled.
+        """
         every = enzymes.all_enzymes()
-        for name, e in enzymes.ENZYMES.items():
-            self.assertIs(every[name], e)
+        for name, curated in enzymes.ENZYMES.items():
+            with self.subTest(enzyme=name):
+                merged = every[name]
+                self.assertEqual(merged.site, curated.site)
+                self.assertEqual(merged.cut_top, curated.cut_top)
+                self.assertEqual(merged.cut_bottom, curated.cut_bottom)
+                self.assertEqual(merged.blocked_by, curated.blocked_by)
+                self.assertEqual(merged.supplier_note, curated.supplier_note)
+                if curated.isoschizomers:
+                    self.assertEqual(merged.isoschizomers,
+                                     curated.isoschizomers)
+
+    def test_the_blanks_in_a_curated_entry_get_filled(self):
+        """The built-in table carries no supplier or organism at all."""
+        every = enzymes.all_enzymes()
+        if not any(e.suppliers for e in enzymes._REBASE.values()):
+            self.skipTest("table built without --with-references")
+        filled = [n for n in enzymes.ENZYMES if every[n].available]
+        self.assertTrue(filled, "no curated enzyme picked up a supplier")
+        # The curated set is the practical one: you can buy all of it.
+        self.assertEqual(len(filled), len(enzymes.ENZYMES))
 
     def test_the_golden_gate_names_are_present(self):
         every = enzymes.all_enzymes()
@@ -190,6 +219,112 @@ class TestTheRealGeneratedTable(unittest.TestCase):
         self.assertEqual(sum(f.length for f in fragments), len(mol))
         for site in find_sites(mol, every):
             self.assertTrue(0 <= site.start < len(mol))
+
+
+WITHREFM = """\
+REBASE version 612                                            withrefm.612
+
+<1>AatII
+<2>AspJI,Ppu1253I,ZraI
+<3>GACGT^C
+<4>2(6)
+<5>Acetobacter aceti IFO 3281
+<6>IFO 3281
+<7>BINRVZ
+<8>Someone, A., (1991) J. Made Up, vol. 1, pp. 1-2.
+Another, B., Unpublished observations.
+
+<1>AbaUMB2I
+<2>
+<3>YCCGSS
+<4>
+<5>Acinetobacter baumannii UMB2
+<6>N. Person
+<7>
+<8>Third, C., Unpublished observations.
+"""
+
+WITHREF = """\
+REBASE version 612                                             withref.612
+
+<1>AatII
+<2>
+<3>Acetobacter aceti IFO 3281
+<4>IFO 3281
+<5>GACGT^C
+<6>2(6)
+<7>BINRVZ
+<8>Someone, A., (1991) J. Made Up, vol. 1, pp. 1-2.
+"""
+
+
+from tools import build_enzyme_table  # noqa: E402
+
+
+class TestTheReferenceFormats(unittest.TestCase):
+    """Two layouts, and nothing inside a record says which you have.
+
+    withrefm puts the full isoschizomer list in <2> and moves the
+    recognition sequence up to <3>; withref keeps the prototype in <2>
+    and the sequence in <5>. Parsing one with the other's numbering
+    puts an organism name where a DNA sequence belongs and fails
+    quietly -- the table builds, and every site in it is wrong.
+    """
+
+    def test_the_layouts_are_told_apart(self):
+        self.assertEqual(build_enzyme_table.detect_layout(WITHREFM),
+                         "withrefm")
+        self.assertEqual(build_enzyme_table.detect_layout(WITHREF),
+                         "withref")
+
+    def test_both_layouts_give_the_same_answer(self):
+        """The same enzyme, read from either file, agrees."""
+        m = build_enzyme_table.read_reference_file(WITHREFM)["AatII"]
+        r = build_enzyme_table.read_reference_file(WITHREF)["AatII"]
+        for key in ("organism", "suppliers", "methylation"):
+            with self.subTest(field=key):
+                self.assertEqual(m[key], r[key])
+
+    def test_the_organism_is_not_mistaken_for_a_sequence(self):
+        found = build_enzyme_table.read_reference_file(WITHREFM)["AatII"]
+        self.assertEqual(found["organism"], "Acetobacter aceti IFO 3281")
+        self.assertEqual(found["site"], "GACGT^C")
+
+    def test_a_wrapped_line_does_not_leak_into_the_next_record(self):
+        """References wrap onto unmarked continuation lines.
+
+        A parser that treats every unmarked line as part of the field
+        it last saw is right; one that treats it as a new record would
+        invent enzymes named after authors.
+        """
+        found = build_enzyme_table.read_reference_file(WITHREFM)
+        self.assertEqual(set(found), {"AatII", "AbaUMB2I"})
+        self.assertEqual(found["AbaUMB2I"]["site"], "YCCGSS")
+        self.assertEqual(found["AbaUMB2I"]["suppliers"], "")
+
+    def test_supplier_codes_are_spelled_out(self):
+        self.assertEqual(
+            build_enzyme_table.supplier_names("NB"),
+            ("Thermo Fisher Scientific", "New England Biolabs"))
+
+    def test_no_supplier_means_no_supplier(self):
+        self.assertEqual(build_enzyme_table.supplier_names(""), ())
+        self.assertEqual(build_enzyme_table.supplier_names("   "), ())
+
+    def test_an_unknown_code_stays_visible(self):
+        """REBASE adds companies. Dropping a letter this table has not
+        caught up with would turn an enzyme you can buy into one you
+        apparently cannot."""
+        self.assertEqual(build_enzyme_table.supplier_names("\u00a7"),
+                         ("supplier \u00a7",))
+
+    def test_a_duplicate_code_is_listed_once(self):
+        self.assertEqual(build_enzyme_table.supplier_names("NNN"),
+                         ("New England Biolabs",))
+
+    def test_a_file_that_is_not_a_reference_file_yields_nothing(self):
+        self.assertEqual(
+            build_enzyme_table.read_reference_file(SAMPLE), {})
 
 
 if __name__ == "__main__":

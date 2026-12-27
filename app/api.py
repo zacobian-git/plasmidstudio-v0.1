@@ -237,9 +237,15 @@ def enzyme_catalogue() -> dict[str, Any]:
                 # that a bionet download does not, so "curated" means more
                 # is known about it, not merely that it is older.
                 "curated": e.name in ENZYMES,
+                # Of the 652 in the table, 444 exist only in the
+                # literature. A list that does not say which is which
+                # sends people looking for a catalogue number that was
+                # never issued.
+                "available": e.available,
             }
             for e in sorted(table.values(), key=lambda x: x.name.lower())
         ],
+        "available_total": sum(1 for e in table.values() if e.available),
         "default_selection": [e.name for e in common_set()],
         "unverified_count": len(unverified()),
         "total": len(table),
@@ -1215,6 +1221,9 @@ def enzyme_detail_json(record: Record, name: str,
         "isoschizomers": list(enzyme.isoschizomers),
         "blocked_by": list(enzyme.blocked_by),
         "supplier_note": enzyme.supplier_note,
+        "suppliers": list(enzyme.suppliers),
+        "available": enzyme.available,
+        "organism": enzyme.organism,
         "verified": enzyme.verified,
         "curated": enzyme.name in ENZYMES,
         "source": VALIDATED_AGAINST if enzyme.name in ENZYMES else expanded_source(),

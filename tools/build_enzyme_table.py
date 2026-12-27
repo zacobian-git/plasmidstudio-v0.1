@@ -71,6 +71,103 @@ from tools.validate_enzymes import parse_entry, read_bionet_text  # noqa: E402
 NAME = re.compile(r"^([A-Za-z][A-Za-z0-9]*)\s+(?:\(([^)]+)\)\s+)?(\S+)\s*$")
 
 
+#: REBASE's one-letter supplier codes, spelled out. Taken from the
+#: header of the withrefm file itself rather than from memory, because
+#: the list changes as companies come and go.
+SUPPLIERS = {
+    "B": "Thermo Fisher Scientific",
+    "E": "Agilent Technologies",
+    "I": "SibEnzyme",
+    "J": "Nippon Gene",
+    "K": "Takara Bio",
+    "M": "Roche Custom Biotech",
+    "N": "New England Biolabs",
+    "O": "Toyobo Biochemicals",
+    "Q": "CHIMERx",
+    "R": "Promega",
+    "S": "Sigma",
+    "V": "Vivantis Technologies",
+    "X": "EURx",
+    "Z": "Enzynomics",
+}
+
+#: Which <n> field holds what, per file. The two layouts are NOT the
+#: same, and nothing in a record says which one you are reading: in
+#: withrefm, <2> is the full isoschizomer list and the recognition
+#: sequence moves up to <3>, where withref keeps the prototype in <2>
+#: and the sequence in <5>. Parsing one with the other's numbering puts
+#: an organism name where a DNA sequence should be and fails quietly.
+_LAYOUTS = {
+    "withrefm": {"name": 1, "isoschizomers": 2, "site": 3,
+                 "methylation": 4, "organism": 5, "suppliers": 7},
+    "withref": {"name": 1, "prototype": 2, "organism": 3,
+                "site": 5, "methylation": 6, "suppliers": 7},
+}
+
+_FIELD = re.compile(r"^<(\d)>(.*)$")
+
+
+def detect_layout(text: str) -> str:
+    """Tell the two reference layouts apart by reading one record.
+
+    The file names them -- withrefm.612 says so in its header -- but a
+    file that has been renamed should still parse correctly, and the
+    content settles it: field 3 is a recognition sequence in withrefm
+    and an organism name in withref.
+    """
+    for record in read_reference_records(text, {"name": 1, "site": 3}):
+        third = record.get("site", "")
+        if not third:
+            continue
+        return "withrefm" if set(third.upper()) <= set("ACGTRYMKSWBDHVN^()0123456789/,.-") \
+            else "withref"
+    return "withref"
+
+
+def read_reference_records(text: str, layout: dict[str, int]):
+    """Yield one dict per <1>..<8> block, keyed by the layout's names."""
+    want = {number: key for key, number in layout.items()}
+    current: dict[str, str] = {}
+    key: str | None = None
+    for line in text.splitlines():
+        found = _FIELD.match(line)
+        if found:
+            number = int(found.group(1))
+            if number == 1 and current:
+                yield current
+                current = {}
+            key = want.get(number)
+            if key is not None:
+                current[key] = found.group(2).strip()
+        elif key is not None and key in current and line.strip():
+            # References and long isoschizomer lists wrap onto the next
+            # line with no marker of their own.
+            current[key] += " " + line.strip()
+    if current:
+        yield current
+
+
+def read_reference_file(text: str) -> dict[str, dict[str, str]]:
+    """Name -> fields, from a withref or withrefm download."""
+    layout = _LAYOUTS[detect_layout(text)]
+    out = {}
+    for record in read_reference_records(text, layout):
+        name = record.get("name", "").strip()
+        if name:
+            out[name] = record
+    return out
+
+
+def supplier_names(codes: str) -> tuple[str, ...]:
+    """Spell out a supplier code string, keeping unknown codes visible.
+
+    An unrecognised letter means REBASE added a company this table has
+    not caught up with. Dropping it would silently turn an enzyme you
+    can buy into one you apparently cannot, so it is kept as its code.
+    """
+    return tuple(SUPPLIERS.get(c, f"supplier {c}") for c in sorted(set(codes.strip())))
+
+
 def read_version(text: str) -> str:
     """Pull the release line out of the file's header.
 
@@ -122,6 +219,9 @@ def main() -> int:
     ap.add_argument("--prototypes-only", action="store_true",
                     help="omit the built-in names that are isoschizomers; "
                          "smaller, and missing BsaI")
+    ap.add_argument("--with-references", type=pathlib.Path, metavar="FILE",
+                    help="a REBASE withrefm or withref download, to add "
+                         "commercial availability and the source organism")
     args = ap.parse_args()
 
     text = args.rebase_file.read_text(errors="replace")
@@ -131,6 +231,15 @@ def main() -> int:
         print(f"{args.rebase_file}: no enzyme lines found -- is this a "
               f"bionet file?", file=sys.stderr)
         return 2
+
+    reference: dict[str, dict[str, str]] = {}
+    if args.with_references:
+        reference = read_reference_file(
+            args.with_references.read_text(errors="replace"))
+        if not reference:
+            print(f"{args.with_references}: no <1>..<8> records found -- is "
+                  f"this a withrefm or withref file?", file=sys.stderr)
+            return 2
 
     prototypes, groups = classify(text)
 
@@ -145,7 +254,7 @@ def main() -> int:
         for n in names:
             sibling_of[n] = proto
 
-    rows: list[tuple[str, str, int, int, tuple[str, ...]]] = []
+    rows: list[tuple] = []
     skipped: list[str] = []
     for name in sorted(wanted, key=str.lower):
         specs = entries.get(name)
@@ -159,8 +268,11 @@ def main() -> int:
         site, top, bottom = parsed
         proto = sibling_of.get(name, name)
         family = (groups.get(proto, set()) | {proto}) - {name}
+        extra = reference.get(name, {})
         rows.append((name, site, top, bottom,
-                     tuple(sorted(family, key=str.lower))))
+                     tuple(sorted(family, key=str.lower)),
+                     supplier_names(extra.get("suppliers", "")),
+                     extra.get("organism", "")))
 
     out = [
         '"""Enzyme table generated from a REBASE download -- DO NOT EDIT.',
@@ -168,11 +280,15 @@ def main() -> int:
         f"Built by tools/build_enzyme_table.py from {version}",
         f"on {datetime.date.today().isoformat()}.",
         "",
-        "This file is NOT in version control: it is derived from REBASE, and",
-        "redistributing it is a licensing decision rather than a build step.",
-        "Regenerate it with:",
+        "This file is checked in so the program works without a download,",
+        "but it is still generated: edit the tool, not this. Regenerate with",
         "",
-        "    python3 tools/build_enzyme_table.py path/to/bionet.NNN",
+        "    python3 tools/build_enzyme_table.py path/to/bionet.NNN \\",
+        "        --with-references path/to/withrefm.NNN",
+        "",
+        "The REBASE downloads themselves are not in this repository. This is",
+        "a table of facts read out of them -- names, sites, cut positions,",
+        "who sells each enzyme -- not a copy of the files.",
         "",
         "REBASE is free for academic use and asks for citation:",
         "Roberts RJ, Vincze T, Posfai J, Macelis D.  REBASE -- a database for",
@@ -191,13 +307,22 @@ def main() -> int:
         "#: entry was later checked against REBASE.",
         "REBASE_ENZYMES: dict[str, Enzyme] = {",
     ]
-    for name, site, top, bottom, family in rows:
-        iso = ("(" + ", ".join(f'"{s}"' for s in family)
-               + ("," if len(family) == 1 else "") + ")") if family else "()"
+    def tup(items: tuple[str, ...]) -> str:
+        if not items:
+            return "()"
+        inner = ", ".join('"' + i.replace('"', '\\"') + '"' for i in items)
+        return f"({inner}," + ")" if len(items) == 1 else f"({inner})"
+
+    for name, site, top, bottom, family, suppliers, organism in rows:
         out.append(f'    "{name}": Enzyme(')
         out.append(f'        "{name}", "{site}", {top}, {bottom},')
-        out.append(f"        isoschizomers={iso},")
+        out.append(f"        isoschizomers={tup(family)},")
         out.append("        verified=True,")
+        if suppliers:
+            out.append(f"        suppliers={tup(suppliers)},")
+        if organism:
+            clean = organism.replace("\\", "").replace('"', "'")
+            out.append(f'        organism="{clean}",')
         out.append("    ),")
     out.append("}")
     out.append("")
@@ -208,6 +333,10 @@ def main() -> int:
     print(f"names in file:        {len(entries):,}")
     print(f"prototypes:           {len(prototypes):,}")
     print(f"written:              {len(rows):,}")
+    if reference:
+        buyable = sum(1 for r in rows if r[5])
+        print(f"commercially available: {buyable:,}")
+        print(f"literature only:        {len(rows) - buyable:,}")
     if skipped:
         print(f"skipped (no usable cut site): {len(skipped)}")
         for n in skipped[:10]:

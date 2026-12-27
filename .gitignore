@@ -15,6 +15,7 @@ build/
 dist/
 *.spec
 
-# Generated from a REBASE download by tools/build_enzyme_table.py.
-# Derived from REBASE; not redistributed here. See the script for why.
-plasmid/enzymes_rebase.py
+# plasmid/enzymes_rebase.py used to be ignored here. It is checked in
+# now, so the 652-enzyme table works without anyone downloading
+# anything. It is still generated: edit tools/build_enzyme_table.py.
+# The REBASE files it is built from are not in this repository.

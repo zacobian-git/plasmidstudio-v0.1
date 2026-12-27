@@ -1101,3 +1101,16 @@ body.no-record #banner { display: none; }
 /* The map says a double-click does something. */
 #map-holder .site-label { cursor: pointer; }
 #map-holder .site-label:hover { text-decoration: underline; }
+
+/* A chip that holds a state, as against the presets beside it, which
+   fire once and are done. */
+.chip.toggle[aria-pressed="true"],
+.chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Dimmed, not hidden: recognising a site in someone else's map is a
+   real use for a name you cannot order. */
+.enzyme-row .nm.unsold { color: var(--muted); }

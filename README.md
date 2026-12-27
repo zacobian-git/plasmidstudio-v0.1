@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-641 tests.
+654 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -230,7 +230,7 @@ been checked against **REBASE 612** by `tools/validate_enzymes.py`:
 71 agree, 0 disagree. `plasmid.enzymes.VALIDATED_AGAINST` records which
 release, because a `verified` flag with no reference behind it says little.
 
-### Expanding it to ~650
+### The enzyme table
 
 71 is enough to demonstrate the engine and not enough for a bench. The
 enzyme in your freezer is probably not on the list, and a map missing a
@@ -415,6 +415,13 @@ the engine cannot drift apart.
 twelve bases either side and the recognition site picked out, copyable
 one at a time or all at once. The context wraps the origin on a circular
 molecule.
+
+**Whether you can buy it** — which suppliers sell it, and the organism
+it came from. Of the 6,113 enzymes REBASE lists, 590 are sold by anyone
+at all; of the 652 in this table, 208. A list that does not say which is
+which sends people hunting for a catalogue number that was never
+issued, so the ones nobody sells are dimmed, and **Only ones you can
+buy** hides them.
 
 **What to set the reaction up with** — and here the honest answer is
 usually "not recorded". Buffer, incubation temperature and heat

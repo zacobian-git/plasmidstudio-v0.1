@@ -190,6 +190,40 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertIn(f'data-tool="{tool}"', self.html)
 
+    def test_the_stored_state_is_read_before_anything_can_write_it(self):
+        """restoreUiState must not read localStorage itself.
+
+        showTool() persists the tool it opens, and the page wires
+        itself -- that opening call included -- at script load, which
+        runs before DOMContentLoaded and so before boot(). Reading the
+        key inside restoreUiState therefore read the defaults that had
+        been written over the real state a moment earlier, and the
+        restore faithfully restored them. The symptom was "my tab and
+        my ticked enzymes don't come back", which looks like a feature
+        nobody wrote rather than one being erased milliseconds after
+        load. The snapshot is taken at load, so the restore no longer
+        depends on what order the rest of the file runs in.
+        """
+        import re
+
+        body = re.search(r"function restoreUiState\(\) \{(.*?)\n\}",
+                         self.js, re.S).group(1)
+        self.assertNotIn("localStorage", body)
+        self.assertIn("SAVED_UI", body)
+        # And the snapshot itself is a plain read, not inside a function
+        # that something would have to remember to call first.
+        self.assertIn("const SAVED_UI", self.js)
+
+    def test_everything_worth_keeping_is_in_the_stored_state(self):
+        import re
+
+        saved = re.search(r"localStorage\.setItem\(UI_KEY, JSON\.stringify\(\{(.*?)\}\)",
+                          self.js, re.S).group(1)
+        for key in ("view", "panels", "rotation", "enzymes", "tool",
+                    "buyableOnly"):
+            with self.subTest(key=key):
+                self.assertIn(f"{key}:", saved)
+
     def test_the_start_screen_offers_both_ways_in(self):
         self.assertIn('id="start-open"', self.html)
         self.assertIn('id="start-paste"', self.html)

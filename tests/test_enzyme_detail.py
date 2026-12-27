@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import api  # noqa: E402
+from plasmid import enzymes as enzyme_table  # noqa: E402
 from plasmid.enzymes import ENZYMES, get  # noqa: E402
 from plasmid.render import CircularMap, LinearMap  # noqa: E402
 from plasmid.digest import find_sites  # noqa: E402
@@ -173,9 +174,12 @@ class TestTheDetailView(unittest.TestCase):
         curated = api.enzyme_detail_json(self.rec, "EcoRI")
         self.assertTrue(curated["curated"])
         self.assertIn("bionet", curated["source"])
-        if get("AarI").name not in ENZYMES:
-            generated = api.enzyme_detail_json(self.rec, "AarI")
-            self.assertFalse(generated["curated"])
+
+    @unittest.skipUnless(enzyme_table.expanded_available(),
+                         "built-in table only")
+    def test_a_generated_entry_does_not_claim_to_be_curated(self):
+        generated = api.enzyme_detail_json(self.rec, "AarI")
+        self.assertFalse(generated["curated"])
 
     def test_methylation_sensitivity_is_carried_through(self):
         self.assertEqual(api.enzyme_detail_json(self.rec, "XbaI")["blocked_by"],
@@ -306,6 +310,8 @@ class TestTheRoute(unittest.TestCase):
         self.assertEqual(self.get("name=BamHI&at=2015")["selected_position"],
                          2015)
 
+    @unittest.skipUnless(enzyme_table.expanded_available(),
+                         "built-in table only")
     def test_the_generated_half_of_the_table_is_reachable_too(self):
         """652 enzymes are in the list; all 652 open."""
         d = self.get("name=AarI")
