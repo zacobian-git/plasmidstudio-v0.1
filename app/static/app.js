@@ -566,6 +566,88 @@ function syncOrfToggle() {
   }
 }
 
+/* The card behind an ORF arrow.
+
+   Everything it shows is already on the path, written there when the
+   map was drawn. Reading it back rather than asking the server again
+   is what stops the card describing a different ORF from the one
+   under the pointer. */
+
+const CONFIDENCE_WORDS = {
+  high: 'Strong evidence',
+  medium: 'Some evidence',
+  low: 'Little evidence',
+};
+
+function orfCardHtml(d) {
+  const why = (d.why || '').split('; ').filter(Boolean);
+  return `
+    <p class="orf-card-head">
+      <span class="orf-card-aa">${Number(d.aa).toLocaleString()} aa</span>
+      <span class="orf-card-tier tier-${d.confidence}">${
+        CONFIDENCE_WORDS[d.confidence] || d.confidence}</span>
+    </p>
+    <dl class="orf-card-facts">
+      <dt>Where</dt><dd>${Number(d.from).toLocaleString()}–${
+        Number(d.to).toLocaleString()} (${Number(d.bp).toLocaleString()} bp)</dd>
+      <dt>Reads</dt><dd>${escapeHtml(d.strand)}, frame ${escapeHtml(d.frame)}</dd>
+      <dt>Codons</dt><dd>${escapeHtml(d.startCodon)} to ${
+        d.stopCodon ? escapeHtml(d.stopCodon) : 'no stop in frame'}</dd>
+    </dl>
+    ${why.length
+      ? `<ul class="orf-card-why">${
+          why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
+      : '<p class="orf-card-why muted">Nothing behind it but its length.</p>'}`;
+}
+
+function showOrfCard(path) {
+  const card = $('orf-card');
+  if (!card) return;
+  card.innerHTML = orfCardHtml(path.dataset);
+  card.hidden = false;
+  /* Placed against the arrow, not the pointer. The arrow holds still
+     while you read it, and it is the thing the card is about. */
+  const box = path.getBoundingClientRect();
+  const size = card.getBoundingClientRect();
+  const pad = 10;
+  let top = box.bottom + pad;
+  if (top + size.height > window.innerHeight - pad) {
+    top = Math.max(pad, box.top - size.height - pad);
+  }
+  const left = box.left + box.width / 2 - size.width / 2;
+  card.style.left =
+    `${Math.max(pad, Math.min(left, window.innerWidth - size.width - pad))}px`;
+  card.style.top = `${top}px`;
+}
+
+function hideOrfCard() {
+  const card = $('orf-card');
+  if (card) card.hidden = true;
+}
+
+function wireOrfCard() {
+  const holder = $('map-holder');
+  if (!holder) return;
+  /* Delegated, because the map is replaced on every redraw and
+     listeners bound to the old paths would go with them. */
+  const over = (event) => {
+    const path = event.target.closest && event.target.closest('.orf');
+    if (path) showOrfCard(path);
+  };
+  const out = (event) => {
+    if (event.target.closest && event.target.closest('.orf')) hideOrfCard();
+  };
+  holder.addEventListener('mouseover', over);
+  holder.addEventListener('mouseout', out);
+  holder.addEventListener('focusin', over);
+  holder.addEventListener('focusout', out);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hideOrfCard();
+  });
+}
+
+wireOrfCard();
+
 function wireOrfToggle() {
   const chip = $('btn-show-orfs');
   const pick = $('orf-confidence');

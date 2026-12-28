@@ -271,6 +271,40 @@ def _cross(a, b) -> bool:
             and turn(*b, a[0]) * turn(*b, a[1]) < 0)
 
 
+def _orf_facts(orf, ev, n: int) -> str:
+    """What the hover card reads, written onto the arrow itself.
+
+    On the arrow rather than fetched again: a card built from a second
+    call is a card that can disagree with the mark it describes, and
+    the reasons are already in hand by the time this is drawn.
+
+    Takes the verdict or the whole assessment, so a caller holding
+    only a confidence string still gets a usable arrow.
+    """
+    confidence = getattr(ev, "confidence", ev)
+    reasons = "; ".join(getattr(ev, "reasons", ()) or ())
+    length = (orf.end - orf.start) % n or n
+    return (
+        f'data-confidence="{confidence}" '
+        f'data-aa="{orf.aa_length}" data-bp="{length}" '
+        f'data-from="{orf.start % n + 1}" '
+        f'data-to="{orf.end % n or n}" '
+        f'data-strand="{"forward" if orf.strand == 1 else "reverse"}" '
+        f'data-frame="{orf.frame + 1}" '
+        f'data-start-codon="{_esc(orf.start_codon)}" '
+        f'data-stop-codon="{_esc(orf.stop_codon or "")}" '
+        f'data-why="{_esc(reasons)}" '
+    )
+
+
+def _orf_label(orf, ev) -> str:
+    """The accessible name, which is the card in one line."""
+    confidence = getattr(ev, "confidence", ev)
+    return (f"{orf.aa_length} aa, "
+            f"{'forward' if orf.strand == 1 else 'reverse'} frame "
+            f"{orf.frame + 1}, {confidence} confidence")
+
+
 def assign_tracks(features: list[Feature], n: int, pad: int = 0) -> dict[int, int]:
     """Assign each feature to a concentric track so none overlaps on a ring.
 
@@ -550,19 +584,21 @@ class CircularMap:
             f'r="{self.orf_ring_radius:.2f}" fill="none" stroke="{TICK}" '
             f'stroke-width="0.4" stroke-dasharray="1 4" opacity="0.5"/>'
         )
-        for index, (orf, confidence) in enumerate(orfs):
+        for index, (orf, ev) in enumerate(orfs):
+            confidence = getattr(ev, "confidence", ev)
             lane = lanes.get(id(orf), 0)
             ink = ORF_COLOURS[index % len(ORF_COLOURS)]
             alpha = ORF_ALPHA.get(confidence, ORF_ALPHA["low"])
-            title = (f"{orf.aa_length} aa, "
-                     f"{'forward' if orf.strand == 1 else 'reverse'} frame "
-                     f"{orf.frame + 1}, {confidence} confidence")
+            # Focusable and named: the card is the only place these
+            # details live now, and reaching it by pointer alone would
+            # put them out of reach of anyone navigating by keyboard.
             body.append(
-                f'<path class="orf" data-orf="{index}" '
-                f'data-confidence="{confidence}" data-lane="{lane}" '
+                f'<path class="orf" data-orf="{index}" data-lane="{lane}" '
+                f'{_orf_facts(orf, ev, self.n)}'
+                f'tabindex="0" role="img" '
+                f'aria-label="{_esc(_orf_label(orf, ev))}" '
                 f'd="{self._orf_path(orf, self.orf_lane_radius(lane))}" '
-                f'fill="{ink}" opacity="{alpha:g}">'
-                f"<title>{_esc(title)}</title></path>"
+                f'fill="{ink}" opacity="{alpha:g}"></path>'
             )
         body.append("</g>")
         return body
@@ -1279,7 +1315,8 @@ class LinearMap:
                 f'fill="{TICK}" text-anchor="end" '
                 f'dominant-baseline="middle">ORFs</text>'
             )
-            for index, (orf, confidence) in enumerate(orfs):
+            for index, (orf, ev) in enumerate(orfs):
+                confidence = getattr(ev, "confidence", ev)
                 lane = lanes.get(id(orf), 0)
                 ly = orf_top + lane * orf_row
                 a, b = x(max(0, min(orf.start, orf.end))), x(min(n, max(orf.start, orf.end)))
@@ -1301,13 +1338,14 @@ class LinearMap:
                          f'L {a + head:.1f} {ly + h:.1f} '
                          f'L {b:.1f} {ly + h:.1f} Z')
                 body.append(
-                    f'<path class="orf" data-orf="{index}" '
-                    f'data-confidence="{confidence}" data-lane="{lane}" '
+                    f'<path class="orf" data-orf="{index}" data-lane="{lane}" '
+                    f'{_orf_facts(orf, ev, n)}'
+                    f'tabindex="0" role="img" '
+                    f'aria-label="{_esc(_orf_label(orf, ev))}" '
                     f'd="{d}" '
                     f'fill="{ORF_COLOURS[index % len(ORF_COLOURS)]}" '
                     f'opacity="{ORF_ALPHA.get(confidence, ORF_ALPHA["low"]):g}">'
-                    f'<title>{_esc(orf.label())}, {confidence} '
-                    f'confidence</title></path>'
+                    f'</path>'
                 )
             body.append("</g>")
 

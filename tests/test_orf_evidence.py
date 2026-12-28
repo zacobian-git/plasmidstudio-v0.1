@@ -470,6 +470,81 @@ class TestWhatTheMapDraws(unittest.TestCase):
                     self.assertFalse(a0 < b1 and b0 < a1,
                                      f"{a0}-{a1} and {b0}-{b1} share a ring")
 
+    def test_the_arrow_carries_what_the_card_reads(self) -> None:
+        """Fetched again, the card could describe a different ORF from
+        the one under the pointer."""
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        for attr in ("data-aa", "data-bp", "data-from", "data-to",
+                     "data-strand", "data-frame", "data-start-codon",
+                     "data-why"):
+            self.assertIn(attr, drawn, attr)
+
+    def test_the_card_reads_the_same_evidence_the_colour_came_from(self) -> None:
+        """One assessment, used twice -- not one computed per surface."""
+        import re
+
+        from plasmid import orfs as _o
+
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        why = re.search(r'data-why="([^"]*)"', drawn).group(1)
+        _, ev = _o.assess_orfs(self.record,
+                               _o.find_orfs(self.record.seq))[0]
+        self.assertTrue(ev.reasons)
+        for reason in ev.reasons:
+            self.assertIn(reason.split(" ")[0], why)
+
+    def test_the_positions_are_the_ones_a_person_counts_from(self) -> None:
+        """1-based at the edge, whatever the engine does inside."""
+        import re
+
+        from plasmid import orfs as _o
+
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        first = re.search(r'<path class="orf"[^>]*>', drawn).group(0)
+        orf = _o.assess_orfs(self.record, _o.find_orfs(self.record.seq))[0][0]
+        self.assertIn(f'data-from="{orf.start + 1}"', first)
+
+    def test_an_arrow_can_be_reached_without_a_pointer(self) -> None:
+        """The card is the only place these details live now."""
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        self.assertIn('tabindex="0"', drawn)
+        self.assertIn("aria-label=", drawn)
+
+    def test_there_is_one_tooltip_and_not_two(self) -> None:
+        """A native title under the card would say the same thing
+        again, a second later, in a different box."""
+        import re
+
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        for path in re.findall(r'<path class="orf".*?</path>', drawn, re.S):
+            self.assertNotIn("<title>", path)
+
+    def test_the_card_has_somewhere_to_appear(self) -> None:
+        import pathlib as _p
+
+        static = _p.Path(__file__).resolve().parent.parent / "app" / "static"
+        self.assertIn('id="orf-card"', (static / "index.html").read_text())
+        self.assertIn("orfCardHtml", (static / "app.js").read_text())
+
+    def test_a_three_pixel_ring_is_widened_for_the_pointer(self) -> None:
+        """Fine to look at, poor to point at."""
+        import pathlib as _p, re
+
+        css = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
+               / "style.css").read_text()
+        block = re.search(r"\.map-holder \.orf \{[^}]*\}", css)
+        self.assertIsNotNone(block, "the arrows need a hit area")
+        self.assertIn("stroke: transparent", block.group(0))
+
+    def test_the_card_does_not_catch_the_pointer_it_explains(self) -> None:
+        """Catching it would make the card flicker as you move onto it."""
+        import pathlib as _p, re
+
+        css = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
+               / "style.css").read_text()
+        block = re.search(r"\.orf-card \{[^}]*\}", css).group(0)
+        self.assertIn("pointer-events: none", block)
+
     def test_the_control_is_a_switch(self) -> None:
         """A chip that stays lit says "this is selected"; a switch
         says "this is on", which is what drawing the frames is -- a

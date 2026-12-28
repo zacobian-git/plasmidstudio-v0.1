@@ -915,7 +915,10 @@ def _orfs_for_map(record: Record, confidence: str) -> list[tuple]:
     from plasmid.orfs import find_coding_orfs
 
     wanted = ORF_TIERS.get(confidence, ORF_TIERS["medium"])
-    return [(orf, ev.confidence) for orf, ev in find_coding_orfs(record)
+    # The whole assessment, not just its verdict: the map puts the
+    # reasons on each arrow, and re-deriving them in the browser is
+    # how the card and the colour come to disagree.
+    return [(orf, ev) for orf, ev in find_coding_orfs(record)
             if ev.confidence in wanted]
 
 
