@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-760 tests.
+772 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -461,6 +461,24 @@ product is built as a real annotated plasmid: the vector's own
 features carried across and shifted, the insert labelled as what you
 said it is, its own map beside the vector's, and the size change
 spelled out rather than left to be worked out from two numbers.
+
+**Orientation is answered, not just warned about.** An insert the
+wrong way round ligates perfectly, gives the right product length and
+draws the right map. Nothing about the sequence looks wrong; it is
+simply not transcribed. Where both orientations ligate you pick which
+one to build, and either way the view says whether anything on the
+product would read the insert: the nearest promoter upstream on its
+own strand, how far away, and why not when the answer is no — a
+terminator in between, or a gene in between, because a promoter reads
+the first thing after it and an insert behind another gene is not
+expressed from it. Past a certain distance it names nothing rather
+than guess.
+
+Cutting the vector can also throw a piece of it away. A poly(A)
+signal that left with the discarded fragment changes what the plasmid
+does, so the view says what the vector lost. Only the vector's — the
+insert molecule's other fragments were never wanted, and listing them
+would be noise on every cloning.
 
 A feature the enzyme cut through does not survive, and the view says
 which ones. The user put those annotations there; dropping one

@@ -1333,3 +1333,22 @@ body.in-workspace { overflow: hidden; }
 }
 .rc-ftype { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .rc-fat { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+.rc-orient-line { margin: 10px 0 4px; font-size: 13px; }
+.rc-orient { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rc-orient-btn {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.rc-orient-btn:hover { background: var(--surface-2); }
+.rc-orient-btn.picked {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}

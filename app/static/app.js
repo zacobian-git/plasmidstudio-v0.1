@@ -3765,7 +3765,7 @@ wireWorkspaces();
 
 /* ── the restriction cloning workspace ───────────────────────────── */
 
-let cloningChoice = { vector: null, insert: null };
+let cloningChoice = { vector: null, insert: null, orient: 0 };
 
 function selectedMulti(id) {
   const sel = $(id);
@@ -3786,6 +3786,7 @@ async function runCloning() {
   const itype = $('rc-itype').value, ilabel = $('rc-ilabel').value.trim();
   if (itype) parts.push(`&itype=${encodeURIComponent(itype)}`);
   if (ilabel) parts.push(`&ilabel=${encodeURIComponent(ilabel)}`);
+  parts.push(`&orient=${cloningChoice.orient}`);
 
   let d;
   try {
@@ -3838,6 +3839,7 @@ function renderCloningPieces(boxId, side, which, chosen) {
     li.append(size, ends);
     li.addEventListener('click', () => {
       cloningChoice[which] = f.index;
+      cloningChoice.orient = 0;
       runCloning();
     });
     list.append(li);
@@ -3858,6 +3860,8 @@ function renderCloningResult(d) {
     compat.append(p);
   }
 
+  renderOrientation(d);
+  renderReading(d);
   renderProductFeatures(d);
 
   if (d.ends) {
@@ -3963,6 +3967,80 @@ async function drawProductMap(url, d) {
     + ` on the ${p.vector_length.toLocaleString()} bp vector.`;
 }
 
+/* Which way round the insert went is not a detail of the drawing.
+   The wrong orientation ligates perfectly, gives the right product
+   length and the right map, and is not transcribed. */
+function renderOrientation(d) {
+  const box = $('rc-orientation');
+  box.innerHTML = '';
+  const p = d.product;
+  if (!p || !p.choices.length) return;
+
+  const line = document.createElement('p');
+  line.className = 'rc-orient-line';
+  line.textContent = p.sense > 0
+    ? 'The insert is in the same sense as the molecule it came from.'
+    : 'The insert went in reversed from the molecule it came from.';
+  box.append(line);
+
+  if (p.choices.length < 2) return;
+
+  const row = document.createElement('div');
+  row.className = 'rc-orient';
+  const label = document.createElement('span');
+  label.className = 'muted small';
+  label.textContent = 'Both ways round ligate:';
+  row.append(label);
+  for (const c of p.choices) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rc-orient-btn' + (c.index === p.orientation ? ' picked' : '');
+    b.textContent = c.label;
+    b.addEventListener('click', () => {
+      cloningChoice.orient = c.index;
+      runCloning();
+    });
+    row.append(b);
+  }
+  box.append(row);
+}
+
+/* The orientation only means something if something reads it. */
+function renderReading(d) {
+  const box = $('rc-reading');
+  box.innerHTML = '';
+  const p = d.product;
+  if (!p || !p.needs_reading) return;
+
+  const line = document.createElement('p');
+  if (!p.reading) {
+    line.className = 'warn-line';
+    line.textContent =
+      'Nothing on the product transcribes the insert in this '
+      + 'orientation: there is no promoter upstream of it on its own '
+      + 'strand.';
+  } else if (p.reading.blocked_by) {
+    line.className = 'warn-line';
+    line.textContent =
+      `The nearest promoter upstream is ${p.reading.promoter}, `
+      + `${p.reading.gap.toLocaleString()} bp away, but ${p.reading.blocked_by} `
+      + 'lies between them and ends the transcript first.';
+  } else if (p.reading.behind) {
+    line.className = 'warn-line';
+    line.textContent =
+      `${p.reading.promoter} is ${p.reading.gap.toLocaleString()} bp upstream, `
+      + `but ${p.reading.behind} sits between them. A promoter reads the `
+      + 'first thing after it, so the insert is downstream of that, not '
+      + 'expressed from this promoter.';
+  } else {
+    line.className = 'dd-verdict ok';
+    line.textContent =
+      `${p.reading.promoter} reads it, ${p.reading.gap.toLocaleString()} bp `
+      + 'upstream on the same strand.';
+  }
+  box.append(line);
+}
+
 function renderProductFeatures(d) {
   const box = $('rc-product-features');
   box.innerHTML = '';
@@ -4008,6 +4086,20 @@ function renderProductFeatures(d) {
   /* An annotation the enzyme cut through is gone from the product.
      The user put it there, so losing one silently would make the map
      quietly wrong. */
+  /* Whole features of the vector that went out with the fragment
+     that was not kept. Only the vector's: its other fragments are
+     the thing being kept, while the insert molecule's were never
+     wanted. */
+  if (p.removed && p.removed.length) {
+    const warn = document.createElement('p');
+    warn.className = 'warn-line';
+    warn.textContent =
+      'Cutting the vector removed '
+      + p.removed.map(r => r.label || r.type).join(', ')
+      + ', which is not on the product.';
+    box.append(warn);
+  }
+
   if (p.broken.length) {
     const warn = document.createElement('p');
     warn.className = 'warn-line';
@@ -4052,6 +4144,8 @@ function wireCloning() {
       // another, and keeping it would silently clone the wrong piece.
       if (id === 'rc-vector' || id === 'rc-venz') cloningChoice.vector = null;
       if (id === 'rc-insert' || id === 'rc-ienz') cloningChoice.insert = null;
+      // Product 0 of one ligation is not product 0 of another.
+      cloningChoice.orient = 0;
       showChosenEnzymes();
       runCloning();
     });

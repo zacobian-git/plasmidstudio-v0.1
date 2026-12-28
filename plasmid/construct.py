@@ -15,7 +15,7 @@ the user put there. They are reported instead.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .cloning import Assembly, Fragment
 from .features import Feature
@@ -59,6 +59,13 @@ class Construct:
     #: they came from. The user put them there; losing one without
     #: saying so would make the product map quietly wrong.
     broken: list[tuple[str, Feature]]
+    #: Features of the VECTOR that went out with a fragment that was
+    #: not kept. Only the vector's, because the vector is the thing
+    #: being kept: dropping a poly(A) signal from it changes what the
+    #: plasmid does. The insert molecule's other fragments were never
+    #: wanted, and listing their annotations would be noise on every
+    #: cloning.
+    removed: list[Feature] = field(default_factory=list)
 
 
 def place(assembly: Assembly, fragments: dict[str, Fragment]) -> list[Placement]:
@@ -128,10 +135,101 @@ def carry(source: DnaSeq, features: list[Feature], origin: tuple[int, int],
     return kept, broken
 
 
+#: Feature types that only mean something when something reads them,
+#: so their orientation is a biological question and not a drawing
+#: detail.
+READ_TYPES = frozenset({"CDS", "gene", "sig_peptide", "mat_peptide",
+                        "rRNA", "tRNA", "ncRNA", "mRNA"})
+
+#: Types that drive transcription of whatever is downstream of them.
+DRIVER_TYPES = frozenset({"promoter", "regulatory"})
+
+#: Types that stop it. A promoter upstream of a terminator upstream of
+#: your insert is not your insert's promoter.
+STOP_TYPES = frozenset({"terminator", "polyA_signal"})
+
+
+@dataclass
+class Reading:
+    """Whether something upstream would transcribe a feature."""
+
+    promoter: Feature
+    gap: int
+    #: A terminator between the two. The promoter is then still the
+    #: nearest one, and still not driving this.
+    blocked_by: Feature | None = None
+    #: Something already transcribed between the two. The promoter
+    #: reads that, and this is merely further downstream of it --
+    #: which is not the same as being expressed from it.
+    behind: Feature | None = None
+
+    @property
+    def drives(self) -> bool:
+        return self.blocked_by is None and self.behind is None
+
+
+def transcribed_by(record: Record, target: Feature,
+                   limit: int = 1200) -> Reading | None:
+    """What would read ``target``, if anything.
+
+    An insert in the wrong orientation ligates perfectly, gives the
+    right product length and the right map, and is not transcribed.
+    Nothing about the sequence looks wrong, which is why orientation
+    has to be answered here rather than left to be noticed.
+
+    A promoter reads downstream on its own strand, so it drives
+    ``target`` only if the two agree in sense and it comes first in
+    reading order. Finding the nearest one is not enough on its own:
+    a terminator in between ends the transcript before it arrives, so
+    the nearest promoter is reported either way and the terminator
+    with it.
+
+    ``limit`` is a distance past which calling one the other's
+    promoter would be a guess rather than a reading.
+    """
+    if target.strand == 0:
+        return None
+    n = len(record.seq)
+
+    def before(f: Feature) -> int:
+        """How far upstream of the target this feature ends, in
+        reading order on the target's strand."""
+        if target.strand > 0:
+            return (target.start - f.end) % n
+        return (f.start - target.end) % n
+
+    best: Reading | None = None
+    for f in record.features:
+        if f.type not in DRIVER_TYPES or f.strand != target.strand:
+            continue
+        gap = before(f)
+        if not 0 <= gap <= limit:
+            continue
+        if best is not None and gap >= best.gap:
+            continue
+        stop = next(
+            (t for t in record.features
+             if t.type in STOP_TYPES and t.strand == target.strand
+             and 0 <= before(t) < gap),
+            None)
+        # A promoter reads the first thing downstream of it. If a gene
+        # sits in between, the insert is downstream of that gene, not
+        # expressed from this promoter -- and saying "it reads it"
+        # would be confidently wrong, which is worse than saying
+        # nothing.
+        behind = min(
+            (g for g in record.features
+             if g is not target and g.type in READ_TYPES
+             and g.strand == target.strand and 0 < before(g) < gap),
+            key=before, default=None)
+        best = Reading(promoter=f, gap=gap, blocked_by=stop, behind=behind)
+    return best
+
+
 def build(assembly: Assembly, sources: dict[str, tuple[Record, Fragment]],
           name: str = "construct",
           insert_from: str = "", insert_type: str = "",
-          insert_label: str = "") -> Construct:
+          insert_label: str = "", vector_from: str = "") -> Construct:
     """Assemble the product record, annotations and all.
 
     ``sources`` maps a fragment name to the record it was cut from and
@@ -167,5 +265,22 @@ def build(assembly: Assembly, sources: dict[str, tuple[Record, Fragment]],
                 label=insert_label or source_record.seq.name or "insert",
             ))
 
+    # What the vector lost by being cut. A feature is only "removed"
+    # if it was neither carried nor cut through: it sat whole on a
+    # fragment that was thrown away.
+    removed: list[Feature] = []
+    if vector_from and vector_from in sources:
+        vector_record = sources[vector_from][0]
+        survived = {(f.type, f.label, f.end - f.start)
+                    for f in record.features}
+        cut_through = {id(f) for _, f in broken}
+        for f in vector_record.features:
+            if id(f) in cut_through:
+                continue
+            length = (f.end - f.start) % len(vector_record.seq) or len(vector_record.seq)
+            if (f.type, f.label, length) not in survived:
+                removed.append(f)
+
     record.features.sort(key=lambda f: (f.start, f.end))
-    return Construct(record=record, placements=placements, broken=broken)
+    return Construct(record=record, placements=placements,
+                     broken=broken, removed=removed)

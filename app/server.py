@@ -441,6 +441,7 @@ class Handler(BaseHTTPRequestHandler):
                     piece("ipiece"),
                     insert_type=query.get("itype", [""])[0],
                     insert_label=query.get("ilabel", [""])[0],
+                    orientation=int(query.get("orient", ["0"])[0] or 0),
                 ))
 
             if route == "/api/cloningmap":
@@ -458,6 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                     mol2("insert"), query.get("ienz", []), piece2("ipiece"),
                     insert_type=query.get("itype", [""])[0],
                     insert_label=query.get("ilabel", [""])[0],
+                    orientation=int(query.get("orient", ["0"])[0] or 0),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"),
                                   "image/svg+xml")

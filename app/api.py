@@ -294,6 +294,7 @@ def restriction_cloning_json(
     vector: Record, vector_names: list[str], vector_piece: int | None,
     insert: Record, insert_names: list[str], insert_piece: int | None,
     insert_type: str = "", insert_label: str = "",
+    orientation: int = 0,
 ) -> dict[str, Any]:
     """Put a piece of one molecule into another, and say what will
     go wrong.
@@ -408,18 +409,42 @@ def restriction_cloning_json(
 
     # The construct, not just the sequence: a product map with no
     # features on it tells you only how long the thing is.
-    built = None
-    if products:
+    built, at = _build_construct(vector, backbone, insert, piece, products,
+                                 orientation, insert_type, insert_label)
+    if built is not None:
         from plasmid import construct
-        built = construct.build(
-            products[0],
-            {backbone.name: (vector, backbone), piece.name: (insert, piece)},
-            name=f"{vector.seq.name or 'vector'}-{insert.seq.name or 'insert'}",
-            insert_from=piece.name,
-            insert_type=insert_type or "misc_feature",
-            insert_label=insert_label,
-        )
+
+        label = insert_label or insert.seq.name or "insert"
+        mine = next((f for f in built.record.features
+                     if f.label == label and f.type == (insert_type
+                                                        or "misc_feature")),
+                    None)
+        reading = (construct.transcribed_by(built.record, mine)
+                   if mine is not None else None)
+
         out["product"] = {
+            "orientation": at,
+            "sense": _insert_sense(products[at], piece.name),
+            # Both ways round, where both ligate. Which one you get is
+            # not a detail: it decides whether the insert is read.
+            "choices": [
+                {"index": i,
+                 "sense": _insert_sense(p, piece.name),
+                 "label": ("insert forward" if _insert_sense(p, piece.name) > 0
+                           else "insert reversed")}
+                for i, p in enumerate(products)
+            ],
+            "reading": None if reading is None else {
+                "promoter": reading.promoter.label or reading.promoter.type,
+                "gap": reading.gap,
+                "drives": reading.drives,
+                "blocked_by": (None if reading.blocked_by is None else
+                               (reading.blocked_by.label
+                                or reading.blocked_by.type)),
+                "behind": (None if reading.behind is None else
+                           (reading.behind.label or reading.behind.type)),
+            },
+            "needs_reading": (insert_type or "") in construct.READ_TYPES,
             "name": built.record.seq.name,
             "length": len(built.record.seq),
             "circular": built.record.seq.circular,
@@ -435,6 +460,10 @@ def restriction_cloning_json(
             # map quietly wrong.
             "broken": [{"from": where, "type": f.type, "label": f.label}
                        for where, f in built.broken],
+            # Whole features of the vector that went out with the
+            # fragment that was not kept.
+            "removed": [{"type": f.type, "label": f.label}
+                        for f in built.removed],
             "placed": len(built.placements) == 2,
         }
 
@@ -463,6 +492,41 @@ def restriction_cloning_json(
     return out
 
 
+def _build_construct(vector: Record, backbone, insert: Record, piece,
+                     products, which: int, insert_type: str,
+                     insert_label: str):
+    """Assemble one of the possible products.
+
+    ``which`` chooses the orientation. It matters: an insert the wrong
+    way round ligates perfectly, gives the right length and the right
+    map, and is not transcribed.
+    """
+    from plasmid import construct
+
+    if not products:
+        return None, None
+    at = which if 0 <= which < len(products) else 0
+    built = construct.build(
+        products[at],
+        {backbone.name: (vector, backbone), piece.name: (insert, piece)},
+        name=f"{vector.seq.name or 'vector'}-{insert.seq.name or 'insert'}",
+        insert_from=piece.name,
+        vector_from=backbone.name,
+        insert_type=insert_type or "misc_feature",
+        insert_label=insert_label,
+    )
+    return built, at
+
+
+def _insert_sense(assembly, piece_name: str) -> int:
+    """Which way the insert went in, relative to the molecule it was
+    cut from: +1 the same way, -1 reversed."""
+    for name, orientation in zip(assembly.order, assembly.orientations):
+        if name == piece_name:
+            return orientation
+    return 1
+
+
 def _pick(fragments, wanted: int | None) -> int | None:
     """Which piece of a digest was meant.
 
@@ -483,6 +547,7 @@ def cloning_product_svg(
     vector: Record, vector_names: list[str], vector_piece: int | None,
     insert: Record, insert_names: list[str], insert_piece: int | None,
     insert_type: str = "", insert_label: str = "",
+    orientation: int = 0,
 ) -> str:
     """The product's own map.
 
@@ -490,7 +555,7 @@ def cloning_product_svg(
     record, so the map and the numbers beside it cannot describe
     different constructs.
     """
-    from plasmid import cloning, construct
+    from plasmid import cloning
 
     if not (vector_names and insert_names):
         return ""
@@ -502,17 +567,10 @@ def cloning_product_svg(
 
     backbone, piece = vector_cuts[at_v], insert_cuts[at_i]
     products = cloning.ligate([backbone, piece], circular=True)
-    if not products:
+    built, _ = _build_construct(vector, backbone, insert, piece, products,
+                                orientation, insert_type, insert_label)
+    if built is None:
         return ""
-
-    built = construct.build(
-        products[0],
-        {backbone.name: (vector, backbone), piece.name: (insert, piece)},
-        name=f"{vector.seq.name or 'vector'}-{insert.seq.name or 'insert'}",
-        insert_from=piece.name,
-        insert_type=insert_type or "misc_feature",
-        insert_label=insert_label,
-    )
     # No cuts: the product is a finished circle, not a digest. Drawing
     # it broken where the enzymes used to cut would say the opposite
     # of what happened -- those joints are the ligated ones.
