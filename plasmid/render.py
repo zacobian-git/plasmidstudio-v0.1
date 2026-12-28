@@ -105,15 +105,15 @@ class MapStyle:
     inline_label_min_fraction: float = 0.03
     #: Average glyph width as a fraction of font size, for sizing text boxes.
     glyph_width_ratio: float = 0.58
-    #: Predicted reading frames ride a single thin ring outside the
-    #: feature tracks: one line, read like a feature and not mistaken
-    #: for one, because it is thinner and set apart from them.  They
-    #: used to sit inside the backbone in six lanes, one per frame.
-    #: The frame is still in each arrow's tooltip; what the six lanes
-    #: cost was the middle of the map, where the tick numbers and the
-    #: molecule's name live.
+    #: Predicted reading frames ride a single thin ring just inside the
+    #: backbone -- one line, not the six frame lanes they started as,
+    #: which charged the whole middle of the map to show at a glance
+    #: that two ORFs shared a frame.  The frame is on every arrow, a
+    #: hover away.  Inside rather than outside, because a prediction
+    #: drawn among the curated annotation gets read as curated.
     orf_thickness: float = 3.5
-    orf_ring_gap: float = 12.0
+    #: Clear space between the innermost feature edge and the ring.
+    orf_inset: float = 8.0
 
 
 def _esc(text: str) -> str:
@@ -357,11 +357,9 @@ class CircularMap:
     def outer_radius(self) -> float:
         """The edge of the drawing, which the labels are placed beyond.
 
-        The reading-frame ring counts when it is drawn: leaving it out
-        would run the leader lines straight through the arrows.
+        The reading-frame ring is inside the backbone, so it never
+        pushes this out.
         """
-        if self._drawing_orfs:
-            return self.orf_ring_radius + self.st.orf_thickness / 2
         return self.feature_outer_radius
 
     def _arc_flags(self, start: int, end: int) -> tuple[int, int]:
@@ -411,10 +409,16 @@ class CircularMap:
 
     @property
     def orf_ring_radius(self) -> float:
-        """Mid-radius of the single ring the reading frames ride."""
+        """Mid-radius of the single ring the reading frames ride.
+
+        Measured from the inner edge of the feature tracks, not from
+        the backbone line: a feature on track 0 reaches half its own
+        thickness inside the backbone, and a ring set from the line
+        alone is drawn underneath it.
+        """
         st = self.st
-        return (self.feature_outer_radius + st.orf_ring_gap
-                + st.orf_thickness / 2)
+        return (st.backbone_radius - st.feature_thickness / 2
+                - st.orf_inset - st.orf_thickness / 2)
 
     def _orf_path(self, orf, radius: float) -> str:
         """A thin arc with an arrowhead at the 3' end."""
@@ -449,9 +453,10 @@ class CircularMap:
         rather than as a ring that failed to draw.
 
         One ring rather than six lanes.  The lanes let you see at a
-        glance that two ORFs shared a frame, and cost the middle of the
-        map to do it; the frame is still on every arrow, a hover away.
-        Arrows on one ring can overlap, and do on a dense molecule.
+        glance that two ORFs shared a frame, and cost the whole middle
+        of the map to do it; the frame is still on every arrow, a
+        hover away.  Arrows on one ring can overlap, and do on a dense
+        molecule.
         """
         if not orfs:
             return []
@@ -700,9 +705,9 @@ class CircularMap:
         happen.
 
         ``orfs`` is a sequence of ``(orf, confidence)`` drawn on
-        one thin ring outside the feature tracks.  They are kept off
-        the tracks themselves on purpose: a prediction that sits among
-        the curated annotation gets read as curated.
+        one thin ring just inside the backbone.  They are kept off the
+        feature tracks on purpose: a prediction that sits among the
+        curated annotation gets read as curated.
         """
         st = self.st
         rec = self.record
@@ -719,11 +724,11 @@ class CircularMap:
         # -- backbone ---------------------------------------------------
         body.extend(self._backbone(cuts))
 
+        # -- predicted reading frames, on their ring inside -------------
+        body.extend(self._orf_lanes(orfs or []))
+
         # -- selection, over the backbone and under everything else -----
         body.append(self._selection_arc(selection))
-
-        # -- predicted reading frames, on their ring outside ------------
-        orf_marks = self._orf_lanes(orfs or [])
 
         # -- coordinate ticks, drawn inside the backbone ----------------
         if show_ticks:
@@ -744,6 +749,12 @@ class CircularMap:
             # just under the backbone looks tidy on an empty map and then
             # disappears under the first feature drawn there.
             label_r = st.backbone_radius - st.feature_thickness / 2 - 13
+            if orfs:
+                # A number under an ORF arc is unreadable, and the ring
+                # sits exactly where these would otherwise go.
+                label_r = min(
+                    label_r,
+                    self.orf_ring_radius - st.orf_thickness / 2 - 11)
             pos = 0
             while pos < self.n:
                 tx, ty = self.point(pos, label_r)
@@ -812,11 +823,6 @@ class CircularMap:
                     )
                 )
         body.extend(inline)
-
-        # -- predicted reading frames, on their own ring ----------------
-        # After the features, because the ring is outside them: drawn
-        # first, a long feature's arrowhead would cross it.
-        body.extend(orf_marks)
 
         # -- cut-site and short-feature labels --------------------------
         marks = list(methylation or [])

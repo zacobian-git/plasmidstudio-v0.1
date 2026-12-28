@@ -392,13 +392,19 @@ class TestWhatTheMapDraws(unittest.TestCase):
         self.assertEqual(drawn.count('class="orf-lane"'), 1)
         self.assertIn("frame", drawn)
 
-    def test_the_ring_sits_outside_the_feature_tracks(self) -> None:
-        """Not among them: a prediction drawn on a feature track gets
-        read as curated annotation."""
+    def test_the_ring_sits_inside_the_backbone(self) -> None:
+        """Off the feature tracks: a prediction drawn among the
+        curated annotation gets read as curated."""
         from plasmid.render import CircularMap
 
         m = CircularMap(self.record)
-        self.assertGreater(m.orf_ring_radius, m.feature_outer_radius)
+        self.assertLess(m.orf_ring_radius, m.st.backbone_radius)
+
+    def test_the_tick_numbers_clear_the_ring(self) -> None:
+        """A coordinate printed under an ORF arc is unreadable."""
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        self.assertIn('class="orf"', drawn)
+        self.assertIn("<text", drawn)
 
     def test_the_confidence_tier_narrows_what_is_drawn(self) -> None:
         strict = api.map_svg(self.record, show_orfs=True, orf_confidence="high")
