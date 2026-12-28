@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-772 tests.
+783 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -485,6 +485,18 @@ which ones. The user put those annotations there; dropping one
 silently would make the product map quietly wrong. A feature sitting
 on a fragment that was not taken is a different thing and is not
 reported — that would be a warning on every digest.
+
+**Every tool opens in its own full-screen window.** Double
+digestion had one and the rest were squeezed into a 300px column
+beside a map and a sequence, which is a tool you squint at. Picking
+any of them from the Tools menu now opens the same shell, and Back
+returns you to the molecule.
+
+The panes are moved into the window rather than rebuilt inside it:
+one copy of the markup, one set of wiring, and no chance of the two
+drifting apart. The enzyme list travels with the two tools that read
+it, the digest and the gel — the same list, not a second one, because
+two pickers over one selection is how they end up disagreeing.
 
 **A digest is drawn as the pieces it makes.** The map of a cut
 molecule is a broken ring, not an intact one with markers on it:

@@ -270,7 +270,10 @@
   <!-- ── right: details ────────────────────────────────────────── -->
   <aside class="panel panel-right">
     <div class="panel-head">
-      <h2 id="tool-title">Digest</h2>
+      <!-- It said "Digest", and later whichever tool was open. Now
+           that tools open in their own window this panel holds the
+           molecule's summary and its features, so it says so. -->
+      <h2>Molecule</h2>
       <button id="tool-menu-hint" class="btn ghost small"
               title="Every tool lives in the Tools menu">Tools ▾</button>
     </div>
@@ -521,6 +524,14 @@
     <h1 id="ws-title">Double digestion</h1>
     <span id="ws-sub" class="muted"></span>
   </header>
+
+  <!-- Every other tool. Its own pane is moved in here rather than
+       built again: one copy of the markup, one set of wiring, and no
+       chance of the two drifting apart. -->
+  <div id="ws-tool" class="ws-body ws-tool" hidden>
+    <div id="ws-tool-side" class="ws-controls"></div>
+    <div id="ws-tool-main" class="ws-main"></div>
+  </div>
 
   <!-- Double digestion -->
   <div id="ws-dd" class="ws-body" hidden>

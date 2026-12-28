@@ -1447,7 +1447,10 @@ function restoreUiState() {
       chip.classList.toggle('on', state.buyableOnly);
     }
   }
-  if (saved.tool && TOOL_TITLES[saved.tool]) showTool(saved.tool);
+  // The remembered tool sets which pane is current, but it does not
+  // reopen the workspace: a page that opens into a tool you chose
+  // some other day is a page that hides the plasmid you just opened.
+  if (saved.tool && TOOL_TITLES[saved.tool]) state.tool = saved.tool;
   if (['circular', 'linear', 'sequence'].includes(saved.view)) {
     state.view = saved.view;
     for (const tab of document.querySelectorAll('.tab')) {
@@ -2371,21 +2374,37 @@ const TOOL_TITLES = {
   clone: 'Clone check',
 };
 
+/* Tools that read the enzyme selection. The list goes with them into
+   the workspace -- the same list, not a second one, because two
+   pickers over one state is how they end up disagreeing.
+
+   Declared here, beside the titles, and not down with the workspace
+   code that uses it: the page wires itself at script load and that
+   wiring marks the current tool, which runs before a const declared
+   further down has been initialised. */
+const TOOLS_NEEDING_ENZYMES = new Set(['digest', 'gel']);
+
 state.tool = 'digest';
 
-function showTool(name) {
-  if (!TOOL_TITLES[name]) return;
+/* Which tool is current, without putting it on the screen. The page
+   wires itself at load and has to mark the remembered tool then; it
+   must not open a window, because a page that opens into a tool you
+   chose some other day hides the plasmid you just opened. */
+function markTool(name) {
+  if (!TOOL_TITLES[name]) return false;
   state.tool = name;
-  $('tool-title').textContent = TOOL_TITLES[name];
-  for (const pane of document.querySelectorAll('.tool-pane')) {
-    pane.hidden = pane.dataset.tool !== name;
-  }
-  for (const item of document.querySelectorAll('[data-tool]')) {
+  for (const item of document.querySelectorAll('button[data-tool]')) {
     item.classList.toggle('on', item.dataset.tool === name);
   }
-  // Opening a tool should also reveal the panel it lives in; picking
-  // "Primer design" and seeing nothing happen is worse than no menu.
-  if (!state.panels.right) { state.panels.right = true; applyPanels(); }
+  return true;
+}
+
+function showTool(name) {
+  if (!markTool(name)) return;
+  // Every tool opens in the full-screen shell, the way double
+  // digestion does. A tool squeezed into a side column next to a map
+  // and a sequence is a tool you squint at.
+  openToolWorkspace(name);
   saveUiState();
 }
 
@@ -2837,7 +2856,7 @@ function wireNewUi() {
   $('btn-goldengate').addEventListener('click', () => runAssembly('goldengate'));
   $('btn-gibson').addEventListener('click', () => runAssembly('gibson'));
 
-  showTool(state.tool);
+  markTool(state.tool);
   if (!state.record) showStart();
 }
 
@@ -3391,7 +3410,10 @@ wireDoubleDigest();
 const WORKSPACES = {
   dd: { pane: 'ws-dd', title: 'Double digestion' },
   rc: { pane: 'ws-rc', title: 'Restriction cloning' },
+  tool: { pane: 'ws-tool', title: '' },
 };
+
+
 
 let openWorkspaceName = '';
 
@@ -3409,9 +3431,55 @@ function openWorkspace(which) {
 }
 
 function closeWorkspace() {
+  if (openWorkspaceName === 'tool') returnToolHome();
   openWorkspaceName = '';
   $('workspace').hidden = true;
   document.body.classList.remove('in-workspace');
+}
+
+/* ── the other tools, in the same full-screen shell ──────────────── */
+
+/* The panes are moved, not copied. Rebuilding each tool's markup
+   inside the workspace would mean two of everything -- two sets of
+   element ids, so every $() lookup becomes ambiguous, and two copies
+   of markup to keep in step. Moving the one that exists keeps all the
+   wiring that is already attached to it. */
+function returnToolHome() {
+  const main = $('ws-tool-main');
+  const panes = $('tool-panes');
+  for (const pane of [...main.children]) {
+    pane.hidden = true;
+    panes.append(pane);
+  }
+  const side = $('ws-tool-side');
+  const left = side.querySelector('.panel-left');
+  if (left) $('layout').insertBefore(left, $('layout').firstChild);
+}
+
+function openToolWorkspace(name) {
+  const pane = document.querySelector(
+    `.tool-pane[data-tool="${name}"]`);
+  if (!pane) return false;
+
+  returnToolHome();
+  pane.hidden = false;
+  $('ws-tool-main').append(pane);
+
+  const side = $('ws-tool-side');
+  const wants = TOOLS_NEEDING_ENZYMES.has(name);
+  if (wants) {
+    const left = document.querySelector('.panel-left');
+    if (left) side.append(left);
+  }
+  side.hidden = !wants;
+  $('ws-tool').classList.toggle('no-side', !wants);
+
+  openWorkspace('tool');
+  $('ws-title').textContent = TOOL_TITLES[name] || 'Tool';
+  $('ws-sub').textContent = state.record
+    ? `${state.record.name} — ${state.record.length.toLocaleString()} bp`
+    : '';
+  return true;
 }
 
 /* ── molecule and enzyme pickers ─────────────────────────────────── */

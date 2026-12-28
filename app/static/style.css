@@ -1352,3 +1352,42 @@ body.in-workspace { overflow: hidden; }
   border-color: var(--accent);
   font-weight: 600;
 }
+
+/* A tool brought into the full-screen shell. Two columns when it
+   needs the enzyme list beside it, one when it does not -- an empty
+   260px gutter is just a tool pushed off centre. */
+.ws-tool { grid-template-columns: 300px minmax(0, 1fr); }
+.ws-tool.no-side { grid-template-columns: minmax(0, 1fr); }
+
+/* Each column scrolls on its own rather than the body scrolling as a
+   whole. The other workspaces hold short panels, so one scroll does
+   for them; here the column can hold 652 enzymes, and a shared
+   scroller pushes the tool itself off the bottom of the page. */
+.ws-tool { overflow: hidden; align-items: stretch; }
+.ws-tool > #ws-tool-side,
+.ws-tool > #ws-tool-main { min-height: 0; }
+.ws-tool > #ws-tool-main { overflow-y: auto; }
+.ws-tool > #ws-tool-side { display: flex; overflow: hidden; }
+.ws-tool #ws-tool-side .panel-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  overflow: hidden;
+}
+.ws-tool #ws-tool-side #enzyme-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ws-tool #ws-tool-main .tool-pane {
+  /* Capped, not full-bleed. A three-column table stretched across
+     1,900px is one your eye loses its place in between the size and
+     the enzyme that cut it. */
+  max-width: 1100px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
