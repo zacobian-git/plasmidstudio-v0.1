@@ -291,3 +291,304 @@ def orfs_as_features(orfs: Sequence[Orf], mol: DnaSeq | None = None) -> list[Fea
             qualifiers=qualifiers,
         ))
     return out
+
+
+# ---------------------------------------------------------------------------
+# Is this ORF real?  Evidence beyond "it is long"
+# ---------------------------------------------------------------------------
+#
+# A start-to-stop run is cheap.  Stop codons are AT-rich, so in random DNA
+# one turns up roughly every 21 codons at 50% GC -- and much less often in
+# GC-rich DNA, where chance alone produces ORFs hundreds of codons long.
+# Length on its own is therefore a weak filter, and a fixed cutoff is wrong
+# in both directions: too strict for an AT-rich insert, far too lenient for
+# a GC-rich one.
+#
+# What separates a real coding sequence from a long accident is the context
+# the ribosome needs:
+#
+#   * bacteria: a Shine-Dalgarno motif a few bases upstream of the start
+#   * eukaryotes: a Kozak context, of which -3 and +4 carry most of the
+#     weight
+#   * either: being in frame with something already annotated -- a tag, a
+#     signal peptide, a known CDS
+#
+# So the finder stays structural and this part scores what it found.  The
+# two are kept apart deliberately: the structural rule is a fact about the
+# sequence, and everything here is an inference about it.
+
+#: The Shine-Dalgarno consensus.  Real sites are usually a partial match.
+SHINE_DALGARNO = "AGGAGG"
+
+#: Bases between the end of the SD motif and the A of the start codon.
+#: Below about 4 the ribosome cannot reach, above about 14 the coupling is
+#: lost; 5-10 is the usual range quoted for E. coli.
+SD_SPACING = (4, 14)
+
+#: Matching bases, out of six, needed before an SD motif is claimed at all.
+SD_WEAK, SD_STRONG = 4, 5
+
+#: The Kozak consensus, positions -6..+4 with ATG at 0..2.
+KOZAK = "GCCACCATGG"
+
+#: Codons that initiate in bacteria but are mostly noise on a plasmid map
+#: unless something else vouches for them.
+ALT_START_CODONS: tuple[str, ...] = ("GTG", "TTG")
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """Why one might believe an ORF, or not."""
+
+    #: none | weak | strong
+    rbs: str = "none"
+    rbs_motif: str = ""
+    rbs_spacing: int = -1
+    #: weak | adequate | strong -- a Kozak context always has some verdict,
+    #: because every ATG sits in one.
+    kozak: str = "weak"
+    kozak_context: str = ""
+    #: Labels of annotated features this ORF reads through in frame.
+    in_frame_with: tuple[str, ...] = ()
+    #: Longer than chance would produce in this molecule.
+    above_noise: bool = False
+    noise_floor: int = 0
+    #: low | medium | high
+    confidence: str = "low"
+    reasons: tuple[str, ...] = ()
+
+
+def noise_floor(mol: DnaSeq | Record, expected: float = 1.0) -> int:
+    """Length, in residues, at which random ORFs stop being expected.
+
+    Worked out from the molecule's own base composition rather than fixed,
+    because the chance of a stop codon depends on it: TAA, TAG and TGA are
+    all AT-rich, so a GC-rich plasmid throws up long ORFs by accident that
+    an AT-rich one never would.  At 50% GC the figure for a 6 kb plasmid is
+    about 170 residues; at 70% GC it is over 400.
+
+    ``expected`` is how many false ORFs one is willing to see across the
+    whole molecule, both strands.
+    """
+    import math
+
+    if isinstance(mol, Record):
+        mol = mol.seq
+    bases = mol.bases.upper()
+    n = len(bases) or 1
+    freq = {b: bases.count(b) / n for b in "ACGT"}
+    total = sum(freq.values()) or 1.0
+    a, t, g = freq["A"] / total, freq["T"] / total, freq["G"] / total
+    p_stop = t * a * a + t * a * g + t * g * a      # TAA, TAG, TGA
+    if p_stop <= 0:
+        return len(bases) // 3
+    trials = max(1.0, n / 3 * 2)                    # codon positions, 2 strands
+    floor = math.log(expected / trials) / math.log(1 - p_stop)
+    return max(1, int(round(floor)))
+
+
+def _upstream(mol: DnaSeq, orf: Orf, count: int) -> str:
+    """The ``count`` bases immediately 5' of the start codon.
+
+    Returned in the ORF's own direction, so the caller can read it left to
+    right whichever strand the ORF is on.  Wraps the origin on a circle,
+    and is simply short at the end of a linear molecule.
+    """
+    n = len(mol)
+    if orf.strand == 1:
+        begin = orf.start - count
+        if mol.circular:
+            return mol.subseq(begin % n, orf.start % n)
+        return mol.bases[max(0, begin):orf.start]
+    # The 5' end of a minus-strand ORF is its right-hand edge on the top
+    # strand, so upstream runs to the right and then gets flipped.
+    finish = orf.end + count
+    if mol.circular:
+        return reverse_complement(mol.subseq(orf.end % n, finish % n))
+    return reverse_complement(mol.bases[orf.end:min(n, finish)])
+
+
+def _rbs(upstream: str) -> tuple[str, str, int]:
+    """Best Shine-Dalgarno match upstream, as (verdict, motif, spacing).
+
+    ``upstream`` ends at the base just before the start codon, so the
+    spacing of a motif is how many bases separate its last base from the
+    start.  Every placement in the workable window is tried and the best
+    match kept; a real site is rarely the full consensus.
+    """
+    best = ("none", "", -1)
+    best_score = 0
+    size = len(SHINE_DALGARNO)
+    for spacing in range(SD_SPACING[0], SD_SPACING[1] + 1):
+        end = len(upstream) - spacing
+        if end - size < 0:
+            continue
+        window = upstream[end - size:end]
+        score = sum(1 for a, b in zip(window, SHINE_DALGARNO) if a == b)
+        if score > best_score:
+            best_score = score
+            verdict = ("strong" if score >= SD_STRONG
+                       else "weak" if score >= SD_WEAK else "none")
+            best = (verdict, window, spacing)
+    return best if best_score >= SD_WEAK else ("none", "", -1)
+
+
+def _kozak(mol: DnaSeq, orf: Orf) -> tuple[str, str]:
+    """The Kozak context and how good it is.
+
+    Of the ten positions only two carry most of the weight: a purine at -3
+    and a G at +4.  Scoring the whole consensus equally would rank a
+    sequence matching six irrelevant positions above one matching the two
+    that matter.
+    """
+    before = _upstream(mol, orf, 6)
+    n = len(mol)
+    if orf.strand == 1:
+        after = (mol.subseq(orf.start % n, (orf.start + 4) % n) if mol.circular
+                 else mol.bases[orf.start:orf.start + 4])
+    else:
+        after = (reverse_complement(mol.subseq((orf.end - 4) % n, orf.end % n))
+                 if mol.circular
+                 else reverse_complement(mol.bases[max(0, orf.end - 4):orf.end]))
+    context = before + after
+    minus3 = before[-3] if len(before) >= 3 else ""
+    plus4 = after[3] if len(after) >= 4 else ""
+    good = (minus3 in "AG") + (plus4 == "G")
+    verdict = ("strong" if good == 2 else "adequate" if good == 1 else "weak")
+    return verdict, context
+
+
+def _in_frame_features(record: Record, orf: Orf) -> tuple[str, ...]:
+    """Annotated features this ORF reads through in its own frame.
+
+    An ORF has no internal stop by construction, so a tag found in frame
+    inside one is a tag the ribosome reaches: this answers "is my insert in
+    frame with the C-terminal tag, with nothing stopping it on the way"
+    directly, rather than leaving it to be counted out by hand.
+    """
+    mol = record.seq
+    n = len(mol)
+    out: list[str] = []
+    for feature in record.features:
+        if feature.start >= feature.end:
+            continue                       # origin-crossing: not worth guessing
+        if (feature.strand or 1) != orf.strand:
+            continue
+        lo, hi = orf.start, orf.end
+        inside = (lo <= feature.start and feature.end <= hi) if lo < hi else (
+            feature.start >= lo or feature.end <= hi)
+        if not inside:
+            continue
+        # Same reading frame means the gap from the ORF's first base to the
+        # feature's first base is a whole number of codons, measured in the
+        # ORF's own direction.
+        if orf.strand == 1:
+            offset = (feature.start - orf.start) % n
+        else:
+            offset = (orf.end - feature.end) % n
+        if offset % 3 == 0:
+            out.append(feature.display_label or feature.type)
+    return tuple(out)
+
+
+def evidence_for(record: Record, orf: Orf, floor: int | None = None) -> Evidence:
+    """Weigh up one ORF against the signals a ribosome would need."""
+    mol = record.seq
+    if floor is None:
+        floor = noise_floor(mol)
+
+    rbs, motif, spacing = _rbs(_upstream(mol, orf, SD_SPACING[1] + len(SHINE_DALGARNO)))
+    kozak, context = _kozak(mol, orf)
+    in_frame = _in_frame_features(record, orf)
+    above = orf.aa_length >= floor
+
+    reasons: list[str] = []
+    points = 0
+    if above:
+        points += 2
+        reasons.append(f"longer than chance would give here ({floor} aa)")
+    elif orf.aa_length >= floor // 2:
+        points += 1
+    if rbs == "strong":
+        points += 2
+        reasons.append(f"Shine-Dalgarno {motif} {spacing} bp upstream")
+    elif rbs == "weak":
+        points += 1
+        reasons.append(f"partial Shine-Dalgarno {motif} {spacing} bp upstream")
+    if kozak == "strong":
+        points += 2
+        reasons.append("strong Kozak context (purine at -3 and G at +4)")
+    elif kozak == "adequate":
+        points += 1
+        reasons.append("part of a Kozak context")
+    if in_frame:
+        points += 2
+        reasons.append("in frame with " + ", ".join(in_frame[:3]))
+    if orf.start_codon != "ATG":
+        points -= 1
+        reasons.append(f"{orf.start_codon} start, which is uncommon")
+    if not orf.has_stop:
+        reasons.append("runs off the end with no stop in frame")
+
+    confidence = "high" if points >= 4 else "medium" if points >= 2 else "low"
+    return Evidence(
+        rbs=rbs, rbs_motif=motif, rbs_spacing=spacing,
+        kozak=kozak, kozak_context=context,
+        in_frame_with=in_frame, above_noise=above, noise_floor=floor,
+        confidence=confidence, reasons=tuple(reasons),
+    )
+
+
+def assess_orfs(record: Record, orfs: Sequence[Orf]) -> list[tuple[Orf, Evidence]]:
+    """Attach evidence to each ORF, best first.
+
+    Ranked rather than filtered.  A short ORF with a good ribosome binding
+    site is a better bet than a long one in the middle of nowhere, and a
+    list sorted by length alone puts them the wrong way round.
+    """
+    floor = noise_floor(record.seq)
+    rank = {"high": 0, "medium": 1, "low": 2}
+    pairs = [(o, evidence_for(record, o, floor)) for o in orfs]
+    pairs.sort(key=lambda p: (rank[p[1].confidence], -p[0].aa_length, p[0].start))
+    return pairs
+
+
+def find_coding_orfs(
+    record: Record,
+    min_aa: int | None = None,
+    allow_alt_starts: bool = False,
+    require_signal: bool = False,
+) -> list[tuple[Orf, Evidence]]:
+    """ORFs worth showing, with the reasoning, best first.
+
+    ``min_aa`` defaults to the molecule's own noise floor rather than to a
+    fixed number -- see :func:`noise_floor`.  Pass one to override it.
+
+    ``allow_alt_starts`` adds GTG and TTG, which do initiate in bacteria.
+    They are off by default because on a plasmid map they are mostly false
+    positives, and when they are on, an alternative start has to earn its
+    place: it is kept only where a Shine-Dalgarno motif or an in-frame
+    annotation vouches for it.
+
+    ``require_signal`` drops anything with no ribosome binding evidence and
+    no annotation behind it, however long it is.
+    """
+    starts = list(DEFAULT_START_CODONS)
+    if allow_alt_starts:
+        starts += list(ALT_START_CODONS)
+    floor = noise_floor(record.seq) if min_aa is None else min_aa
+    # Search well below the reporting floor so that a short ORF with a real
+    # ribosome binding site is still available to be ranked up.
+    found = find_orfs(record, min_aa=max(1, min(floor, 30)), start_codons=starts)
+
+    out: list[tuple[Orf, Evidence]] = []
+    for orf, ev in assess_orfs(record, found):
+        vouched = ev.rbs != "none" or bool(ev.in_frame_with)
+        if orf.start_codon != "ATG" and not vouched:
+            continue
+        if require_signal and not vouched:
+            continue
+        if orf.aa_length < floor and not vouched:
+            continue
+        out.append((orf, ev))
+    return out

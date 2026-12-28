@@ -29,6 +29,11 @@ const state = {
   // map, the unique-cutter list and the gel, not just a note somewhere.
   dnaSource: null,
   dnaSources: [],
+  // Predicted reading frames. Off until asked for: they are inferences,
+  // and a map that shows them by default teaches people to read a guess
+  // as an annotation.
+  showOrfs: false,
+  orfConfidence: 'medium',
   liveCounts: {},       // enzyme -> sites that really cut, after methylation
   methylation: null,    // last summary from /api/sites
   // The selected span, 0-based half-open, or null.  start > end means it
@@ -536,6 +541,52 @@ function wireTabs() {
   });
   $('doc-new').addEventListener('click', showStart);
 }
+
+/* ── predicted reading frames on the map ──────────────────────────
+ *
+ * Six lanes inside the backbone, three frames each way, so that two ORFs
+ * sharing a frame can be seen to share it -- which is the question being
+ * asked whenever somebody checks an insert is in frame with its tag.
+ *
+ * Off by default, and drawn in one muted hue rather than in the feature
+ * palette. An ORF is a prediction; anything on a map that looks like an
+ * annotation gets read as one.
+ */
+
+function syncOrfToggle() {
+  const chip = $('btn-show-orfs');
+  const pick = $('orf-confidence');
+  if (!chip) return;
+  chip.disabled = !state.record;
+  chip.setAttribute('aria-pressed', String(state.showOrfs));
+  chip.classList.toggle('on', state.showOrfs);
+  if (pick) {
+    pick.hidden = !state.showOrfs || !state.record;
+    pick.value = state.orfConfidence;
+  }
+}
+
+function wireOrfToggle() {
+  const chip = $('btn-show-orfs');
+  const pick = $('orf-confidence');
+  if (!chip) return;
+  chip.addEventListener('click', () => {
+    state.showOrfs = !state.showOrfs;
+    syncOrfToggle();
+    saveUiState();
+    // Only the map draws them, so only the map needs redrawing.
+    if (state.view !== 'sequence') renderView();
+  });
+  if (pick) {
+    pick.addEventListener('change', () => {
+      state.orfConfidence = pick.value;
+      saveUiState();
+      if (state.view !== 'sequence') renderView();
+    });
+  }
+}
+
+wireOrfToggle();
 
 /* ── host methylation ─────────────────────────────────────────────
  *
@@ -1068,8 +1119,10 @@ async function renderView() {
   // view cannot disagree about what is selected.
   const sel = state.selection
     ? `&sel_start=${state.selection.start}&sel_end=${state.selection.end}` : '';
+  const orfs = state.showOrfs
+    ? `&orfs=1&orf_conf=${encodeURIComponent(state.orfConfidence)}` : '';
   const response = await fetch(scoped(
-    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}`));
+    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}${orfs}`));
   const svg = await response.text();
   if (ticket !== viewTicket) return;
   // One circle replacing another must not blink: the name in the middle
@@ -2034,7 +2087,8 @@ const frame = { of: null, w: 0, h: 0 };
 function steadyFrame(svg) {
   const { width, height } = svg.viewBox.baseVal;
   const of = [state.key, state.record.name, state.record.length,
-    state.record.features.length, enzymeQuery()].join('|');
+    state.record.features.length, enzymeQuery(),
+    state.showOrfs ? state.orfConfidence : ''].join('|');
   if (frame.of !== of) Object.assign(frame, { of, w: 0, h: 0 });
   const w = frame.w = Math.max(frame.w, width);
   const h = frame.h = Math.max(frame.h, height);
@@ -2326,6 +2380,9 @@ function wireMenus() {
 /** Enable only what the current state can actually do. */
 function syncMenuState() {
   const open = state.record !== null;
+  // The ORF chip lives on the map bar rather than in a menu, but it
+  // becomes usable at the same moment everything else does.
+  syncOrfToggle();
   const picked = state.selectedFeature !== null;
   const enable = {
     'btn-export': open, 'btn-export-fasta': open, 'btn-orfs': open,
@@ -2422,6 +2479,8 @@ function saveUiState() {
       buyableOnly: state.buyableOnly,
       tool: state.tool,
       dnaSource: state.dnaSource,
+      showOrfs: state.showOrfs,
+      orfConfidence: state.orfConfidence,
     }));
   } catch (err) {
     /* private browsing, or storage full: the app works without it */
@@ -2435,6 +2494,10 @@ function restoreUiState() {
   if (saved.panels) Object.assign(state.panels, saved.panels);
   if (Number.isFinite(saved.rotation)) state.rotation = saved.rotation;
   if (typeof saved.dnaSource === 'string') state.dnaSource = saved.dnaSource;
+  if (typeof saved.showOrfs === 'boolean') state.showOrfs = saved.showOrfs;
+  if (['high', 'medium', 'low'].includes(saved.orfConfidence)) {
+    state.orfConfidence = saved.orfConfidence;
+  }
   if (typeof saved.buyableOnly === 'boolean') {
     state.buyableOnly = saved.buyableOnly;
     const chip = $('chip-buyable');
@@ -2801,8 +2864,12 @@ function renderMutagenesis(data) {
 /* ── open reading frames ──────────────────────────────────────── */
 
 function orfQueryFromForm() {
+  // A blank length means "whatever this molecule's own base composition
+  // says is believable" rather than a number typed once and then carried
+  // from plasmid to plasmid.
+  const raw = $('orf-min-aa').value.trim();
   return {
-    min_aa: Math.max(1, Number($('orf-min-aa').value) || 50),
+    min_aa: raw === '' ? 'auto' : Math.max(1, Number(raw) || 50),
     alt_starts: $('orf-alt-starts').checked,
   };
 }
@@ -2815,13 +2882,51 @@ async function findOrfs() {
     const data = await getJSON(
       `/api/orfs?min_aa=${query.min_aa}&alt_starts=${query.alt_starts ? 1 : 0}`);
     // Remember what was asked, because keeping an ORF identifies it by its
-    // place in the list this query produced.
-    state.orfQuery = query;
+    // place in the list this query produced.  The resolved threshold goes
+    // in rather than the word "auto": the two agree today, and pinning the
+    // number means they cannot drift apart between the two requests.
+    state.orfQuery = { ...query, min_aa: data.min_aa };
     renderOrfs(data);
   } catch (err) {
     holder.innerHTML = '';
     toast(err.message);
   }
+}
+
+/* How much a predicted ORF has going for it, as one word.  Length alone
+ * does not separate a gene from a long stretch of chance, so the grade
+ * carries the reasons with it and the row shows them. */
+function orfGrade(orf) {
+  const why = (orf.reasons || []).join(' · ');
+  return `<span class="orf-grade ${orf.confidence}"
+                title="${escapeHtml(why || 'length only')}"
+          >${orf.confidence}</span>`;
+}
+
+/* The evidence behind the grade, spelled out: the signals a ribosome
+ * would need to find this start, and whether the frame runs through
+ * anything already annotated. */
+function orfEvidence(orf) {
+  const bits = [];
+  if (orf.rbs && orf.rbs !== 'none') {
+    const where = orf.rbs_spacing >= 0 ? ` ${orf.rbs_spacing} bp up` : '';
+    bits.push(`<span title="Shine-Dalgarno, ${escapeHtml(orf.rbs_motif)}${where}"
+      >${orf.rbs} RBS</span>`);
+  }
+  if (orf.kozak && orf.kozak !== 'weak') {
+    bits.push(`<span title="Kozak context ${escapeHtml(orf.kozak_context)}"
+      >${orf.kozak} Kozak</span>`);
+  }
+  for (const name of orf.in_frame_with || []) {
+    bits.push(`<span class="orf-inframe"
+      title="Reads in frame through this feature, with no stop before it"
+      >in frame with ${escapeHtml(name)}</span>`);
+  }
+  if (!orf.above_noise) {
+    bits.push('<span class="muted" title="Shorter than chance alone would'
+      + ' produce in a sequence of this base composition">below noise floor</span>');
+  }
+  return bits.length ? `<div class="orf-why">${bits.join(' · ')}</div>` : '';
 }
 
 function renderOrfs(data) {
@@ -2831,7 +2936,10 @@ function renderOrfs(data) {
     // to say which of the two it means.
     holder.innerHTML = `<p class="muted">No open reading frame of
       ${data.min_aa} aa or more${data.both_strands ? ' on either strand' : ''}.
-      Try a lower threshold.</p>`;
+      ${data.min_aa > data.noise_floor
+        ? `Chance alone explains ORFs up to ${data.noise_floor} aa in a sequence
+           of this base composition, so a lower threshold will find some.`
+        : 'Try a lower threshold.'}</p>`;
     return;
   }
 
@@ -2846,8 +2954,10 @@ function renderOrfs(data) {
     return `
       <div class="orf-row">
         <div><strong>${orf.aa_length} aa</strong>
+          ${orfGrade(orf)}
           <span class="muted">${bp(orf.display_start)}..${bp(orf.display_end)}${strand}
-          · ${orf.start_codon}${nested}${wrap}</span>${partial}</div>
+          · ${orf.start_codon}${nested}${wrap}</span>${partial}
+          ${orfEvidence(orf)}</div>
         <label class="orf-pick">
           <input type="checkbox" class="orf-check" value="${index}"
                  aria-label="Keep this ORF">
@@ -2857,9 +2967,17 @@ function renderOrfs(data) {
   }).join('');
 
   const more = data.truncated > 0
-    ? `<p class="muted">${data.truncated} shorter one${data.truncated === 1 ? '' : 's'}
+    ? `<p class="muted">${data.truncated} lower-ranked one${data.truncated === 1 ? '' : 's'}
        not shown.</p>`
     : '';
+  // Where the threshold came from, and what it is being measured against.
+  // A plasmid's own base composition decides how long a stretch has to be
+  // before chance stops explaining it: 100 aa at 30% GC, over 170 at 50%.
+  const floor = `<p class="muted orf-floor">Ranked by evidence, not length.
+    ${data.min_aa_auto
+      ? `Threshold ${data.min_aa} aa, from this molecule's base composition.`
+      : `Threshold ${data.min_aa} aa; chance alone explains ORFs up to
+         ${data.noise_floor} aa here.`}</p>`;
   // Keeping one ORF almost always means keeping several -- a frame at a
   // time, or everything over a length.  One at a time meant one round
   // trip and one re-search each, and the list jumping under the cursor.
@@ -2868,7 +2986,7 @@ function renderOrfs(data) {
       <label><input type="checkbox" id="orf-all"> All ${data.orfs.length}</label>
       <button class="btn ghost small" id="btn-keep-orfs" disabled>Keep selected</button>
     </div>` : '';
-  holder.innerHTML = bulk + rows + more;
+  holder.innerHTML = floor + bulk + rows + more;
 
   for (const button of holder.querySelectorAll('[data-keep-orf]')) {
     button.addEventListener('click',

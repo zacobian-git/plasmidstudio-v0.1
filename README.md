@@ -98,6 +98,33 @@ names the molecule it is about (`mol=<key>`) rather than relying on which
 one is active, so an edit cannot land on another plasmid because a tab
 changed, here or in a second browser window, while it was on its way.
 
+**Reading frames are ranked by evidence, not by length.** Finding an
+open reading frame is arithmetic: six frames, ATG to the first in-frame
+stop, no internal stop, and on a plasmid the scan wraps the origin
+because a gene does not stop at base 1. Deciding whether one is a gene
+is not, and a flat "at least 50 aa" is deep inside the noise. How long
+a stretch has to be before chance stops explaining it depends on the
+base composition, because every stop codon is AT-rich: over 6 kb at 30%
+GC the one-in-a-molecule length is about 100 residues, at 50% about
+175, and at 70% over 450. So the threshold is read off the molecule,
+and the panel says which number it used. Above that, each frame is
+weighed against the signals a ribosome would actually need — a
+Shine-Dalgarno motif in the 4-14 bp window upstream, a purine at -3 and
+a G at +4 for Kozak, and whether the frame reads through something
+already annotated with no stop on the way, which is the
+in-frame-with-the-tag question asked directly instead of counted out by
+hand. Ranking rather than filtering is the point: a 40-residue frame
+with a real binding site is a better bet than a 300-residue one in the
+middle of nowhere, and sorting by size puts them the wrong way round.
+GTG and TTG starts are off by default and, when switched on, are kept
+only where a binding site or an annotation vouches for them. Across the
+93 circular vectors here this cuts the calls from 1869 to 1169 without
+losing one real hit, and the top tier alone makes 460 calls for 330
+annotated coding sequences — 1.4 calls per hit, where the flat rule
+needs 5.6. **Show ORFs** on the map draws them in six lanes inside the
+backbone, one per frame, shaded by how strong the case is; the picker
+beside it chooses how much to show.
+
 **The sequence view fills the window it is given.** How many bases go on
 a line is measured from the panel rather than fixed at sixty, so a wide
 window shows 110 and a maximised one with the side panels closed shows

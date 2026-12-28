@@ -319,6 +319,22 @@ def _dna_source(query) -> str | None:
     return value or None
 
 
+def _min_aa(value) -> int | None:
+    """How long an ORF has to be, or None to let the sequence decide.
+
+    ``auto`` means the threshold comes from the molecule's own base
+    composition rather than from a number typed into the form.  Anything
+    unparseable falls back to the documented default instead of raising:
+    a bad length is a question about a search, not a broken request.
+    """
+    if isinstance(value, str) and value.strip().lower() == "auto":
+        return None
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        return 50
+
+
 def _molecule_from(query) -> int | None:
     """Which molecule a request names, or None for the active one."""
     raw = query.get("mol", [""])[0]
@@ -416,6 +432,8 @@ class Handler(BaseHTTPRequestHandler):
                     selection=_selection_from(query),
                     cut=query.get("cut", ["0"])[0] == "1",
                     dna_source=_dna_source(query),
+                    show_orfs=query.get("orfs", ["0"])[0] == "1",
+                    orf_confidence=query.get("orf_conf", ["medium"])[0],
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
             if route == "/api/trace.svg":
@@ -481,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/orfs":
                 return self._json(api.orfs_json(
                     SESSION.require(),
-                    min_aa=int(query.get("min_aa", ["50"])[0]),
+                    min_aa=_min_aa(query.get("min_aa", ["50"])[0]),
                     alternative_starts=query.get("alt_starts", ["0"])[0] == "1",
                     both_strands=query.get("both_strands", ["1"])[0] == "1",
                 ))
@@ -698,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                 answer = api.keep_orfs_json(
                     SESSION.require(),
                     wanted,
-                    min_aa=int(payload.get("min_aa", 50)),
+                    min_aa=_min_aa(payload.get("min_aa", 50)),
                     alternative_starts=bool(payload.get("alt_starts", False)),
                     both_strands=bool(payload.get("both_strands", True)),
                 )

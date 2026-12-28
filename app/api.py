@@ -797,6 +797,8 @@ def map_svg(
     selection: tuple[int, int] | None = None,
     cut: bool = False,
     dna_source: str | None = None,
+    show_orfs: bool = False,
+    orf_confidence: str = "medium",
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
 
@@ -817,6 +819,11 @@ def map_svg(
     sites host methylation blocks.  A blocked site is drawn struck
     through and makes no cut, so it counts for neither the unique-cutter
     list nor the breaks a ``cut`` map draws in the backbone.
+
+    ``show_orfs`` adds the predicted reading frames, in six thin lanes
+    inside the backbone.  ``orf_confidence`` is the weakest tier drawn:
+    "high" shows only what has a ribosome binding site or an in-frame
+    annotation behind it, "low" shows everything found.
     """
     from plasmid import methylation as meth
 
@@ -851,14 +858,40 @@ def map_svg(
         # deciding whether to trust that needs to see the reason.
         sites = [s for s in all_sites if s.name in shown]
     marks = [v.status for v in meth.survey(record.seq, sites, src)]
+    drawn_orfs = _orfs_for_map(record, orf_confidence) if show_orfs else None
     if linear or not record.seq.circular:
-        return LinearMap(linear_view(record)).render(
-            sites=sites, selection=selection, methylation=marks)
+        view = linear_view(record)
+        return LinearMap(view).render(
+            sites=sites, selection=selection, methylation=marks,
+            orfs=_orfs_for_map(view, orf_confidence) if show_orfs else None)
     cuts = ([s.top_cut % len(record.seq)
              for s, m in zip(sites, marks) if m in ("cuts", "impaired")]
             if cut and enzymes else None)
     return CircularMap(record, rotation=rotation).render(
-        sites=sites, selection=selection, cuts=cuts, methylation=marks)
+        sites=sites, selection=selection, cuts=cuts, methylation=marks,
+        orfs=drawn_orfs)
+
+
+#: Which tiers each setting draws.  Ordered from most to least believable.
+ORF_TIERS: dict[str, tuple[str, ...]] = {
+    "high": ("high",),
+    "medium": ("high", "medium"),
+    "low": ("high", "medium", "low"),
+}
+
+
+def _orfs_for_map(record: Record, confidence: str) -> list[tuple]:
+    """Predicted reading frames at or above ``confidence``.
+
+    Drawing every start-to-stop run would bury the map: on a 6 kb plasmid
+    there are hundreds, and nearly all of them are chance. The default
+    tier keeps the ones with something behind them.
+    """
+    from plasmid.orfs import find_coding_orfs
+
+    wanted = ORF_TIERS.get(confidence, ORF_TIERS["medium"])
+    return [(orf, ev.confidence) for orf, ev in find_coding_orfs(record)
+            if ev.confidence in wanted]
 
 
 # ---------------------------------------------------------------------------
@@ -1168,7 +1201,7 @@ ORF_LIMIT = 60
 
 def orfs_json(
     record: Record,
-    min_aa: int = 50,
+    min_aa: int | None = 50,
     alternative_starts: bool = False,
     both_strands: bool = True,
     limit: int = ORF_LIMIT,
@@ -1179,17 +1212,38 @@ def orfs_json(
     list means "none at least this long", which is a different statement
     from "no coding sequence here", and the panel has to be able to tell
     the user which one it is.
+
+    Each ORF carries the evidence behind it -- ribosome binding site,
+    Kozak context, whether it reads in frame through something already
+    annotated -- and the list is ordered by that rather than by length
+    alone. A short ORF with a Shine-Dalgarno motif is a better bet than a
+    long one in the middle of nowhere, and sorting by size puts them the
+    wrong way round.
     """
-    from plasmid.orfs import DEFAULT_START_CODONS, find_orfs
+    from plasmid.orfs import (DEFAULT_START_CODONS, assess_orfs, find_orfs,
+                              noise_floor)
 
     starts = ("ATG", "GTG", "TTG") if alternative_starts else DEFAULT_START_CODONS
+    # What the molecule's own base composition says a believable length
+    # would be.  A GC-rich plasmid throws up long ORFs by chance that the
+    # same length in an AT-rich one would not, so the threshold has to
+    # come from the sequence rather than from a number typed once.
+    floor = noise_floor(record.seq)
+    asked = min_aa
+    if min_aa is None:
+        min_aa = floor
     found = find_orfs(record, min_aa=min_aa, start_codons=starts,
                       both_strands=both_strands)
-    shown = found[:max(limit, 0)]
+    ranked = assess_orfs(record, found)
+    shown = ranked[:max(limit, 0)]
     return {
         "min_aa": min_aa,
+        # Whether that threshold was asked for or worked out here, so the
+        # panel can say which it is showing.
+        "min_aa_auto": asked is None,
         "start_codons": list(starts),
         "both_strands": both_strands,
+        "noise_floor": floor,
         "total": len(found),
         "shown": len(shown),
         "truncated": len(found) - len(shown),
@@ -1210,8 +1264,17 @@ def orfs_json(
                 "wraps_origin": orf.wraps_origin,
                 "label": orf.label(),
                 "protein": orf.protein(record.seq),
+                "confidence": ev.confidence,
+                "rbs": ev.rbs,
+                "rbs_motif": ev.rbs_motif,
+                "rbs_spacing": ev.rbs_spacing,
+                "kozak": ev.kozak,
+                "kozak_context": ev.kozak_context,
+                "in_frame_with": list(ev.in_frame_with),
+                "above_noise": ev.above_noise,
+                "reasons": list(ev.reasons),
             }
-            for orf in shown
+            for orf, ev in shown
         ],
     }
 
@@ -1219,7 +1282,7 @@ def orfs_json(
 def keep_orfs_json(
     record: Record,
     wanted: list[int],
-    min_aa: int = 50,
+    min_aa: int | None = 50,
     alternative_starts: bool = False,
     both_strands: bool = True,
 ) -> dict[str, Any]:
@@ -1230,12 +1293,22 @@ def keep_orfs_json(
     through a client are coordinates that can arrive altered, and these
     become annotations in a file somebody will trust.  ``wanted`` indexes
     into that freshly computed list, so an empty list adds nothing.
+
+    It is ranked the same way :func:`orfs_json` ranks it, and must stay
+    so: the index the browser sends is a position in the list it was
+    shown, and ordering the two differently here would quietly keep the
+    wrong ORF.  An automatic threshold has to resolve the same way too,
+    which it does because both read it from the same sequence.
     """
-    from plasmid.orfs import DEFAULT_START_CODONS, find_orfs, orfs_as_features
+    from plasmid.orfs import (DEFAULT_START_CODONS, assess_orfs, find_orfs,
+                              noise_floor, orfs_as_features)
 
     starts = ("ATG", "GTG", "TTG") if alternative_starts else DEFAULT_START_CODONS
-    found = find_orfs(record, min_aa=min_aa, start_codons=starts,
-                      both_strands=both_strands)
+    if min_aa is None:
+        min_aa = noise_floor(record.seq)
+    found = [orf for orf, _ in assess_orfs(record, find_orfs(
+        record, min_aa=min_aa, start_codons=starts,
+        both_strands=both_strands))]
 
     chosen = []
     for index in wanted:

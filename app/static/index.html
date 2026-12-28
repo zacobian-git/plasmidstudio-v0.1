@@ -153,6 +153,21 @@
         <button class="tab" data-view="linear">Linear</button>
         <button class="tab" data-view="sequence">Sequence</button>
       </div>
+      <!-- Predictions, so they are off until asked for and live next to
+           the view they change rather than in a menu. -->
+      <div class="orf-toggle">
+        <button id="btn-show-orfs" class="chip toggle" type="button"
+                aria-pressed="false" disabled
+                title="Draw predicted reading frames in six lanes inside the backbone">
+          Show ORFs
+        </button>
+        <select id="orf-confidence" hidden
+                title="How much evidence an ORF needs before it is drawn">
+          <option value="high">Strong evidence only</option>
+          <option value="medium" selected>Some evidence</option>
+          <option value="low">Everything found</option>
+        </select>
+      </div>
       <span id="record-title" class="muted"></span>
     </div>
 
@@ -390,8 +405,9 @@
 
       <section class="tool-pane" data-tool="orfs" hidden>
         <div class="tool-form">
-          <label>at least <input id="orf-min-aa" type="number" min="1" value="50"
-                                 style="width:4.5em"> aa</label>
+          <label title="Leave blank to use this molecule's own noise floor">
+            at least <input id="orf-min-aa" type="number" min="1"
+                            placeholder="auto" style="width:4.5em"> aa</label>
           <label title="GTG and TTG initiate in bacteria, but most hits are noise">
             <input id="orf-alt-starts" type="checkbox"> GTG/TTG too</label>
           <button id="btn-orfs" class="btn ghost small" disabled>Find</button>
