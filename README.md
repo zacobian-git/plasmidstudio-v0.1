@@ -98,6 +98,20 @@ names the molecule it is about (`mol=<key>`) rather than relying on which
 one is active, so an edit cannot land on another plasmid because a tab
 changed, here or in a second browser window, while it was on its way.
 
+**The sequence view fills the window it is given.** How many bases go on
+a line is measured from the panel rather than fixed at sixty, so a wide
+window shows 110 and a maximised one with the side panels closed shows
+180 — the same plasmid in half the scrolling. The count is measured from
+the font actually in use, because the monospace stack resolves
+differently on every platform and a guessed character width wraps the
+line on whichever machine sets it widest. It stays a whole number of
+groups of ten: the annotation rows are positioned in character columns
+that assume a space after every tenth base, and a part-group at the end
+of a line would put every flag after it over the wrong base. Changing the
+window or closing a panel re-lays it out from the bases already fetched,
+keeping the selection and the reader's place on the line they were
+reading.
+
 **The sequence view carries the annotation too.** Cut sites stand above
 each line on the bond they cut, features run below it as arrows, and both
 answer to the same clicks as on the map.

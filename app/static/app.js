@@ -48,6 +48,11 @@ const $ = (id) => document.getElementById(id);
 
 //: Bases per group in the sequence view.  The hit test depends on it.
 const SEQ_GROUP = 10;
+// Width of the line-number gutter plus the gap after it, in px. Shared
+// with the CSS, which sets .seq-num's min-width and the row's gap, and
+// with .seq-ann's left margin -- three places that have to agree or the
+// annotations sit beside their bases instead of over them.
+const SEQ_GUTTER = 74;
 
 /* ── helpers ──────────────────────────────────────────────────── */
 
@@ -1123,6 +1128,50 @@ wireMapFeatures();
  * Sequence tab and by the feature dialog, so the two cannot drift. Residues
  * are grouped in tens and numbered per line, the convention every sequence
  * viewer uses, because a biologist counts bases by eye off those groups. */
+/** How many residues fit on one line of ``holder``, as a multiple of ten.
+ *
+ * The old fixed 60 left most of a maximised window empty, and every base
+ * that does not fit on screen is a scroll. The count has to stay a
+ * multiple of the group size: the annotation rows above and below are
+ * positioned in character columns that assume a space after every tenth
+ * base, and a part-group at the end of a line would put every flag after
+ * it in the wrong place.
+ *
+ * Returns the fallback when the holder is hidden or unstyled, which is
+ * what it is during the first paint and whenever the tab is not showing.
+ */
+function seqLineWidth(holder, { min = 30, max = 300, fallback = 60 } = {}) {
+  if (!holder) return fallback;
+  const room = holder.clientWidth;
+  if (!room) return fallback;
+
+  // Measure the font actually in use rather than assuming a ratio: the
+  // monospace stack resolves differently on every platform, and guessing
+  // 0.6em here would wrap the line on whichever machine is widest.
+  const ruler = document.createElement('span');
+  ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+  ruler.textContent = 'M'.repeat(100);
+  holder.append(ruler);
+  const ch = ruler.getBoundingClientRect().width / 100;
+  ruler.remove();
+  if (!ch) return fallback;
+
+  const style = getComputedStyle(holder);
+  const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  // clientWidth already excludes a scrollbar that is there, but on the
+  // first paint the holder is empty and has none, and a line sized for
+  // that width overflows the moment the bases arrive and one appears.
+  // So reserve it whenever it is not already accounted for.
+  const bar = holder.offsetWidth - holder.clientWidth;
+  const scrollbar = bar > 0 ? 0 : 16;
+  const usable = room - padding - SEQ_GUTTER - scrollbar - 4;
+
+  // A group of ten bases occupies eleven columns, the trailing space
+  // included, so the bases that fit are ten elevenths of the columns.
+  const groups = Math.floor(usable / ch / (SEQ_GROUP + 1));
+  return Math.max(min, Math.min(max, groups * SEQ_GROUP)) || fallback;
+}
+
 function sequenceBlock(residues, {
   width = 60, group = SEQ_GROUP, covered = null, offset = 0,
 } = {}) {
@@ -1315,16 +1364,96 @@ async function renderSequence(ticket) {
   // No separate "covered" set any more: a selected feature sets the
   // selection, and the selection is what gets drawn.  Two highlights that
   // could disagree were one highlight too many.
-  holder.append(sequenceBlock(data.bases));
-  annotateSequence(holder, state.record, cuts.sites);
+  // Kept so a resize can re-lay the same bases out at a new width
+  // without going back to the server: nothing about the molecule has
+  // changed, only how much of it fits on a line.
+  holder._seqData = { bases: data.bases, sites: cuts.sites };
+  layoutSequence(holder);
+  if (state.scrollTo !== null) {
+    holder.scrollTop = state.scrollTo;
+    state.scrollTo = null;
+  }
   if (!holder.dataset.wired) {
     holder.tabIndex = 0;
     wireSequenceSelection(holder);
     wireSequenceKeys(holder);
     wireSequenceAnnotations(holder);
+    wireSequenceWidth(holder);
     holder.dataset.wired = '1';
   }
   renderSelection();
+}
+
+/** Draw the cached bases at whatever width the holder is now. */
+function layoutSequence(holder) {
+  const data = holder._seqData;
+  if (!data) return;
+  const width = seqLineWidth(holder);
+  holder.dataset.seqWidth = String(width);
+  holder.innerHTML = '';
+  holder.append(sequenceBlock(data.bases, { width }));
+  annotateSequence(holder, state.record, data.sites);
+}
+
+/** Re-lay the sequence out when the panel it lives in changes size.
+ *
+ * Watching the holder rather than the window catches the panel toggles
+ * and the dragged splitter too, which a window listener does not. The
+ * width is rounded to whole groups, so most pixels of movement change
+ * nothing and are dropped before any work happens.
+ */
+function wireSequenceWidth(holder) {
+  if (typeof ResizeObserver !== 'function') return;
+  let pending = null;
+  const observer = new ResizeObserver(() => {
+    if (holder.hidden || !holder._seqData) return;
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      if (holder.hidden || !holder._seqData) return;
+      if (seqLineWidth(holder) === Number(holder.dataset.seqWidth)) return;
+      // Hold the reader's place: re-flowing to a wider line moves every
+      // base, and scrolling them back to the top would lose it.
+      const anchor = firstVisibleBase(holder);
+      layoutSequence(holder);
+      renderSelection();
+      scrollBaseIntoView(holder, anchor);
+    }, 120);
+  });
+  observer.observe(holder);
+}
+
+/* Both of these work in rectangles rather than offsetTop: the lines sit
+ * inside the holder but offsetTop is measured from the nearest positioned
+ * ancestor, which is not the holder, so mixing it with scrollTop scrolls
+ * to the wrong place. */
+
+/** Where a line sits inside the holder's scrollable content. */
+function lineOffset(holder, line) {
+  return line.getBoundingClientRect().top
+    - holder.getBoundingClientRect().top + holder.scrollTop;
+}
+
+/** The index of the first base currently on screen, or 0. */
+function firstVisibleBase(holder) {
+  const top = holder.scrollTop;
+  for (const line of holder.querySelectorAll('.seq-line')) {
+    if (lineOffset(holder, line) + line.offsetHeight > top) {
+      return Number(line.dataset.start) || 0;
+    }
+  }
+  return 0;
+}
+
+/** Put the line holding ``base`` at the top of the holder. */
+function scrollBaseIntoView(holder, base) {
+  for (const line of holder.querySelectorAll('.seq-line')) {
+    const start = Number(line.dataset.start);
+    const width = Number(holder.dataset.seqWidth) || 60;
+    if (start + width > base) {
+      holder.scrollTop = lineOffset(holder, line);
+      return;
+    }
+  }
 }
 
 /* ── right panel ──────────────────────────────────────────────── */
@@ -1577,15 +1706,17 @@ async function openFeatureDialog(index) {
       f.strand === -1 ? 'Sequence (feature direction)' : 'Sequence';
     const seq = $('fd-seq');
     seq.innerHTML = '';
-    seq.append(sequenceBlock(f.bases));
+    seq.append(sequenceBlock(f.bases, { width: seqLineWidth(seq) }));
 
     const protein = f.translation || '';
     $('fd-protein-section').hidden = !protein;
     if (protein) {
       const holder = $('fd-protein');
       holder.innerHTML = '';
-      holder.append(sequenceBlock(protein));
+      holder.append(sequenceBlock(protein, { width: seqLineWidth(holder) }));
     }
+
+    fillFeatureForm(f);
 
     dialog.dataset.bases = f.bases;
     dialog.dataset.protein = protein;
