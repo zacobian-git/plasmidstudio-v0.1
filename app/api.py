@@ -263,6 +263,11 @@ def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
             for f in fragments
         ],
         "bands": sorted(sizes, reverse=True),
+        # One cut in a circle opens it rather than dividing it. That
+        # is usually the whole point of a single digest -- checking a
+        # plasmid's size, or opening it at one site -- and "1
+        # fragment" does not say it.
+        "linearised": record.seq.circular and len(fragments) == 1,
         # The ones cutting exactly once. They are what you navigate a
         # plasmid by, and they were the one thing the old standalone
         # digest table said that this call did not.

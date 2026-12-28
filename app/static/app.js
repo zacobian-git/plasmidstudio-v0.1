@@ -3605,7 +3605,8 @@ function renderWorkbenchFragments(d) {
       (f.start + 1).toLocaleString(),
       f.end.toLocaleString(),
       `${f.left_enzyme || '—'} / ${f.right_enzyme || '—'}`,
-      f.wraps_origin ? 'crosses the origin' : '',
+      d.linearised ? 'the whole molecule, opened at the cut'
+        : (f.wraps_origin ? 'crosses the origin' : ''),
     ];
     for (const text of cells) {
       const td = document.createElement('td');
@@ -3631,6 +3632,16 @@ function renderWorkbenchFragments(d) {
   /* How many pieces, and which enzymes cut exactly once. The unique
      cutters are what you navigate a plasmid by, and they were the one
      thing the standalone digest table said that this panel did not. */
+  if (d.linearised) {
+    const line = document.createElement('p');
+    line.className = 'dd-verdict ok';
+    line.textContent =
+      `${d.enzymes.join(' and ')} cut${d.enzymes.length === 1 ? 's' : ''} `
+      + `this plasmid once, so it is linearised: one piece of `
+      + `${d.fragments[0].length.toLocaleString()} bp, not circular any more.`;
+    box.append(line);
+  }
+
   const note = document.createElement('p');
   note.className = 'muted small';
   const n = d.fragments.length;

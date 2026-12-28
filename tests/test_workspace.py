@@ -59,6 +59,34 @@ class TestTheWorkbenchCall(unittest.TestCase):
             api.workbench_json(self.record,
                                ["EcoRI", "BamHI"])["conditions"])
 
+    def test_one_cut_in_a_circle_opens_it_rather_than_dividing_it(self):
+        """Which is usually the whole point of a single digest --
+        checking a plasmid's size, or opening it at one site. "1
+        fragment" does not say it."""
+        d = api.workbench_json(self.record, ["EcoRI"])
+        self.assertTrue(d["linearised"])
+        self.assertEqual(len(d["fragments"]), 1)
+        self.assertEqual(d["fragments"][0]["length"], len(self.record.seq))
+
+    def test_two_cuts_are_not_a_linearisation(self):
+        self.assertFalse(
+            api.workbench_json(self.record, ["EcoRI", "BamHI"])["linearised"])
+
+    def test_an_enzyme_cutting_many_times_is_not_either(self):
+        d = api.workbench_json(self.record, ["AluI"])
+        self.assertGreater(len(d["fragments"]), 2)
+        self.assertFalse(d["linearised"])
+
+    def test_a_molecule_that_is_already_linear_is_not_linearised(self):
+        """Nothing was opened. Saying so would be reporting an event
+        that did not happen."""
+        from plasmid.io_genbank import Record
+        from plasmid.seq import DnaSeq
+
+        flat = Record(DnaSeq(self.record.seq.bases, circular=False,
+                             name="linear"))
+        self.assertFalse(api.workbench_json(flat, ["EcoRI"])["linearised"])
+
     def test_an_uncut_molecule_says_so(self):
         quiet = next(
             n for n in ("AscI", "PacI", "SwaI", "FseI", "SbfI")

@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-783 tests.
+787 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -519,6 +519,11 @@ never cared how many enzymes there were; it was the two dropdowns in
 front of it that made one of them a *double* digest and left the
 other two to cover everything else, worse. One multi-select replaced
 the dropdowns and the other two had nothing left to offer.
+
+One enzyme is a digest too. A single cut in a circle opens it
+rather than dividing it, which is usually the point — checking a
+plasmid's size, or opening it at one site — and "1 fragment" does not
+say that, so the view says "linearised" and gives the length.
 
 Buffer advice still appears only at exactly two. That is the question
 it answers, and offering it for one enzyme or for five would be
