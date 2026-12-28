@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-787 tests.
+929 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -42,29 +42,118 @@ anyway.
 any size; it is text, so it diffs and can be asserted on in tests; and every
 desktop shell can display it with nothing extra installed.
 
-**Labels are laid out, not just placed.** Every outside label hangs on a
-ring at the angle of the thing it names and is then slid along that ring
-until its text box clears its neighbours'. Sliding preserves the angular
-order of the anchors, which is what makes the leaders -- chords between two
-concentric circles, taken in order -- unable to cross. A crowded arc that
-sliding cannot settle grows a second ring rather than letting two names
-collide, and a feature whose name is too long for its own arc is sent to
-the ring instead of having the name spill over its neighbours. The viewBox
-is computed from the finished text boxes, so nothing is ever clipped.
-The ring is treated as closed during that relaxation: without a force
-joining the last label back to the first, a densely labelled map lets the
-chain creep forward until its tail is pushed round onto its own head.
+**Labels are laid out, not just placed.** Every outside label gets a row
+of its own on the side of the map its anchor is on, in the order the
+anchors come round the circle, moved off them by the least total amount.
+The rows follow a convex outline with the leaders inside it and the names
+outside, so no name touches another and no leader crosses a name or
+another leader; a map crowded enough to need it grows the outline. Leaders
+are drawn from the backbone itself, underneath the features. A feature
+whose name is too long for its own arc is labelled outside instead of
+having the name spill over its neighbours. The canvas is computed from the
+finished text boxes, so nothing is ever clipped.
+
+**The map knows what host methylation blocks.** Nearly every plasmid
+prep comes out of a `dam+ dcm+` strain, and a methylated base inside a
+recognition site stops the enzyme binding. So the map asks, for each
+site, whether a methylated base actually falls inside it in *this*
+sequence, rather than carrying a flag saying the enzyme is sensitive.
+The difference matters in both directions. `GGATCC` always contains a
+`GATC`, so overlap alone would put a warning on every BamHI site there
+is; BamHI cuts methylated DNA and the table says so. `TCTAGA` only
+overlaps a `GATC` when a `GA` runs into its front or a `TC` off its
+back, so most XbaI sites are fine and some are dead. Blocked sites are
+drawn struck through with a dashed leader rather than dropped — an
+absence explains nothing to someone who can see the site in the
+sequence — and they are excluded from the unique-cutter count, the
+digest and the gel. That cuts both ways too: an enzyme whose second
+site is methylated *is* a unique cutter here, and the map now says so.
+Across the 93 circular vectors in `vectors/`, 15 of them had a
+unique-cutter list that was wrong before this. DpnI is handled the
+other way round, because it needs Dam methylation: on a PCR product
+every one of its sites is dead, which is worth knowing before you rely
+on it to destroy a template. Where the DNA came from is a property of
+the tube and not of the sequence, so it is chosen in the left panel and
+defaults to the standard strains.
+
+**A feature's dialog edits the feature.** Name, type, orientation,
+colour, span and note are changed there and applied to the map. It goes
+through the same `/api/edit` path as a change to the bases, so it joins
+the undo history and reports what it cost: retyping or moving a CDS
+drops a stored `/translation`, because that protein no longer describes
+the bases under it, and silently keeping it would be a wrong answer in
+the one view people trust. The sequence itself is never touched.
+
+**Closing offers save, discard or cancel.** A molecule counts as edited
+until it is written to GenBank -- which is the only export that holds
+the whole record; FASTA keeps the bases and drops every annotation, so
+it does not count as saving. Three answers rather than two, because a
+yes/no makes "I did not mean to click that" and "throw the work away"
+the same button.
+
+**One tab per molecule.** Each keeps its own undo history on the server
+and its own view, angle and selection in the page; the ticked enzymes are
+shared, so the same digest can be compared across plasmids. Every request
+names the molecule it is about (`mol=<key>`) rather than relying on which
+one is active, so an edit cannot land on another plasmid because a tab
+changed, here or in a second browser window, while it was on its way.
+
+**Reading frames are ranked by evidence, not by length.** Finding an
+open reading frame is arithmetic: six frames, ATG to the first in-frame
+stop, no internal stop, and on a plasmid the scan wraps the origin
+because a gene does not stop at base 1. Deciding whether one is a gene
+is not, and a flat "at least 50 aa" is deep inside the noise. How long
+a stretch has to be before chance stops explaining it depends on the
+base composition, because every stop codon is AT-rich: over 6 kb at 30%
+GC the one-in-a-molecule length is about 100 residues, at 50% about
+175, and at 70% over 450. So the threshold is read off the molecule,
+and the panel says which number it used. Above that, each frame is
+weighed against the signals a ribosome would actually need — a
+Shine-Dalgarno motif in the 4-14 bp window upstream, a purine at -3 and
+a G at +4 for Kozak, and whether the frame reads through something
+already annotated with no stop on the way, which is the
+in-frame-with-the-tag question asked directly instead of counted out by
+hand. Ranking rather than filtering is the point: a 40-residue frame
+with a real binding site is a better bet than a 300-residue one in the
+middle of nowhere, and sorting by size puts them the wrong way round.
+GTG and TTG starts are off by default and, when switched on, are kept
+only where a binding site or an annotation vouches for them. Across the
+93 circular vectors here this cuts the calls from 1869 to 1169 without
+losing one real hit, and the top tier alone makes 460 calls for 330
+annotated coding sequences — 1.4 calls per hit, where the flat rule
+needs 5.6. **Show ORFs** on the map draws them in six lanes inside the
+backbone, one per frame, shaded by how strong the case is; the picker
+beside it chooses how much to show.
+
+**The sequence view fills the window it is given.** How many bases go on
+a line is measured from the panel rather than fixed at sixty, so a wide
+window shows 110 and a maximised one with the side panels closed shows
+180 — the same plasmid in half the scrolling. The count is measured from
+the font actually in use, because the monospace stack resolves
+differently on every platform and a guessed character width wraps the
+line on whichever machine sets it widest. It stays a whole number of
+groups of ten: the annotation rows are positioned in character columns
+that assume a space after every tenth base, and a part-group at the end
+of a line would put every flag after it over the wrong base. Changing the
+window or closing a panel re-lays it out from the bases already fetched,
+keeping the selection and the reader's place on the line they were
+reading.
+
+**The sequence view carries the annotation too.** Cut sites stand above
+each line on the bond they cut, features run below it as arrows, and both
+answer to the same clicks as on the map.
 
 **Turning the map is a property of the view, not of the molecule.**
 `CircularMap(record, rotation=degrees)` adds an offset inside `theta()`,
 which every other piece of geometry is derived from, so the backbone, the
-features, the ticks and the label ring all turn together -- and the
+features, the ticks and the labels all turn together -- and the
 labels are then laid out afresh for the new angles rather than spun with
 the picture, so they stay horizontal and still clear each other. No
 coordinate, origin or number changes, which is the point: bringing a
 feature to the top to photograph it must not quietly renumber somebody's
 plasmid. Renumbering is a different operation and is not what dragging
-the map does.
+the map does. Drag the map or roll the
+mouse wheel over it; the name in the middle stays upright.
 
 **The unroll is a skeleton, not a second renderer.** Moving between the
 circular and linear views draws, for about half a second in the browser,
@@ -519,6 +608,12 @@ never cared how many enzymes there were; it was the two dropdowns in
 front of it that made one of them a *double* digest and left the
 other two to cover everything else, worse. One multi-select replaced
 the dropdowns and the other two had nothing left to offer.
+
+Methylation is applied, so the bands match the gel rather than the
+sequence. The strain is the one picked in the main window, not a
+second picker here. MboI in a standard dam+ strain does not say "does
+not cut": it says the twenty sites are there and Dam blocks every
+one, which is a different fact and an actionable one.
 
 One enzyme is a digest too. A single cut in a circle opens it
 rather than dividing it, which is usually the point — checking a

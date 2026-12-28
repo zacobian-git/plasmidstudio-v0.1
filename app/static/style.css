@@ -289,6 +289,57 @@ html, body {
 .sequence-holder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sequence-holder { cursor: text; }
 
+/* Cut sites above a line and features below it.  Positions are in ch of
+   the holder's own font -- the one the bases are set in -- so the smaller
+   lettering goes on the innermost element, never on the positioned one. */
+.seq-ann {
+  position: relative;
+  margin-left: 74px;            /* .seq-num and the gap after it */
+  height: calc(var(--rows) * var(--row-h));
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.seq-sites { --row-h: 15px; margin-top: 8px; }
+.seq-feats { --row-h: 18px; margin-bottom: 8px; }
+.seq-site {
+  position: absolute;
+  left: calc(var(--col) * 1ch);
+  top: calc((var(--rows) - 1 - var(--row)) * var(--row-h));
+  bottom: -3px;                 /* down onto the bases */
+  border-left: 1px solid var(--muted);
+  padding-left: 3px;
+  cursor: pointer;
+}
+.seq-site span { display: block; font: 600 11px/14px var(--sans); }
+.seq-site:hover span { text-decoration: underline; }
+.seq-feat {
+  position: absolute;
+  left: calc(var(--col) * 1ch);
+  top: calc(var(--row) * var(--row-h) + 2px);
+  width: calc(var(--cols) * 1ch);
+  height: 15px;
+  cursor: pointer;
+}
+.seq-bar { position: absolute; inset: 0; background: var(--fill); }
+.points-right .seq-bar {
+  clip-path: polygon(0 0, calc(100% - min(7px, 50%)) 0, 100% 50%,
+                     calc(100% - min(7px, 50%)) 100%, 0 100%);
+}
+.points-left .seq-bar {
+  clip-path: polygon(100% 0, min(7px, 50%) 0, 0 50%, min(7px, 50%) 100%, 100% 100%);
+}
+.seq-name {
+  position: absolute;
+  left: 0; right: 0;
+  text-align: center;
+  font: 11px/15px var(--sans);
+  color: var(--ink);
+}
+.seq-name.beside { left: calc(100% + 4px); right: auto; color: var(--text); }
+.seq-feat:hover .seq-name { text-decoration: underline; }
+.seq-feat.selected .seq-bar { box-shadow: inset 0 -3px 0 0 #111; }
+
 /* ── details ──────────────────────────────────────────────────── */
 
 .section { margin-top: 18px; }
@@ -344,6 +395,36 @@ table.data td.num { text-align: right; }
 }
 
 /* tabs */
+/* one tab per open molecule */
+.doc-bar {
+  display: flex; align-items: flex-end; gap: 4px; flex: none;
+  padding: 6px 8px 0;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.doc-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.doc-tab {
+  display: flex; align-items: center; flex: none;
+  max-width: 220px;
+  border: 1px solid transparent; border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+}
+.doc-tab:hover { background: var(--border); }
+.doc-tab.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+.doc-tab button { font: inherit; font-size: 12.5px; border: 0; background: none; color: inherit; cursor: pointer; }
+.doc-name { padding: 6px 2px 6px 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tab.active .doc-name { font-weight: 600; }
+.doc-tab .doc-close { padding: 1px 6px; margin-right: 4px; border-radius: 4px; }
+.doc-tab .doc-close:hover { background: var(--danger); color: #fff; }
+.doc-new {
+  font: inherit; font-size: 16px; line-height: 1; flex: none;
+  padding: 5px 9px; margin-bottom: 2px;
+  border: 0; border-radius: 6px; background: none;
+  color: var(--muted); cursor: pointer;
+}
+.doc-new:hover { background: var(--border); color: var(--text); }
+
 .tabs { display: flex; gap: 2px; }
 .tab {
   font: inherit; font-size: 12.5px;
@@ -516,6 +597,48 @@ table.data td.num { text-align: right; }
 .fd-note p { margin: 0; }
 .fd-note p + p { margin-top: 4px; }
 
+.fd-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.fd-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.fd-wide { grid-column: 1 / -1; }
+.fd-field input, .fd-field select {
+  font: inherit; font-size: 13px; color: var(--text);
+  padding: 5px 7px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface);
+}
+.fd-field input:focus-visible, .fd-field select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -1px;
+}
+.fd-colour { display: flex; align-items: center; gap: 10px; }
+.fd-colour input[type="color"] {
+  width: 44px; height: 28px; padding: 1px; cursor: pointer;
+}
+.fd-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
+.fd-check input { width: auto; }
+.fd-form-actions {
+  grid-column: 1 / -1;
+  display: flex; justify-content: flex-end; align-items: center; gap: 8px;
+}
+.fd-error {
+  grid-column: 1 / -1; margin: 0;
+  font-size: 12px; color: var(--danger);
+}
+.btn.danger { color: var(--danger); border-color: var(--border); }
+.btn.ghost.danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+
+/* the save / discard / cancel question */
+.ask-dialog { width: min(460px, 92vw); }
+.ask-dialog .fd-head { border-bottom: 0; padding-bottom: 0; }
+.ask-dialog .fd-section p { margin: 0 0 8px; font-size: 13px; }
+.ask-actions {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: 0 18px 18px;
+}
+
 .fd-section { padding: 10px 18px 18px; }
 .fd-section-head {
   display: flex;
@@ -558,7 +681,8 @@ table.data td.num { text-align: right; }
 
 /* ── rotating and unrolling ──────────────────────────────────────── */
 
-.map-holder svg { transform-origin: 50% 50%; }
+/* Names swing outside the canvas while the map is being turned. */
+.map-holder svg[data-backbone] { overflow: visible; }
 
 /* Only the circular map carries data-backbone, so this is also the test
    for "is there an angle to turn here": it makes the map look draggable
@@ -668,6 +792,33 @@ details.section > summary:focus-visible {
 .orf-pick { display: flex; align-items: center; }
 .orf-row { display: flex; align-items: center; gap: 6px; }
 .orf-row > div:first-child { flex: 1; }
+
+/* How strong the case for an ORF is, as a word rather than a colour
+   alone: the grade has to survive being printed, and a lab that greys
+   out its screen must still be able to read it. */
+.orf-grade {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 6px;
+  margin-left: 4px;
+  font-size: 10px;
+  text-transform: lowercase;
+  color: var(--muted);
+}
+.orf-grade.high { border-color: #6f7f9b; color: #41506b; }
+.orf-grade.medium { border-color: #9aa6bb; color: #6a768c; }
+.orf-grade.low { border-color: var(--border); }
+
+/* The evidence behind the grade, on its own line so a row with none
+   stays one line tall. */
+.orf-why {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.orf-why .orf-inframe { color: #41506b; }
+.orf-floor { font-size: 11px; margin: 0 0 4px; }
 
 /* ── the trace on the canvas ──────────────────────────────────── */
 
@@ -978,7 +1129,8 @@ details.section > summary:focus-visible {
 
 .layout.empty-state .panel-left,
 .layout.empty-state .panel-right,
-.layout.empty-state .tabs { display: none; }
+.layout.empty-state .tabs,
+.layout.empty-state #record-title { display: none; }
 
 .layout.empty-state .panel-centre { grid-column: 1 / -1; }
 
@@ -1391,3 +1543,111 @@ body.in-workspace { overflow: hidden; }
   border-radius: var(--radius);
   padding: 16px 18px;
 }
+/* ── host methylation ─────────────────────────────────────────────
+ *
+ * The picker sits above the enzyme filter because it changes what every
+ * number below it means. The warning uses the same amber as the rest of
+ * the app's cautions: this is "check before you pipette", not an error.
+ */
+
+.dna-source {
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 0 0 6px;
+  font-size: 11px; color: var(--muted);
+}
+.dna-source > span { font-weight: 600; letter-spacing: .02em; }
+.dna-source select {
+  font: inherit; font-size: 12px; color: var(--text);
+  padding: 5px 6px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface);
+}
+.dna-source select:focus {
+  outline: 2px solid var(--accent-soft); border-color: var(--accent);
+}
+#dna-note { font-size: 11px; line-height: 1.4; margin: 0 0 8px; }
+
+.meth-warning {
+  margin: 0 0 10px; padding: 8px 9px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  color: var(--warn-text);
+  font-size: 11.5px; line-height: 1.45;
+}
+.meth-head { margin: 0 0 5px; font-weight: 600; }
+.meth-mark {
+  display: inline-grid; place-items: center;
+  width: 14px; height: 14px; margin-right: 4px;
+  border-radius: 50%;
+  background: var(--warn-text); color: var(--warn-bg);
+  font-size: 10px; font-weight: 700; line-height: 1;
+  vertical-align: -2px;
+}
+.meth-note { margin: 0 0 5px; }
+/* A long list scrolls inside the warning rather than pushing the enzyme
+ * filter off the screen. The headline and the footnote stay put. */
+.meth-list {
+  list-style: none; margin: 6px 0 0; padding: 0;
+  max-height: 190px; overflow-y: auto;
+}
+.meth-list li {
+  padding: 5px 0; border-top: 1px solid var(--warn-border);
+  display: flex; flex-wrap: wrap; gap: 3px 6px; align-items: baseline;
+}
+.meth-enzyme {
+  font: inherit; font-weight: 700; color: inherit;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 2px;
+}
+.meth-enzyme:hover { text-decoration-style: solid; }
+.meth-where { opacity: .8; }
+.meth-why { opacity: .9; }
+.meth-context {
+  flex: 1 1 100%;
+  font-family: var(--mono); font-size: 10.5px;
+  word-break: break-all; opacity: .85;
+}
+.meth-foot { margin: 7px 0 0; opacity: .85; }
+.meth-foot-line { margin-top: 6px; }
+
+/* A site the enzyme cannot cut is still clickable, so it keeps a pointer:
+ * the strikethrough raises a question and the click answers it. */
+.map-holder .site-label[data-methylation] { cursor: help; }
+
+.enzyme-row .count.blocked {
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  padding: 0 4px;
+}
+.enzyme-row .count.partly-blocked {
+  box-shadow: inset 0 0 0 1px var(--warn-border);
+}
+
+/* ── predicted reading frames ─────────────────────────────────────
+ *
+ * The toggle sits on the map bar, beside the view it changes, rather
+ * than in a menu: it is a way of looking at the molecule, not an action.
+ */
+
+.orf-toggle {
+  display: flex; align-items: center; gap: 6px;
+  margin-left: 10px;
+}
+.orf-toggle select {
+  font: inherit; font-size: 11px; color: var(--text);
+  padding: 3px 5px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface);
+}
+.orf-toggle select:focus {
+  outline: 2px solid var(--accent-soft); border-color: var(--accent);
+}
+.chip.toggle[disabled] { opacity: .45; cursor: default; }
+
+/* The lanes are a backdrop: they say "this frame is empty" rather than
+   competing with what is drawn on them. */
+.map-holder .orf-lane { pointer-events: none; }
+.map-holder .orf { cursor: default; }
+.map-holder .orf:hover { opacity: 1 !important; }

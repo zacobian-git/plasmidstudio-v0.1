@@ -32,11 +32,43 @@ from plasmid.enzymes import (
 from plasmid import __version__
 from plasmid import ladders
 from plasmid import neb
-from plasmid.render import CircularMap, LinearMap
+from plasmid.features import FEATURE_STYLES
+from plasmid.render import CircularMap, LinearMap, STYLE_COLORS, feature_colors
+
+
+#: Types offered when retyping a feature: the INSDC keys the renderer
+#: knows how to colour, each with the words a biologist would use for it.
+FEATURE_TYPES: list[dict[str, str]] = [
+    {"type": t, "style": FEATURE_STYLES.get(t, "misc"), "label": words}
+    for t, words in (
+        ("CDS", "CDS — coding sequence"),
+        ("gene", "gene"),
+        ("promoter", "promoter"),
+        ("terminator", "terminator"),
+        ("RBS", "RBS — ribosome binding site"),
+        ("enhancer", "enhancer"),
+        ("polyA_signal", "polyA signal"),
+        ("rep_origin", "origin of replication"),
+        ("oriT", "oriT — origin of transfer"),
+        ("protein_bind", "protein binding site"),
+        ("primer_bind", "primer binding site"),
+        ("sig_peptide", "signal peptide"),
+        ("LTR", "LTR — long terminal repeat"),
+        ("intron", "intron"),
+        ("misc_RNA", "RNA"),
+        ("ncRNA", "non-coding RNA"),
+        ("tRNA", "tRNA"),
+        ("rRNA", "rRNA"),
+        ("repeat_region", "repeat region"),
+        ("mobile_element", "mobile element"),
+        ("misc_feature", "other"),
+    )
+]
 
 
 def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]:
     wraps = feature.wraps(record.seq)
+    fill, ink = feature_colors(feature)
     data: dict[str, Any] = {
         "index": index,
         "label": feature.display_label,
@@ -49,6 +81,9 @@ def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]
         "strand": feature.strand,
         "length": feature.length(record.seq),
         "wraps_origin": wraps,
+        # The renderer's own choice, for views that are not drawn by it.
+        "color": fill,
+        "ink": ink,
         "qualifiers": {k: list(v) for k, v in feature.qualifiers.items()},
     }
     if feature.type == "CDS":
@@ -130,6 +165,14 @@ def feature_sequence_json(record: Record, index: int) -> dict[str, Any]:
     data["bases"] = bases
     data["top_strand"] = record.seq.subseq(feature.start, feature.end)
     data["gc_fraction"] = round(DnaSeq(bases).gc_fraction, 4)
+    # What the editing half of the dialog needs: the colour as stored
+    # (None means "whatever this type is drawn in"), the types on offer,
+    # and the shade each one would give, so the menu shows its effect.
+    data["stored_color"] = feature.color
+    data["molecule_length"] = len(record.seq)
+    data["types"] = [{**t, "color": STYLE_COLORS.get(t["style"], STYLE_COLORS["misc"])}
+                     for t in FEATURE_TYPES]
+    data["note"] = (feature.qualifiers.get("note") or [""])[0]
     if feature.type == "CDS":
         # A CDS whose length is not a multiple of three cannot translate
         # cleanly, and the reader should be told rather than left to count.
@@ -153,8 +196,8 @@ def record_json(record: Record) -> dict[str, Any]:
     }
 
 
-def site_json(record: Record, site) -> dict[str, Any]:
-    return {
+def site_json(record: Record, site, verdict=None) -> dict[str, Any]:
+    out = {
         "name": site.name,
         "position": site.label_position(record.seq),
         "display_position": site.label_position(record.seq) + 1,
@@ -165,6 +208,18 @@ def site_json(record: Record, site) -> dict[str, Any]:
         "end_type": site.enzyme.end_type,
         "verified": site.enzyme.verified,
     }
+    if verdict is not None:
+        # Spelled out rather than left as a bare flag: the page has to be
+        # able to say *why* a site it is showing will not be cut, and
+        # "blocked" on its own does not answer that.
+        out["methylation"] = {
+            "status": verdict.status,
+            "cuts": verdict.cuts,
+            "system": verdict.system,
+            "reason": verdict.reason,
+            "context": verdict.context,
+        }
+    return out
 
 
 def _resolve(names: list[str] | None):
@@ -187,24 +242,79 @@ def _resolve(names: list[str] | None):
     return out
 
 
-def sites_json(record: Record, names: list[str] | None = None) -> dict[str, Any]:
+def sites_json(record: Record, names: list[str] | None = None,
+               dna_source: str | None = None) -> dict[str, Any]:
+    """Every site for the chosen enzymes, with what methylation does to it.
+
+    Both lists are reported.  ``sites`` is every sequence match, each
+    carrying its verdict, because a site that will not cut still has to be
+    shown and explained.  ``unique`` is the enzymes that cut exactly once
+    *in practice*, which is the list a person picks a cloning site from.
+    """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
+    src = meth.source(dna_source)
     sites = find_sites(record.seq, enzymes)
-    uniques = unique_cutters(record.seq, enzymes)
+    verdicts = meth.survey(record.seq, sites, src)
+    uniques = meth.effective_unique_cutters(record.seq, sites, src)
+    by_id = {id(s): v for s, v in zip(sites, verdicts)}
     return {
-        "sites": [site_json(record, s) for s in sites],
-        "unique": [site_json(record, s) for s in uniques],
-        # non_cutters already returns names.
-        "non_cutters": non_cutters(record.seq, enzymes),
+        "sites": [site_json(record, s, v) for s, v in zip(sites, verdicts)],
+        "unique": [site_json(record, s, by_id[id(s)]) for s in uniques],
+        # non_cutters already returns names.  Counted against the real
+        # cuts, so an enzyme every one of whose sites is methylated is
+        # correctly offered as somewhere there is room to clone.
+        "non_cutters": non_cutters(record.seq, enzymes, src.key),
+        "methylation": meth.summary(record.seq, sites, src),
     }
 
 
-def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
+def methylation_sources_json() -> dict[str, Any]:
+    """The provenances a person can choose between, and what each implies."""
+    from plasmid import methylation as meth
+
+    return {
+        "default": meth.DEFAULT_SOURCE,
+        "sources": [
+            {
+                "key": s.key,
+                "label": s.label,
+                "note": s.note,
+                "systems": list(s.systems),
+            }
+            for s in meth.SOURCES
+        ],
+        "systems": [
+            {
+                "name": m.name,
+                "site": m.site,
+                "base": m.base,
+                "note": m.note,
+            }
+            for m in meth.SYSTEMS.values()
+        ],
+    }
+
+
+def digest_json(record: Record, names: list[str],
+                dna_source: str | None = None) -> dict[str, Any]:
+    """The fragments a digest really produces.
+
+    Methylation is applied, so the bands match the gel rather than the
+    sequence: a blocked site makes no cut, and the two fragments it would
+    have separated come off as one.
+    """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
-    fragments = digest(record.seq, enzymes)
+    src = meth.source(dna_source)
+    all_sites = find_sites(record.seq, enzymes)
+    fragments = digest(record.seq, enzymes, src.key)
     return {
         "enzymes": [e.name for e in enzymes],
         "uncut": not fragments,
+        "methylation": meth.summary(record.seq, all_sites, src),
         "fragments": [
             {
                 "start": f.start,
@@ -221,7 +331,8 @@ def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
     }
 
 
-def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
+def workbench_json(record: Record, names: list[str],
+                   dna_source: str | None = None) -> dict[str, Any]:
     """Everything the digest workspace shows, in one call.
 
     One call rather than five, because the pieces have to agree. The
@@ -234,12 +345,21 @@ def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
     dropdowns in front of it that made this a double digest, and a
     separate table elsewhere for everything else.
 
+    Methylation is applied, as it is for any digest here.
+
     The buffer advice is the one part that stays at exactly two --
     that is the question it answers, and offering it for one enzyme
     or for five would be inventing a reply.
     """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
-    fragments = digest(record.seq, enzymes)
+    src = meth.source(dna_source)
+    # With the source applied, so the bands match the gel rather than
+    # the sequence: a blocked site makes no cut, and the two fragments
+    # it would have separated come off as one. A digest view that
+    # ignored this would predict bands the gel does not show.
+    fragments = digest(record.seq, enzymes, src.key)
     sizes = [f.length for f in fragments]
     marker = ladders.best_for(sizes)
 
@@ -263,6 +383,8 @@ def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
             for f in fragments
         ],
         "bands": sorted(sizes, reverse=True),
+        "methylation": meth.summary(
+            record.seq, find_sites(record.seq, enzymes), src),
         # One cut in a circle opens it rather than dividing it. That
         # is usually the whole point of a single digest -- checking a
         # plasmid's size, or opening it at one site -- and "1
@@ -699,6 +821,9 @@ def map_svg(
     rotation: float = 0.0,
     selection: tuple[int, int] | None = None,
     cut: bool = False,
+    dna_source: str | None = None,
+    show_orfs: bool = False,
+    orf_confidence: str = "medium",
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
 
@@ -714,20 +839,84 @@ def map_svg(
     ``selection`` is drawn on the map so that the map and the sequence
     view agree about what is selected.  They did not before, and the map
     is the view people navigate by.
+
+    ``dna_source`` says where the DNA came from, which decides which
+    sites host methylation blocks.  A blocked site is drawn struck
+    through and makes no cut, so it counts for neither the unique-cutter
+    list nor the breaks a ``cut`` map draws in the backbone.
+
+    ``show_orfs`` adds the predicted reading frames, in six thin lanes
+    inside the backbone.  ``orf_confidence`` is the weakest tier drawn:
+    "high" shows only what has a ribosome binding site or an in-frame
+    annotation behind it, "low" shows everything found.
     """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
+    src = meth.source(dna_source)
     if cut and enzymes:
-        from plasmid.digest import find_sites
-        sites = find_sites(record.seq, enzymes)
+        from plasmid.digest import find_sites as _find
+        sites = _find(record.seq, enzymes)
     else:
-        sites = unique_cutters(record.seq, enzymes)
+        # Uniqueness is judged on the cuts that really happen, so an
+        # enzyme whose second site is methylated earns its place here.
+        all_sites = find_sites(record.seq, enzymes)
+        verdicts = meth.survey(record.seq, all_sites, src)
+        shown = {s.name for s in
+                 meth.effective_unique_cutters(record.seq, all_sites, src)}
+
+        # An enzyme that looks like a unique cutter in the sequence but
+        # cannot cut is the whole reason this exists, so it stays on the
+        # map, struck through. Dropping it would leave the reader to
+        # wonder why a site they can see in the sequence is absent, and
+        # an absence explains nothing. A frequent cutter with thirty
+        # methylated sites is still left off, as it always was.
+        totals: dict[str, int] = {}
+        for s in all_sites:
+            totals[s.name] = totals.get(s.name, 0) + 1
+        for s, v in zip(all_sites, verdicts):
+            if not v.cuts and totals[s.name] == 1:
+                shown.add(s.name)
+
+        # Blocked siblings of an enzyme that is on the map are drawn too:
+        # they are what makes it a unique cutter here, and a reader
+        # deciding whether to trust that needs to see the reason.
+        sites = [s for s in all_sites if s.name in shown]
+    marks = [v.status for v in meth.survey(record.seq, sites, src)]
+    drawn_orfs = _orfs_for_map(record, orf_confidence) if show_orfs else None
     if linear or not record.seq.circular:
-        return LinearMap(linear_view(record)).render(
-            sites=sites, selection=selection)
-    cuts = ([s.top_cut % len(record.seq) for s in sites]
+        view = linear_view(record)
+        return LinearMap(view).render(
+            sites=sites, selection=selection, methylation=marks,
+            orfs=_orfs_for_map(view, orf_confidence) if show_orfs else None)
+    cuts = ([s.top_cut % len(record.seq)
+             for s, m in zip(sites, marks) if m in ("cuts", "impaired")]
             if cut and enzymes else None)
     return CircularMap(record, rotation=rotation).render(
-        sites=sites, selection=selection, cuts=cuts)
+        sites=sites, selection=selection, cuts=cuts, methylation=marks,
+        orfs=drawn_orfs)
+
+
+#: Which tiers each setting draws.  Ordered from most to least believable.
+ORF_TIERS: dict[str, tuple[str, ...]] = {
+    "high": ("high",),
+    "medium": ("high", "medium"),
+    "low": ("high", "medium", "low"),
+}
+
+
+def _orfs_for_map(record: Record, confidence: str) -> list[tuple]:
+    """Predicted reading frames at or above ``confidence``.
+
+    Drawing every start-to-stop run would bury the map: on a 6 kb plasmid
+    there are hundreds, and nearly all of them are chance. The default
+    tier keeps the ones with something behind them.
+    """
+    from plasmid.orfs import find_coding_orfs
+
+    wanted = ORF_TIERS.get(confidence, ORF_TIERS["medium"])
+    return [(orf, ev.confidence) for orf, ev in find_coding_orfs(record)
+            if ev.confidence in wanted]
 
 
 # ---------------------------------------------------------------------------
@@ -1037,7 +1226,7 @@ ORF_LIMIT = 60
 
 def orfs_json(
     record: Record,
-    min_aa: int = 50,
+    min_aa: int | None = 50,
     alternative_starts: bool = False,
     both_strands: bool = True,
     limit: int = ORF_LIMIT,
@@ -1048,17 +1237,38 @@ def orfs_json(
     list means "none at least this long", which is a different statement
     from "no coding sequence here", and the panel has to be able to tell
     the user which one it is.
+
+    Each ORF carries the evidence behind it -- ribosome binding site,
+    Kozak context, whether it reads in frame through something already
+    annotated -- and the list is ordered by that rather than by length
+    alone. A short ORF with a Shine-Dalgarno motif is a better bet than a
+    long one in the middle of nowhere, and sorting by size puts them the
+    wrong way round.
     """
-    from plasmid.orfs import DEFAULT_START_CODONS, find_orfs
+    from plasmid.orfs import (DEFAULT_START_CODONS, assess_orfs, find_orfs,
+                              noise_floor)
 
     starts = ("ATG", "GTG", "TTG") if alternative_starts else DEFAULT_START_CODONS
+    # What the molecule's own base composition says a believable length
+    # would be.  A GC-rich plasmid throws up long ORFs by chance that the
+    # same length in an AT-rich one would not, so the threshold has to
+    # come from the sequence rather than from a number typed once.
+    floor = noise_floor(record.seq)
+    asked = min_aa
+    if min_aa is None:
+        min_aa = floor
     found = find_orfs(record, min_aa=min_aa, start_codons=starts,
                       both_strands=both_strands)
-    shown = found[:max(limit, 0)]
+    ranked = assess_orfs(record, found)
+    shown = ranked[:max(limit, 0)]
     return {
         "min_aa": min_aa,
+        # Whether that threshold was asked for or worked out here, so the
+        # panel can say which it is showing.
+        "min_aa_auto": asked is None,
         "start_codons": list(starts),
         "both_strands": both_strands,
+        "noise_floor": floor,
         "total": len(found),
         "shown": len(shown),
         "truncated": len(found) - len(shown),
@@ -1079,8 +1289,17 @@ def orfs_json(
                 "wraps_origin": orf.wraps_origin,
                 "label": orf.label(),
                 "protein": orf.protein(record.seq),
+                "confidence": ev.confidence,
+                "rbs": ev.rbs,
+                "rbs_motif": ev.rbs_motif,
+                "rbs_spacing": ev.rbs_spacing,
+                "kozak": ev.kozak,
+                "kozak_context": ev.kozak_context,
+                "in_frame_with": list(ev.in_frame_with),
+                "above_noise": ev.above_noise,
+                "reasons": list(ev.reasons),
             }
-            for orf in shown
+            for orf, ev in shown
         ],
     }
 
@@ -1088,7 +1307,7 @@ def orfs_json(
 def keep_orfs_json(
     record: Record,
     wanted: list[int],
-    min_aa: int = 50,
+    min_aa: int | None = 50,
     alternative_starts: bool = False,
     both_strands: bool = True,
 ) -> dict[str, Any]:
@@ -1099,12 +1318,22 @@ def keep_orfs_json(
     through a client are coordinates that can arrive altered, and these
     become annotations in a file somebody will trust.  ``wanted`` indexes
     into that freshly computed list, so an empty list adds nothing.
+
+    It is ranked the same way :func:`orfs_json` ranks it, and must stay
+    so: the index the browser sends is a position in the list it was
+    shown, and ordering the two differently here would quietly keep the
+    wrong ORF.  An automatic threshold has to resolve the same way too,
+    which it does because both read it from the same sequence.
     """
-    from plasmid.orfs import DEFAULT_START_CODONS, find_orfs, orfs_as_features
+    from plasmid.orfs import (DEFAULT_START_CODONS, assess_orfs, find_orfs,
+                              noise_floor, orfs_as_features)
 
     starts = ("ATG", "GTG", "TTG") if alternative_starts else DEFAULT_START_CODONS
-    found = find_orfs(record, min_aa=min_aa, start_codons=starts,
-                      both_strands=both_strands)
+    if min_aa is None:
+        min_aa = noise_floor(record.seq)
+    found = [orf for orf, _ in assess_orfs(record, find_orfs(
+        record, min_aa=min_aa, start_codons=starts,
+        both_strands=both_strands))]
 
     chosen = []
     for index in wanted:
@@ -1132,6 +1361,8 @@ EDIT_OPERATIONS: dict[str, tuple[str, ...]] = {
     "delete": ("start", "end"),
     "replace": ("start", "end", "bases"),
     "set_origin": ("origin",),
+    "feature": ("index",),
+    "delete_feature": ("index",),
     "reverse_complement": (),
 }
 
@@ -1166,6 +1397,14 @@ def apply_edit(record: Record, operation: str, params: dict[str, Any]):
                                str(params.get("bases", "")))
     if operation == "set_origin":
         return editing.set_origin(record, number("origin"))
+    if operation == "delete_feature":
+        return editing.delete_feature(record, number("index"))
+    if operation == "feature":
+        # Only the fields actually sent are changed: a dialog that shows
+        # four of them must not blank the rest by omission.
+        changes = {k: params[k] for k in editing.FEATURE_FIELDS
+                   if params.get(k) is not None}
+        return editing.update_feature(record, number("index"), **changes)
     return editing.reverse_complement_record(record)
 
 
@@ -1191,6 +1430,9 @@ def describe_edit(operation: str, payload: dict[str, Any]) -> str:
     span = f"{start:,}..{end:,}"
     if operation == "delete":
         return f"delete {span}"
+    if operation in ("feature", "delete_feature"):
+        what = "remove" if operation == "delete_feature" else "edit"
+        return f"{what} feature {payload.get('label') or payload.get('index')}"
     if operation == "replace":
         return f"replace {span} with {len(bases)}"
     return f"{operation or 'edit'} {span}"

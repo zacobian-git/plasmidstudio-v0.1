@@ -88,6 +88,42 @@ class TestUndoBelongsToTheMolecule(unittest.TestCase):
                          "second edited")
 
 
+class TestRequestsNameTheirMolecule(unittest.TestCase):
+    """What keeps an edit off the wrong plasmid when tabs change."""
+
+    def setUp(self):
+        self.session = Session()
+        self.first = self.session.set(molecule("first"), "a")
+        self.second = self.session.set(molecule("second"), "b")
+
+    def test_a_bound_request_ignores_which_one_is_active(self):
+        self.session.bind(self.first)
+        self.session.apply(molecule("first edited"))
+        self.session.bind(None)
+        self.assertEqual([m["name"] for m in self.session.listing()],
+                         ["first edited", "second"])
+        self.assertEqual([m["edited"] for m in self.session.listing()],
+                         [True, False])
+        self.assertEqual(self.session.require().seq.name, "second")
+        self.assertFalse(self.session.can_undo)
+
+    def test_a_closed_molecule_is_an_error_not_somebody_elses(self):
+        self.session.bind(self.first)
+        self.session.close(self.first)
+        with self.assertRaises(LookupError):
+            self.session.require()
+
+    def test_binding_is_for_one_thread_only(self):
+        import threading
+        self.session.bind(self.first)
+        seen = []
+        worker = threading.Thread(
+            target=lambda: seen.append(self.session.require().seq.name))
+        worker.start()
+        worker.join()
+        self.assertEqual(seen, ["second"])
+
+
 class TestClosing(unittest.TestCase):
 
     def setUp(self):
@@ -106,6 +142,14 @@ class TestClosing(unittest.TestCase):
         second = self.session.set(molecule("second"), "b")
         self.session.close(second)
         self.assertEqual(self.session.require().seq.name, "first")
+
+    def test_closing_one_to_the_left_does_not_move_the_active_one(self):
+        """It was shifted twice, landing one molecule too far left."""
+        first = self.session.set(molecule("first"), "a")
+        self.session.set(molecule("second"), "b")
+        self.session.set(molecule("third"), "c")
+        self.session.close(first)
+        self.assertEqual(self.session.require().seq.name, "third")
 
     def test_closing_the_last_one_leaves_nothing_open(self):
         only = self.session.set(molecule("only"), "a")

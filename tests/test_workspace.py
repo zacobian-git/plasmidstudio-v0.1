@@ -87,6 +87,29 @@ class TestTheWorkbenchCall(unittest.TestCase):
                              name="linear"))
         self.assertFalse(api.workbench_json(flat, ["EcoRI"])["linearised"])
 
+    def test_a_digest_applies_the_methylation_of_the_chosen_strain(self):
+        """Otherwise the view predicts bands the gel will not show."""
+        standard = api.workbench_json(self.record, ["MboI"], "dam+dcm+")
+        clean = api.workbench_json(self.record, ["MboI"], "dam-dcm-")
+        self.assertEqual(standard["fragments"], [])
+        self.assertGreater(len(clean["fragments"]), 1)
+
+    def test_a_blocked_digest_carries_the_reason(self):
+        """"Does not cut" and "cannot cut here" are different facts,
+        and the second one is actionable: another strain and the same
+        enzyme works. The summary has to carry enough to say which."""
+        d = api.workbench_json(self.record, ["MboI"], "dam+dcm+")
+        m = d["methylation"]
+        self.assertTrue(d["uncut"])
+        self.assertGreater(m["site_count"], 0)
+        self.assertEqual(m["cutting"], 0)
+        self.assertEqual(m["blocked"], m["site_count"])
+        self.assertIn("Dam", {a["system"] for a in m["affected"]})
+
+    def test_the_window_says_which_rather_than_just_uncut(self):
+        js = (STATIC / "app.js").read_text()
+        self.assertIn("m.site_count && !m.cutting", js)
+
     def test_an_uncut_molecule_says_so(self):
         quiet = next(
             n for n in ("AscI", "PacI", "SwaI", "FseI", "SbfI")

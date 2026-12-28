@@ -11,7 +11,9 @@
 'use strict';
 
 const state = {
+  key: null,            // which open molecule this is, as the server numbers them
   record: null,
+  scrollTo: null,       // where to put the sequence view when next drawn
   enzymes: [],          // catalogue from /api/enzymes
   selected: new Set(),  // enzyme names currently ticked
   counts: {},           // enzyme name -> number of sites in this record
@@ -22,6 +24,18 @@ const state = {
   mapMetrics: null,     // last circular map's geometry, for the unroll
   canUndo: false,       // the server holds the history; this mirrors it
   buyableOnly: false,   // hide the enzymes no supplier sells
+  // Where the DNA came from. It decides which recognition sites are
+  // methylated, and a methylated site is not a cut -- so it changes the
+  // map, the unique-cutter list and the gel, not just a note somewhere.
+  dnaSource: null,
+  dnaSources: [],
+  // Predicted reading frames. Off until asked for: they are inferences,
+  // and a map that shows them by default teaches people to read a guess
+  // as an annotation.
+  showOrfs: false,
+  orfConfidence: 'medium',
+  liveCounts: {},       // enzyme -> sites that really cut, after methylation
+  methylation: null,    // last summary from /api/sites
   // The selected span, 0-based half-open, or null.  start > end means it
   // crosses the origin, the same convention the engine uses, so a span
   // taken from a wrapping feature can be handed to /api/edit unchanged.
@@ -39,12 +53,18 @@ const $ = (id) => document.getElementById(id);
 
 //: Bases per group in the sequence view.  The hit test depends on it.
 const SEQ_GROUP = 10;
+// Width of the line-number gutter plus the gap after it, in px. Shared
+// with the CSS, which sets .seq-num's min-width and the row's gap, and
+// with .seq-ann's left margin -- three places that have to agree or the
+// annotations sit beside their bases instead of over them.
+const SEQ_GUTTER = 74;
 
 /* ── helpers ──────────────────────────────────────────────────── */
 
 const bp = (n) => n.toLocaleString('en-US');
 
 function toast(message) {
+  if (!message) return;        // a reply for a tab that was left
   const el = $('toast');
   el.textContent = message;
   el.hidden = false;
@@ -52,26 +72,46 @@ function toast(message) {
   toast._timer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
-async function getJSON(url) {
-  const response = await fetch(url);
+/* Every request says which molecule it is about. The server also has an
+ * "active" one, but that can change while a request is on its way -- or
+ * from another window -- and an edit must never land on the wrong plasmid. */
+function scoped(url) {
+  if (state.key === null) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}mol=${state.key}`;
+}
+
+/* A reply about a molecule whose tab is no longer in front has nowhere to
+ * go: drawn, it would be one plasmid's primers under another's name. It is
+ * dropped by throwing, so that callers still tidy up after themselves, with
+ * an empty message, which toast() and warnBlock() take as nothing to say.
+ * These routes are about no tab in particular and are always let through. */
+const ANY_TAB = /^\/api\/(molecules|enzymes|workbench|cloning|doubledigest|inserttypes|closeone)\b/;
+
+async function requestJSON(url, options) {
+  const asked = state.key;
+  const response = await fetch(scoped(url), options);
   const data = await response.json().catch(() => ({ error: 'bad response' }));
+  if (asked !== state.key && !ANY_TAB.test(url)) throw new Error('');
   if (!response.ok) throw new Error(data.error || response.statusText);
   return data;
 }
 
-async function postJSON(url, payload) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json().catch(() => ({ error: 'bad response' }));
-  if (!response.ok) throw new Error(data.error || response.statusText);
-  return data;
-}
+const getJSON = (url) => requestJSON(url);
+
+const postJSON = (url, payload) => requestJSON(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(payload),
+});
 
 function enzymeQuery() {
-  return [...state.selected].map((n) => `enzymes=${encodeURIComponent(n)}`).join('&');
+  const parts = [...state.selected].map(
+    (n) => `enzymes=${encodeURIComponent(n)}`);
+  // Carried on the same query every consumer already builds, so the map,
+  // the site list and the gel cannot disagree about which sites are real.
+  // Endpoints that do not read it ignore it.
+  if (state.dnaSource) parts.push(`dna=${encodeURIComponent(state.dnaSource)}`);
+  return parts.join('&');
 }
 
 /* ── enzyme panel ─────────────────────────────────────────────── */
@@ -194,9 +234,27 @@ function renderEnzymes() {
     label.append(box, name);
 
     if (count !== undefined && count > 0) {
+      // The count is sequence matches; what matters is cuts. An enzyme
+      // with one match that host methylation blocks is not a unique
+      // cutter, and a badge reading "unique" there is the exact mistake
+      // this is here to stop.
+      const live = state.liveCounts[enzyme.name];
       const badge = document.createElement('span');
       badge.className = 'count';
-      badge.textContent = count === 1 ? 'unique' : `${count}×`;
+      if (live === 0) {
+        badge.classList.add('blocked');
+        badge.textContent = count === 1 ? 'methylated' : `${count}× methylated`;
+        label.title = `${enzyme.name} matches ${count} time`
+          + `${count === 1 ? '' : 's'} here, but host methylation blocks `
+          + 'every one. Double-click for the detail.';
+      } else if (live !== undefined && live < count) {
+        badge.textContent = live === 1 ? 'unique' : `${live}×`;
+        badge.classList.add('partly-blocked');
+        badge.title = `${count} matches, ${count - live} blocked by `
+          + 'methylation';
+      } else {
+        badge.textContent = count === 1 ? 'unique' : `${count}×`;
+      }
       label.append(badge);
     }
 
@@ -289,6 +347,7 @@ function adoptRecord(record) {
   }
   renderSummary();
   renderFeatureList();
+  renderTabs();
   syncMenuState();
   refreshAnalysis();
 }
@@ -306,26 +365,362 @@ function toBase64(bytes) {
   return btoa(binary);
 }
 
-async function openFile(file) {
-  const data = toBase64(new Uint8Array(await file.arrayBuffer()));
-  try {
-    const record = await fetch('/api/open', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data, name: file.name }),
-    }).then(async (r) => {
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'could not open');
-      return d;
-    });
-    state.canUndo = false;
-    state.selection = null;      // a position in the old molecule means nothing here
-    state.selectedFeature = null;
-    clearEditLog();              // nor does a note about the old one's features
-    adoptRecord(record);
-  } catch (err) {
-    toast(err.message);
+/** Open each file in a tab of its own; the last one ends up in front. */
+async function openFiles(files) {
+  for (const file of files) {
+    await openInTab(async () => postJSON('/api/open', {
+      data: toBase64(new Uint8Array(await file.arrayBuffer())),
+      name: file.name,
+    }));
   }
+}
+
+/* ── tabs ─────────────────────────────────────────────────────── */
+
+/* The server holds the molecules, each with its own undo history. What is
+ * kept here is how each one was being looked at, so that coming back to a
+ * tab is coming back to where you were. The ticked enzymes are deliberately
+ * not part of that: the same digest across several plasmids is most of the
+ * reason to have them open together. */
+const tabViews = new Map();           // molecule key -> how it was left
+
+function leaveTab() {
+  if (state.key === null) return;
+  tabViews.set(state.key, {
+    view: state.view,
+    rotation: state.rotation,
+    selection: state.selection,
+    selectedFeature: state.selectedFeature,
+    editLog: [...editLog],
+    scroll: $('sequence-holder').scrollTop,
+  });
+}
+
+/** Put a molecule the server has just handed over in front. */
+function enterTab(record, fallback = {}) {
+  const was = tabViews.get(record.key)
+    || { view: state.view, rotation: 0, selection: null,
+      selectedFeature: null, editLog: [], scroll: 0, ...fallback };
+  state.key = record.key;             // from here, replies for others are late
+  state.canUndo = record.can_undo;
+  state.view = was.view;
+  state.rotation = was.rotation;
+  state.selection = was.selection;
+  state.scrollTo = was.scroll;
+  editLog.splice(0, editLog.length, ...was.editLog);
+  renderEditWarnings();
+  // Results of tools that adoptRecord does not clear itself, because an
+  // edit to the same molecule leaves them standing.
+  $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
+  $('cloning-results').innerHTML = '<p class="muted">Nothing cut yet.</p>';
+  $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
+  markView();
+  adoptRecord(record);
+  state.selectedFeature = was.selectedFeature;
+  markSelectedFeature();
+  pushSelectionToForms();
+  renderSelectionReadout();
+  syncMenuState();
+  saveUiState();
+}
+
+/* Opening and switching go through the edit queue, behind anything typed
+ * but not yet accepted, so an edit is finished before its tab is left. */
+function openInTab(fetchRecord, fallback) {
+  flushTyping();
+  return queueStep(async () => {
+    try {
+      const record = await fetchRecord();
+      leaveTab();
+      enterTab(record, fallback);
+      return record;
+    } catch (err) {
+      toast(err.message);
+      return null;
+    }
+  });
+}
+
+function switchTab(key) {
+  if (key === state.key) {
+    // The tab is already the current one, but the open or paste screen
+    // may be standing in front of it.
+    if ($('start-screen').hidden && $('paste-screen').hidden) return null;
+    hideStart();
+    return renderView();
+  }
+  return openInTab(() => postJSON('/api/switch', { key }));
+}
+
+function closeTab(key) {
+  flushTyping();
+  return queueStep(async () => {
+    try {
+      const { molecules } = await getJSON('/api/molecules');
+      const at = molecules.findIndex((m) => m.key === key);
+      if (at >= 0 && !await settleEdits([molecules[at]])) return;
+      // Step off a tab before closing it, so that nothing on screen is
+      // ever asking about a molecule that has gone.
+      const next = molecules[at + 1] || molecules[at - 1];
+      if (key === state.key && next) {
+        enterTab(await postJSON('/api/switch', { key: next.key }));
+      }
+      if (at >= 0) await postJSON('/api/closeone', { key });
+      tabViews.delete(key);
+      if (key === state.key) showNothingOpen();
+      else renderTabs();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+let tabsTicket = 0;
+
+async function renderTabs() {
+  const ticket = ++tabsTicket;
+  let molecules;
+  try {
+    ({ molecules } = await getJSON('/api/molecules'));
+  } catch (err) {
+    return;                           // the tabs already there still stand
+  }
+  if (ticket !== tabsTicket) return;
+  $('doc-bar').hidden = !molecules.length;
+  const bar = $('doc-tabs');
+  const focused = bar.contains(document.activeElement);
+  bar.innerHTML = '';
+  for (const m of molecules) {
+    const here = m.key === state.key;
+    const tab = document.createElement('div');
+    tab.className = here ? 'doc-tab active' : 'doc-tab';
+    tab.dataset.key = m.key;
+    tab.title = `${m.name} · ${bp(m.length)} bp · `
+      + `${m.circular ? 'circular' : 'linear'}${m.source ? `\n${m.source}` : ''}`
+      + (m.edited ? '\nEdited' : '');
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'doc-name';
+    name.setAttribute('role', 'tab');
+    name.setAttribute('aria-selected', String(here));
+    name.textContent = (m.edited ? '• ' : '') + m.name;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'doc-close';
+    close.setAttribute('aria-label', `Close ${m.name}`);
+    close.textContent = '×';
+    tab.append(name, close);
+    bar.append(tab);
+    if (here) {
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (focused) name.focus();
+    }
+  }
+}
+
+function wireTabs() {
+  const bar = $('doc-tabs');
+  const keyOf = (event) => {
+    const tab = event.target.closest('.doc-tab');
+    return tab ? Number(tab.dataset.key) : null;
+  };
+  bar.addEventListener('click', (event) => {
+    const key = keyOf(event);
+    if (key === null) return;
+    if (event.target.closest('.doc-close')) closeTab(key);
+    else switchTab(key);
+  });
+  // Middle click closes, as in a browser; the mousedown is what would
+  // otherwise start its autoscroll.
+  bar.addEventListener('mousedown', (event) => {
+    if (event.button === 1) event.preventDefault();
+  });
+  bar.addEventListener('auxclick', (event) => {
+    const key = keyOf(event);
+    if (event.button === 1 && key !== null) closeTab(key);
+  });
+  $('doc-new').addEventListener('click', showStart);
+}
+
+/* ── predicted reading frames on the map ──────────────────────────
+ *
+ * Six lanes inside the backbone, three frames each way, so that two ORFs
+ * sharing a frame can be seen to share it -- which is the question being
+ * asked whenever somebody checks an insert is in frame with its tag.
+ *
+ * Off by default, and drawn in one muted hue rather than in the feature
+ * palette. An ORF is a prediction; anything on a map that looks like an
+ * annotation gets read as one.
+ */
+
+function syncOrfToggle() {
+  const chip = $('btn-show-orfs');
+  const pick = $('orf-confidence');
+  if (!chip) return;
+  chip.disabled = !state.record;
+  chip.setAttribute('aria-pressed', String(state.showOrfs));
+  chip.classList.toggle('on', state.showOrfs);
+  if (pick) {
+    pick.hidden = !state.showOrfs || !state.record;
+    pick.value = state.orfConfidence;
+  }
+}
+
+function wireOrfToggle() {
+  const chip = $('btn-show-orfs');
+  const pick = $('orf-confidence');
+  if (!chip) return;
+  chip.addEventListener('click', () => {
+    state.showOrfs = !state.showOrfs;
+    syncOrfToggle();
+    saveUiState();
+    // Only the map draws them, so only the map needs redrawing.
+    if (state.view !== 'sequence') renderView();
+  });
+  if (pick) {
+    pick.addEventListener('change', () => {
+      state.orfConfidence = pick.value;
+      saveUiState();
+      if (state.view !== 'sequence') renderView();
+    });
+  }
+}
+
+wireOrfToggle();
+
+/* ── host methylation ─────────────────────────────────────────────
+ *
+ * A recognition site that carries a methyl group is not a site: the enzyme
+ * binds nothing and cuts nothing.  Nearly every plasmid prep comes from a
+ * dam+ dcm+ strain, so the default assumption has to be that it does, and
+ * a map that marks a Dam-blocked XbaI site as a unique cutter sends
+ * somebody to the bench to run a digest that cannot work.
+ *
+ * Which methylation applies is a property of the tube rather than of the
+ * sequence, so it is chosen here and travels on every request through
+ * enzymeQuery().
+ */
+
+async function loadDnaSources() {
+  const data = await getJSON('/api/methylation');
+  state.dnaSources = data.sources || [];
+  if (!state.dnaSource) state.dnaSource = data.default;
+  const select = $('dna-source');
+  if (!select) return;
+  select.innerHTML = '';
+  for (const src of state.dnaSources) {
+    const option = document.createElement('option');
+    option.value = src.key;
+    option.textContent = src.label;
+    option.selected = src.key === state.dnaSource;
+    select.append(option);
+  }
+  showDnaNote();
+  select.addEventListener('change', () => {
+    state.dnaSource = select.value;
+    showDnaNote();
+    saveUiState();
+    refreshAnalysis();
+  });
+}
+
+function showDnaNote() {
+  const note = $('dna-note');
+  if (!note) return;
+  const src = state.dnaSources.find((s) => s.key === state.dnaSource);
+  note.textContent = src ? src.note : '';
+}
+
+/** The warning block under the source picker. */
+function renderMethylation(summary) {
+  const holder = $('meth-warning');
+  if (!holder) return;
+  if (!summary || !summary.affected || !summary.affected.length) {
+    holder.hidden = true;
+    holder.innerHTML = '';
+    return;
+  }
+
+  const counted = [];
+  if (summary.blocked) counted.push(`${summary.blocked} blocked`);
+  if (summary.needs_methylation) {
+    counted.push(`${summary.needs_methylation} needing methylation`);
+  }
+  if (summary.impaired) counted.push(`${summary.impaired} slowed`);
+  if (summary.unsure) counted.push(`${summary.unsure} uncertain`);
+
+  // Grouped by enzyme: six blocked MboI sites are one fact about MboI,
+  // not six warnings to read.
+  const byEnzyme = new Map();
+  for (const hit of summary.affected) {
+    if (!byEnzyme.has(hit.enzyme)) byEnzyme.set(hit.enzyme, []);
+    byEnzyme.get(hit.enzyme).push(hit);
+  }
+  // Scanning the whole table can affect thirty enzymes at once. The panel
+  // is a warning, not a report: it shows enough to act on and says how
+  // much it is holding back.
+  const entries = [...byEnzyme.entries()];
+  const SHOWN = 8;
+  const hidden = Math.max(0, entries.length - SHOWN);
+  // One line per enzyme. The full sentence is the row's tooltip rather
+  // than its body: eight paragraphs is a document, and nobody reads a
+  // warning they have to scroll through to finish.
+  const VERB = {
+    blocked: 'blocked by',
+    impaired: 'slowed by',
+    unsure: 'possibly affected by',
+    'needs-methylation': 'needs',
+  };
+  const rows = entries.slice(0, SHOWN).map(([name, hits]) => {
+    const first = hits[0];
+    const where = hits.length === 1
+      ? `at ${bp(first.position)}`
+      : `at ${hits.length} sites`;
+    const what = `${VERB[first.status] || first.status} `
+      + `${first.system || 'methylation'}`;
+    // The context is evidence, and evidence for one site is checkable in
+    // a way that "the first of six" is not.
+    const shown = hits.length === 1 && first.context
+      ? `<code class="meth-context">${escapeHtml(first.context)}</code>` : '';
+    return `<li title="${escapeHtml(first.reason)}">
+      <button type="button" class="meth-enzyme" data-enzyme="${escapeHtml(name)}"
+              data-site="${first.position - 1}"
+              title="Open ${escapeHtml(name)} in detail">${escapeHtml(name)}</button>
+      <span class="meth-where">${where}</span>
+      <span class="meth-why">${escapeHtml(what)}</span>
+      ${shown}
+    </li>`;
+  }).join('');
+
+  holder.hidden = false;
+  holder.innerHTML = `
+    <p class="meth-head">
+      <span class="meth-mark" aria-hidden="true">!</span>
+      ${summary.affected.length} site${summary.affected.length === 1 ? '' : 's'}
+      affected by host methylation${counted.length
+        ? ` — ${counted.join(', ')}` : ''}.
+    </p>
+    ${summary.notes.map((n) => `<p class="meth-note">${escapeHtml(n)}</p>`).join('')}
+    <ul class="meth-list">${rows}</ul>
+    ${hidden ? `<p class="meth-note">and ${hidden} other
+      enzyme${hidden === 1 ? '' : 's'}. Each affected site is struck through
+      on the map.</p>` : ''}
+    <p class="meth-foot">Methylation assumed from
+      <em>${escapeHtml(summary.source_label)}</em>. Change the DNA source above if
+      this prep came from somewhere else.</p>`;
+}
+
+/** A one-line version for panels that only need the headline. */
+function methylationFootnote(summary) {
+  if (!summary || !summary.affected || !summary.affected.length) return '';
+  const dead = summary.dead_enzymes || [];
+  const detail = dead.length
+    ? ` ${dead.join(', ')} cannot cut this DNA at all.`
+    : '';
+  return `<p class="muted meth-foot-line">
+    ${summary.affected.length} site${summary.affected.length === 1 ? '' : 's'}
+    blocked or slowed by methylation in ${escapeHtml(summary.source_label)}.${escapeHtml(detail)}
+    Fragment sizes below already allow for it.</p>`;
 }
 
 /* ── analysis refresh ─────────────────────────────────────────── */
@@ -339,9 +734,15 @@ async function refreshAnalysis() {
     const sites = await getJSON(`/api/sites?${enzymeQuery()}`);
 
     state.counts = {};
+    state.liveCounts = {};
     for (const site of sites.sites) {
       state.counts[site.name] = (state.counts[site.name] || 0) + 1;
+      const cuts = !site.methylation || site.methylation.cuts;
+      state.liveCounts[site.name] = (state.liveCounts[site.name] || 0)
+        + (cuts ? 1 : 0);
     }
+    state.methylation = sites.methylation || null;
+    renderMethylation(state.methylation);
     renderEnzymes();
     await renderView();
   } catch (err) {
@@ -495,6 +896,7 @@ function renderSelection() {
     group.textContent = '';
     group.append(frag);
   }
+  highlightSelection();
 }
 
 /* Which base is under the pointer.  The view is monospaced and every line
@@ -615,9 +1017,16 @@ function caretOf(sel) {
  * the selection when it runs, not when the key was pressed. */
 let editChain = Promise.resolve();
 
-function queueEdit(step) {
+function queueStep(step) {
   editChain = editChain.then(step, step);
   return editChain;
+}
+
+/** Queue an edit to the molecule in front now, and to no other: if its tab
+ * has been left by the time the edit's turn comes, it is not made. */
+function queueEdit(step) {
+  const key = state.key;
+  return queueStep(() => (key === state.key ? step() : undefined));
 }
 
 function insertAtSelection(bases, { buffer }) {
@@ -680,16 +1089,23 @@ function deleteAtSelection(backwards) {
 
 /* ── views ────────────────────────────────────────────────────── */
 
+/* Counts redraws, so that a reply overtaken by a later one is dropped:
+ * turning the map asks for several in quick succession. */
+let viewTicket = 0;
+
 async function renderView() {
+  const ticket = ++viewTicket;
   const mapHolder = $('map-holder');
   const seqHolder = $('sequence-holder');
+  // The open and paste screens are in front; closing them draws the view.
+  if (!$('start-screen').hidden || !$('paste-screen').hidden) return;
   // Choosing a view means leaving the trace; the canvas shows one thing.
   if (trace.read !== null) { trace.read = null; $('trace-holder').hidden = true; }
 
   if (state.view === 'sequence') {
     mapHolder.hidden = true;
     seqHolder.hidden = false;
-    await renderSequence();
+    await renderSequence(ticket);
     return;
   }
 
@@ -701,41 +1117,112 @@ async function renderView() {
   // view cannot disagree about what is selected.
   const sel = state.selection
     ? `&sel_start=${state.selection.start}&sel_end=${state.selection.end}` : '';
-  const response = await fetch(
-    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}`);
+  const orfs = state.showOrfs
+    ? `&orfs=1&orf_conf=${encodeURIComponent(state.orfConfidence)}` : '';
+  const response = await fetch(scoped(
+    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}${orfs}`));
   const svg = await response.text();
+  if (ticket !== viewTicket) return;
+  // One circle replacing another must not blink: the name in the middle
+  // is meant to look as if it never moved.
+  const replacing = mapHolder.querySelector('svg[data-backbone]');
   mapHolder.innerHTML = svg;
   const drawn = mapHolder.firstElementChild;
-  if (drawn) {
+  if (drawn && drawn.dataset.backbone) steadyFrame(drawn);
+  if (drawn && replacing && drawn.dataset.backbone) {
+    spinTo(state.rotation);  // turned further while this was on its way
+  } else if (drawn) {
     drawn.classList.add('settling');
     requestAnimationFrame(() => drawn.classList.remove('settling'));
   }
   mapMetrics();            // remember this map's geometry for the unroll
-  wireMapInteractions();
-}
-
-
-function wireMapInteractions() {
-  // Both the drawn arrow and the name that labels it answer to the same
-  // feature: aiming at a 20 bp sliver is hard, and its name is a much
-  // bigger target.
-  const parts = $('map-holder').querySelectorAll('.feature, .feature-label');
-  for (const part of parts) {
-    const index = Number(part.dataset.feature);
-    if (!Number.isInteger(index) || index < 0) continue;
-    part.addEventListener('click', () => selectFeature(index));
-    part.addEventListener('dblclick', (event) => {
-      event.preventDefault();
-      openFeatureDialog(index);
-    });
-  }
   highlightSelection();
 }
+
+/* Click a feature on the map to select it, double-click for its details.
+ *
+ * Delegated on the holder and keyed on mousedown for the reason given in
+ * wireEnzymeDialog: the first click of a pair changes the selection, which
+ * redraws the map, so a listener on the shape itself is gone before the
+ * second click arrives. */
+function wireMapFeatures() {
+  const holder = $('map-holder');
+  let armed = null;                 // index of the feature pressed on
+  let pressed = { x: 0, y: 0 };
+  holder.addEventListener('mousedown', (event) => {
+    pressed = { x: event.clientX, y: event.clientY };
+    // Both the drawn arrow and the name that labels it answer to the same
+    // feature: aiming at a 20 bp sliver is hard, and its name is a much
+    // bigger target.
+    const part = event.target.closest('.feature, .feature-label');
+    const index = part ? Number(part.dataset.feature) : -1;
+    armed = Number.isInteger(index) && index >= 0 ? index : null;
+  }, true);
+  holder.addEventListener('click', (event) => {
+    // The second click of a pair must not undo the selection the first made.
+    if (armed !== null && event.detail < 2) selectFeature(armed);
+  });
+  // The second release rather than dblclick: when the redraw lands while
+  // the button is down the browser sends no dblclick at all, so a quick
+  // double-click would sometimes do nothing.
+  holder.addEventListener('mouseup', (event) => {
+    if (armed === null || event.button !== 0 || event.detail !== 2) return;
+    // A press that travelled was a rotation.
+    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 4) return;
+    openFeatureDialog(armed);
+  });
+}
+
+wireMapFeatures();
 
 /* Numbered, grouped sequence lines -- one implementation, used by the
  * Sequence tab and by the feature dialog, so the two cannot drift. Residues
  * are grouped in tens and numbered per line, the convention every sequence
  * viewer uses, because a biologist counts bases by eye off those groups. */
+/** How many residues fit on one line of ``holder``, as a multiple of ten.
+ *
+ * The old fixed 60 left most of a maximised window empty, and every base
+ * that does not fit on screen is a scroll. The count has to stay a
+ * multiple of the group size: the annotation rows above and below are
+ * positioned in character columns that assume a space after every tenth
+ * base, and a part-group at the end of a line would put every flag after
+ * it in the wrong place.
+ *
+ * Returns the fallback when the holder is hidden or unstyled, which is
+ * what it is during the first paint and whenever the tab is not showing.
+ */
+function seqLineWidth(holder, { min = 30, max = 300, fallback = 60 } = {}) {
+  if (!holder) return fallback;
+  const room = holder.clientWidth;
+  if (!room) return fallback;
+
+  // Measure the font actually in use rather than assuming a ratio: the
+  // monospace stack resolves differently on every platform, and guessing
+  // 0.6em here would wrap the line on whichever machine is widest.
+  const ruler = document.createElement('span');
+  ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+  ruler.textContent = 'M'.repeat(100);
+  holder.append(ruler);
+  const ch = ruler.getBoundingClientRect().width / 100;
+  ruler.remove();
+  if (!ch) return fallback;
+
+  const style = getComputedStyle(holder);
+  const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  // clientWidth already excludes a scrollbar that is there, but on the
+  // first paint the holder is empty and has none, and a line sized for
+  // that width overflows the moment the bases arrive and one appears.
+  // So reserve it whenever it is not already accounted for.
+  const bar = holder.offsetWidth - holder.clientWidth;
+  const scrollbar = bar > 0 ? 0 : 16;
+  const usable = room - padding - SEQ_GUTTER - scrollbar - 4;
+
+  // A group of ten bases occupies eleven columns, the trailing space
+  // included, so the bases that fit are ten elevenths of the columns.
+  const groups = Math.floor(usable / ch / (SEQ_GROUP + 1));
+  return Math.max(min, Math.min(max, groups * SEQ_GROUP)) || fallback;
+}
+
 function sequenceBlock(residues, {
   width = 60, group = SEQ_GROUP, covered = null, offset = 0,
 } = {}) {
@@ -772,22 +1259,252 @@ function sequenceBlock(residues, {
   return frag;
 }
 
-async function renderSequence() {
-  const data = await getJSON('/api/sequence');
+/* ── what is on the sequence: cut sites above, features below ──── */
+
+/* Everything is placed in character columns of the same monospaced line
+ * the bases are set in, so an annotation cannot drift off its base. */
+
+/** Column of the boundary before base i of a line, group spaces included. */
+const seqColumn = (i) => i + Math.floor(i / SEQ_GROUP);
+
+/** Name flags over one line, each standing on the bond it cuts.
+ *
+ * A flag's pole runs down to the bases, so any later flag that its name
+ * reaches over has to sit in a lower row; working right to left, each
+ * takes the first row above all of those. */
+function seqSiteRow(sites) {
+  const flags = sites.map((site) => ({
+    site, col: seqColumn(site.at), width: site.name.length + 1.5, row: 0,
+  })).sort((a, b) => a.col - b.col);
+  for (let i = flags.length - 1; i >= 0; i--) {
+    for (let j = i + 1; j < flags.length; j++) {
+      if (flags[j].col < flags[i].col + flags[i].width) {
+        flags[i].row = Math.max(flags[i].row, flags[j].row + 1);
+      }
+    }
+  }
+  const box = document.createElement('div');
+  box.className = 'seq-ann seq-sites';
+  box.style.setProperty('--rows', Math.max(...flags.map((f) => f.row)) + 1);
+  for (const { site, col, row } of flags) {
+    const el = document.createElement('span');
+    el.className = 'seq-site';
+    el.style.setProperty('--col', col);
+    el.style.setProperty('--row', row);
+    el.dataset.enzyme = site.name;
+    el.dataset.site = site.position;
+    el.title = `${site.name} cuts after base ${bp(site.position)}`
+      + ' · double-click for details';
+    const name = document.createElement('span');
+    name.textContent = site.name;
+    el.append(name);
+    box.append(el);
+  }
+  return box;
+}
+
+/** Feature bars under one line, in as many lanes as they need. */
+function seqFeatureRow(parts) {
+  const box = document.createElement('div');
+  box.className = 'seq-ann seq-feats';
+  const lanes = [];                       // first free column in each lane
+  for (const { feature, from, to, first, last } of parts) {
+    const col = seqColumn(from);
+    const width = seqColumn(to - 1) + 1 - col;
+    // A name longer than its bar is set beside it, and the lane is held
+    // for the name as well.
+    const inside = feature.label.length + 2 <= width;
+    const end = col + width + (inside ? 0 : feature.label.length + 1) + 1;
+    let lane = lanes.findIndex((free) => free <= col);
+    if (lane < 0) lane = lanes.length;
+    lanes[lane] = end;
+
+    const el = document.createElement('span');
+    el.className = 'seq-feat';
+    if (feature.strand > 0 && last) el.classList.add('points-right');
+    if (feature.strand < 0 && first) el.classList.add('points-left');
+    el.dataset.feature = feature.index;
+    el.style.setProperty('--col', col);
+    el.style.setProperty('--row', lane);
+    el.style.setProperty('--cols', width);
+    el.style.setProperty('--fill', feature.color);
+    el.style.setProperty('--ink', feature.ink);
+    el.title = `${feature.label} · ${feature.type} · `
+      + `${bp(feature.display_start)}..${bp(feature.display_end)}`
+      + ' · double-click for details';
+    const bar = document.createElement('span');
+    bar.className = 'seq-bar';
+    el.append(bar);
+    const name = document.createElement('span');
+    name.className = inside ? 'seq-name' : 'seq-name beside';
+    name.textContent = feature.label;
+    el.append(name);
+    box.append(el);
+  }
+  box.style.setProperty('--rows', lanes.length);
+  return box;
+}
+
+/** Wrap each line of bases with the cut sites and features that fall on it. */
+function annotateSequence(holder, record, sites) {
+  const n = record.length;
+  const lines = [...holder.querySelectorAll('.seq-line')];
+  if (!lines.length) return;
+  const width = lines.length > 1 ? Number(lines[1].dataset.start) : n;
+  const above = lines.map(() => []);
+  const below = lines.map(() => []);
+
+  for (const site of sites) {
+    // A linear molecule can be cut after its last base: that bond is the
+    // end of the last line, not the start of one that is not there.
+    const line = Math.min(Math.floor(site.position / width), lines.length - 1);
+    above[line].push({ ...site, at: site.position - line * width });
+  }
+  for (const feature of record.features) {
+    // start >= end runs through the origin: two stretches of bases.
+    const spans = feature.start < feature.end
+      ? [[feature.start, feature.end]]
+      : [[feature.start, n], [0, feature.end]].filter(([a, b]) => a < b);
+    spans.forEach(([start, end], k) => {
+      for (let line = Math.floor(start / width); line * width < end; line++) {
+        const base = line * width;
+        below[line].push({
+          feature,
+          from: Math.max(start - base, 0),
+          to: Math.min(end - base, width),
+          first: k === 0 && start >= base,
+          last: k === spans.length - 1 && end <= base + width,
+        });
+      }
+    });
+  }
+  lines.forEach((line, i) => {
+    if (above[i].length) line.before(seqSiteRow(above[i]));
+    if (below[i].length) {
+      below[i].sort((a, b) => a.from - b.from || b.to - a.to);
+      line.after(seqFeatureRow(below[i]));
+    }
+  });
+}
+
+/* The same gestures as on the map: click a feature to select it,
+ * double-click a feature or an enzyme for its details. */
+function wireSequenceAnnotations(holder) {
+  holder.addEventListener('click', (event) => {
+    const part = event.target.closest('.seq-feat');
+    if (part && event.detail < 2) selectFeature(Number(part.dataset.feature));
+  });
+  holder.addEventListener('dblclick', (event) => {
+    const part = event.target.closest('.seq-feat');
+    const site = event.target.closest('.seq-site');
+    if (part) openFeatureDialog(Number(part.dataset.feature));
+    if (site) openEnzymeDialog(site.dataset.enzyme, site.dataset.site);
+  });
+}
+
+async function renderSequence(ticket) {
+  // Every cut of the ticked enzymes, not only the single cutters the map
+  // is limited to: down here there is room, and a second site matters.
+  const [data, cuts] = await Promise.all([
+    getJSON('/api/sequence'), getJSON(`/api/sites?${enzymeQuery()}`),
+  ]);
+  if (ticket !== viewTicket) return;
   const holder = $('sequence-holder');
   holder.innerHTML = '';
 
   // No separate "covered" set any more: a selected feature sets the
   // selection, and the selection is what gets drawn.  Two highlights that
   // could disagree were one highlight too many.
-  holder.append(sequenceBlock(data.bases));
+  // Kept so a resize can re-lay the same bases out at a new width
+  // without going back to the server: nothing about the molecule has
+  // changed, only how much of it fits on a line.
+  holder._seqData = { bases: data.bases, sites: cuts.sites };
+  layoutSequence(holder);
+  if (state.scrollTo !== null) {
+    holder.scrollTop = state.scrollTo;
+    state.scrollTo = null;
+  }
   if (!holder.dataset.wired) {
     holder.tabIndex = 0;
     wireSequenceSelection(holder);
     wireSequenceKeys(holder);
+    wireSequenceAnnotations(holder);
+    wireSequenceWidth(holder);
     holder.dataset.wired = '1';
   }
   renderSelection();
+}
+
+/** Draw the cached bases at whatever width the holder is now. */
+function layoutSequence(holder) {
+  const data = holder._seqData;
+  if (!data) return;
+  const width = seqLineWidth(holder);
+  holder.dataset.seqWidth = String(width);
+  holder.innerHTML = '';
+  holder.append(sequenceBlock(data.bases, { width }));
+  annotateSequence(holder, state.record, data.sites);
+}
+
+/** Re-lay the sequence out when the panel it lives in changes size.
+ *
+ * Watching the holder rather than the window catches the panel toggles
+ * and the dragged splitter too, which a window listener does not. The
+ * width is rounded to whole groups, so most pixels of movement change
+ * nothing and are dropped before any work happens.
+ */
+function wireSequenceWidth(holder) {
+  if (typeof ResizeObserver !== 'function') return;
+  let pending = null;
+  const observer = new ResizeObserver(() => {
+    if (holder.hidden || !holder._seqData) return;
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      if (holder.hidden || !holder._seqData) return;
+      if (seqLineWidth(holder) === Number(holder.dataset.seqWidth)) return;
+      // Hold the reader's place: re-flowing to a wider line moves every
+      // base, and scrolling them back to the top would lose it.
+      const anchor = firstVisibleBase(holder);
+      layoutSequence(holder);
+      renderSelection();
+      scrollBaseIntoView(holder, anchor);
+    }, 120);
+  });
+  observer.observe(holder);
+}
+
+/* Both of these work in rectangles rather than offsetTop: the lines sit
+ * inside the holder but offsetTop is measured from the nearest positioned
+ * ancestor, which is not the holder, so mixing it with scrollTop scrolls
+ * to the wrong place. */
+
+/** Where a line sits inside the holder's scrollable content. */
+function lineOffset(holder, line) {
+  return line.getBoundingClientRect().top
+    - holder.getBoundingClientRect().top + holder.scrollTop;
+}
+
+/** The index of the first base currently on screen, or 0. */
+function firstVisibleBase(holder) {
+  const top = holder.scrollTop;
+  for (const line of holder.querySelectorAll('.seq-line')) {
+    if (lineOffset(holder, line) + line.offsetHeight > top) {
+      return Number(line.dataset.start) || 0;
+    }
+  }
+  return 0;
+}
+
+/** Put the line holding ``base`` at the top of the holder. */
+function scrollBaseIntoView(holder, base) {
+  for (const line of holder.querySelectorAll('.seq-line')) {
+    const start = Number(line.dataset.start);
+    const width = Number(holder.dataset.seqWidth) || 60;
+    if (start + width > base) {
+      holder.scrollTop = lineOffset(holder, line);
+      return;
+    }
+  }
 }
 
 /* ── right panel ──────────────────────────────────────────────── */
@@ -863,8 +1580,10 @@ function renderFeatureList() {
     pos.textContent = `${bp(feature.display_start)}–${bp(feature.display_end)}`;
     li.append(pos);
 
-    li.title = 'Double-click for this feature’s sequence';
-    li.addEventListener('click', () => selectFeature(index));
+    li.title = 'Double-click for this feature’s details and sequence';
+    li.addEventListener('click', (event) => {
+      if (event.detail < 2) selectFeature(index);
+    });
     li.addEventListener('dblclick', () => openFeatureDialog(index));
     list.append(li);
   });
@@ -896,14 +1615,19 @@ function selectFeature(index) {
   }
   highlightSelection();
   syncMenuState();
-  for (const li of $('feature-list').children) {
-    li.classList.toggle('selected', Number(li.dataset.index) === state.selectedFeature);
-  }
+  markSelectedFeature();
   renderSelection();
 }
 
+function markSelectedFeature() {
+  for (const li of $('feature-list').children) {
+    li.classList.toggle('selected', Number(li.dataset.index) === state.selectedFeature);
+  }
+}
+
 function highlightSelection() {
-  for (const path of $('map-holder').querySelectorAll('.feature')) {
+  for (const path of document.querySelectorAll(
+    '#map-holder .feature, #sequence-holder .seq-feat')) {
     path.classList.toggle(
       'selected', Number(path.dataset.feature) === state.selectedFeature,
     );
@@ -933,9 +1657,22 @@ async function openFeatureDialog(index) {
       ['Position', `${bp(f.display_start)}–${bp(f.display_end)}`],
       ['Strand', STRAND_WORD[f.strand] || '—'],
     ];
-    for (const key of ['gene', 'product', 'note']) {
-      const values = f.qualifiers && f.qualifiers[key];
-      if (values && values.length) rows.push([key, values.join('; ')]);
+    if (f.translation) {
+      rows.push(['Protein', `${bp(f.translation.replace(/\*$/, '').length)} aa`]);
+    }
+    // Everything the file says about the feature, the usual fields first.
+    // Left out: what the dialog already shows, and drawing instructions
+    // other programs store as if they were annotation.
+    const qualifiers = f.qualifiers || {};
+    const first = ['gene', 'product', 'note'];
+    // _html_note and friends are SnapGene's styled copy of a value that
+    // is already in this list; shown, they print the same sentence again
+    // wrapped in markup. The plain one is what the file means.
+    const rest = Object.keys(qualifiers).filter((key) => !first.includes(key)
+      && !/^(label|translation|color|ApEinfo_.*|_html_.*)$/i.test(key));
+    for (const key of [...first, ...rest]) {
+      const values = (qualifiers[key] || []).filter(Boolean);
+      if (values.length) rows.push([key.replace(/_/g, ' '), values.join('; ')]);
     }
     $('fd-meta').innerHTML = rows
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
@@ -962,15 +1699,17 @@ async function openFeatureDialog(index) {
       f.strand === -1 ? 'Sequence (feature direction)' : 'Sequence';
     const seq = $('fd-seq');
     seq.innerHTML = '';
-    seq.append(sequenceBlock(f.bases));
+    seq.append(sequenceBlock(f.bases, { width: seqLineWidth(seq) }));
 
     const protein = f.translation || '';
     $('fd-protein-section').hidden = !protein;
     if (protein) {
       const holder = $('fd-protein');
       holder.innerHTML = '';
-      holder.append(sequenceBlock(protein));
+      holder.append(sequenceBlock(protein, { width: seqLineWidth(holder) }));
     }
+
+    fillFeatureForm(f);
 
     dialog.dataset.bases = f.bases;
     dialog.dataset.protein = protein;
@@ -979,6 +1718,253 @@ async function openFeatureDialog(index) {
   } catch (err) {
     toast(err.message);
   }
+}
+
+/* ── editing a feature from its dialog ────────────────────────── */
+
+/* The form is a view of one feature, in the same sense as the edit and
+ * mutagenesis forms: it is filled from the record and sends a request,
+ * and nothing is believed until the server answers. Every change goes
+ * through /api/edit, so it joins the undo history and reports what it
+ * cost -- retyping a CDS as a promoter drops a stored translation, and
+ * that has to be said out loud, not done quietly. */
+
+//: The feature the form is showing, and the values it was filled with.
+let featureForm = null;
+
+const FD_FIELDS = ['fd-label', 'fd-type', 'fd-strand', 'fd-start', 'fd-end',
+  'fd-color', 'fd-color-auto', 'fd-note-text'];
+
+function readFeatureForm() {
+  return {
+    label: $('fd-label').value.trim(),
+    type: $('fd-type').value,
+    strand: Number($('fd-strand').value),
+    start: Number($('fd-start').value),
+    end: Number($('fd-end').value),
+    color: $('fd-color-auto').checked ? '' : $('fd-color').value,
+    note: $('fd-note-text').value.trim(),
+  };
+}
+
+function fillFeatureForm(f) {
+  const auto = !f.stored_color;
+  const types = f.types || [];
+  const select = $('fd-type');
+  select.innerHTML = '';
+  // A type the file uses but the list does not offer -- they exist, and
+  // the menu must not silently retype the feature on the way past.
+  const known = types.some((t) => t.type === f.type);
+  for (const t of known ? types : [{ type: f.type, label: f.type }, ...types]) {
+    const option = document.createElement('option');
+    option.value = t.type;
+    option.textContent = t.label;
+    select.append(option);
+  }
+  select.value = f.type;
+  $('fd-label').value = f.label === f.type ? '' : f.label;
+  $('fd-strand').value = String(f.strand);
+  $('fd-start').value = f.display_start;
+  $('fd-end').value = f.display_end;
+  // The bound comes with the feature rather than from the page: the
+  // dialog is then filled from one answer, and cannot offer a span the
+  // molecule it is describing does not have.
+  $('fd-start').max = f.molecule_length;
+  $('fd-end').max = f.molecule_length;
+  $('fd-note-text').value = f.note || '';
+  $('fd-color-auto').checked = auto;
+  $('fd-color').value = auto ? typeColorOf(types, f.type) : expandHex(f.stored_color);
+  $('fd-form-error').hidden = true;
+  featureForm = { index: f.index, types, wraps: f.wraps_origin };
+  featureForm.was = readFeatureForm();
+  syncFeatureForm();
+}
+
+/** The colour the renderer would give this type, for the swatch. */
+function typeColorOf(types, type) {
+  const found = (types || []).find((t) => t.type === type);
+  return (found && found.color) || '#9aa0a6';
+}
+
+/** #abc as #aabbcc: <input type="color"> accepts only the long form. */
+function expandHex(value) {
+  const code = String(value || '').replace('#', '');
+  if (code.length === 3) return '#' + [...code].map((c) => c + c).join('');
+  return /^[0-9a-f]{6}$/i.test(code) ? `#${code}` : '#9aa0a6';
+}
+
+function syncFeatureForm() {
+  if (!featureForm) return;
+  const now = readFeatureForm();
+  const changed = FD_FIELDS.length
+    && JSON.stringify(now) !== JSON.stringify(featureForm.was);
+  $('fd-apply').disabled = !changed;
+  $('fd-revert').disabled = !changed;
+  // With the type's own colour chosen, the swatch follows the menu, so
+  // it shows what picking that type would actually do.
+  $('fd-color').disabled = $('fd-color-auto').checked;
+  if ($('fd-color-auto').checked) {
+    $('fd-color').value = typeColorOf(featureForm.types, now.type);
+  }
+}
+
+async function applyFeatureForm() {
+  if (!featureForm) return;
+  const now = readFeatureForm();
+  const index = featureForm.index;
+  const error = $('fd-form-error');
+  $('fd-apply').disabled = true;
+  await queueEdit(async () => {
+    try {
+      const data = await postJSON('/api/edit', {
+        op: 'feature',
+        index,
+        label: now.label,
+        type: now.type,
+        strand: now.strand,
+        color: now.color,
+        note: now.note,
+        // The form is 1-based and inclusive, like the rest of the page;
+        // the engine is 0-based half-open. One conversion, here.
+        start: now.start - 1,
+        end: now.end,
+      });
+      state.canUndo = data.can_undo;
+      adoptRecord(data.record);
+      recordEdit(data);
+      renderEditWarnings();
+      error.hidden = true;
+      // Re-read the feature: its length, sequence, colour and warnings
+      // are all the server's to state, not this form's to assume.
+      await openFeatureDialog(index);
+      toast(data.warnings.length
+        ? `Updated, with ${data.warnings.length} note`
+          + `${data.warnings.length === 1 ? '' : 's'} below.`
+        : 'Updated. Ctrl Z undoes it.');
+    } catch (err) {
+      // Beside the field that caused it, not in a toast that slides away
+      // while the person is still looking at the form.
+      if (err.message) {
+        error.textContent = err.message;
+        error.hidden = false;
+      }
+      syncFeatureForm();
+    }
+  });
+}
+
+async function removeFeature() {
+  if (!featureForm) return;
+  const index = featureForm.index;
+  await queueEdit(async () => {
+    try {
+      const data = await postJSON('/api/edit', { op: 'delete_feature', index });
+      state.canUndo = data.can_undo;
+      $('feature-dialog').close();
+      state.selectedFeature = null;
+      adoptRecord(data.record);
+      recordEdit(data);
+      renderEditWarnings();
+      toast('Annotation removed. Ctrl Z undoes it; the bases are untouched.');
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+function wireFeatureForm() {
+  const form = $('fd-form');
+  form.addEventListener('input', syncFeatureForm);
+  form.addEventListener('change', syncFeatureForm);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyFeatureForm();
+  });
+  $('fd-revert').addEventListener('click', () => {
+    if (featureForm) openFeatureDialog(featureForm.index);
+  });
+  $('fd-remove').addEventListener('click', removeFeature);
+}
+
+/* ── save, discard or cancel ──────────────────────────────────── */
+
+/* Closing an edited molecule is the one place this app can lose work, so
+ * it asks a question with three answers rather than a yes/no that treats
+ * "I did not mean to click that" and "throw it away" as the same thing. */
+
+function askToSave(title, body) {
+  const dialog = $('save-dialog');
+  $('sv-title').textContent = title;
+  $('sv-body').textContent = body;
+  return new Promise((resolve) => {
+    const answer = (verdict) => () => { dialog.close(verdict); };
+    const buttons = [['sv-save', 'save'], ['sv-discard', 'discard'],
+      ['sv-cancel', 'cancel']];
+    const wired = buttons.map(([id, verdict]) => {
+      const handler = answer(verdict);
+      $(id).addEventListener('click', handler);
+      return [id, handler];
+    });
+    dialog.addEventListener('close', () => {
+      for (const [id, handler] of wired) {
+        $(id).removeEventListener('click', handler);
+      }
+      // Escape closes with no value, and that means cancel: the safe
+      // answer is always the one that keeps the work.
+      resolve(dialog.returnValue || 'cancel');
+    }, { once: true });
+    dialog.returnValue = '';
+    dialog.showModal();
+  });
+}
+
+/** Write one molecule to a GenBank file. True once the bytes are out. */
+async function saveMolecule(key, name) {
+  try {
+    const response = await fetch(`/api/export/genbank?mol=${key}`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || response.statusText);
+    }
+    // Fetched rather than linked, so that the save is known to have
+    // happened before the molecule it saved is closed.
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${name || 'sequence'}.gb`;
+    // In the document, not detached: a detached link is ignored outright
+    // by some browsers, and this one has to be known to have happened.
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // Not revoked on the next line: the browser has only been handed the
+    // URL, and pulling it away before it reads it saves an empty file.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    toast(`Saved ${link.download} to your downloads.`);
+    return true;
+  } catch (err) {
+    toast(`Could not save: ${err.message}`);
+    return false;
+  }
+}
+
+/** Ask about any edited molecule among these, and carry out the answer.
+ *  Returns false only when the close should not go ahead. */
+async function settleEdits(molecules) {
+  const edited = molecules.filter((m) => m.edited);
+  if (!edited.length) return true;
+  const names = edited.map((m) => m.name).join(', ');
+  const verdict = await askToSave(
+    edited.length === 1 ? `Save ${edited[0].name}?` : 'Save your changes?',
+    edited.length === 1
+      ? `${edited[0].name} has been edited since it was last saved.`
+      : `${names} have been edited since they were last saved.`);
+  if (verdict === 'cancel') return false;
+  if (verdict === 'discard') return true;
+  for (const m of edited) {
+    if (!await saveMolecule(m.key, m.name)) return false;
+  }
+  return true;
 }
 
 function escapeHtml(value) {
@@ -1015,20 +2001,72 @@ async function copyText(text, what) {
 /* Drag the map to turn it, so a feature can be brought to the top for a
  * figure. Two things make this behave:
  *
- * During the drag the browser spins the finished SVG with a CSS
- * transform -- instant, and no work per frame. On release the map is
- * re-rendered at the new angle, which re-runs the label layout: the
- * names come back horizontal and still clear of each other, which
+ * While it is moving the browser spins the finished drawing -- instant,
+ * and no work per frame -- and only the group holding the molecule and
+ * its annotation, so the name in the middle stays put. Once it stops the
+ * map is re-rendered at the new angle, which re-runs the label layout:
+ * the names come back horizontal and still clear of each other, which
  * spinning the picture alone would not give.
+ *
+ * The wheel does the same thing without a button held down.
  *
  * A drag that starts on a feature must not also count as a click on it,
  * so the click that follows a real drag is swallowed.
  */
 const ROTATE_THRESHOLD = 2;         // degrees before it counts as a drag
 
+const WHEEL_DEGREES = 0.1;          // per pixel of scroll; a notch is ~100
+const WHEEL_SETTLE_MS = 180;        // quiet time before the labels re-lay
+
+/* The renderer fits the canvas to the labels, which stack differently at
+ * every angle, so a turned map would also zoom a little each time it
+ * settled. While it is the same map being turned the frame only ever
+ * grows; anything else -- another molecule, other enzymes -- refits it. */
+const frame = { of: null, w: 0, h: 0 };
+
+function steadyFrame(svg) {
+  const { width, height } = svg.viewBox.baseVal;
+  const of = [state.key, state.record.name, state.record.length,
+    state.record.features.length, enzymeQuery(),
+    state.showOrfs ? state.orfConfidence : ''].join('|');
+  if (frame.of !== of) Object.assign(frame, { of, w: 0, h: 0 });
+  const w = frame.w = Math.max(frame.w, width);
+  const h = frame.h = Math.max(frame.h, height);
+  svg.setAttribute('viewBox', `${-w / 2} ${-h / 2} ${w} ${h}`);
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+}
+
+/** Show the drawn map as if it had been rendered at this angle. */
+function spinTo(degrees) {
+  const svg = $('map-holder').querySelector('svg[data-backbone]');
+  const turning = svg && svg.querySelector('.map-turns');
+  if (!turning) return;
+  const by = degrees - Number(svg.dataset.rotation);
+  if (by) turning.setAttribute('transform', `rotate(${by.toFixed(2)})`);
+  else turning.removeAttribute('transform');
+}
+
+function wireWheelRotation() {
+  let settle = null;
+  $('map-holder').addEventListener('wheel', (event) => {
+    // Ctrl+wheel is the browser's own zoom, and stays that.
+    if (event.ctrlKey || !event.deltaY || state.view !== 'circular') return;
+    if (!event.currentTarget.querySelector('svg[data-backbone]')) return;
+    event.preventDefault();
+    if (event.buttons & 1) return;  // already being turned by hand
+    // Some browsers report lines or pages rather than pixels.
+    const pixels = event.deltaY * ([1, 33, 100][event.deltaMode] || 1);
+    state.rotation += Math.max(-30, Math.min(30, pixels * WHEEL_DEGREES));
+    spinTo(state.rotation);
+    clearTimeout(settle);
+    settle = setTimeout(() => setRotation(state.rotation), WHEEL_SETTLE_MS);
+  }, { passive: false });
+}
+
 function wireRotation() {
   const holder = $('map-holder');
-  let origin = null;                // {cx, cy, startAngle, startRotation}
+  let origin = null;                // {cx, cy, from, was}
   let turned = 0;
 
   const angleAt = (event, cx, cy) =>
@@ -1042,22 +2080,28 @@ function wireRotation() {
     const box = svg.getBoundingClientRect();
     const cx = box.left + box.width / 2;
     const cy = box.top + box.height / 2;
-    origin = { cx, cy, from: angleAt(event, cx, cy), was: state.rotation, svg };
+    origin = { cx, cy, from: angleAt(event, cx, cy), was: state.rotation };
     turned = 0;
-    holder.setPointerCapture(event.pointerId);
   });
 
   holder.addEventListener('pointermove', (event) => {
     if (!origin) return;
+    if (!(event.buttons & 1)) { origin = null; return; }  // released elsewhere
     turned = angleAt(event, origin.cx, origin.cy) - origin.from;
     if (Math.abs(turned) < ROTATE_THRESHOLD) return;
+    // Captured only once it is a drag. Capturing on the press sends the
+    // click and dblclick to the holder instead of the feature or label
+    // under the pointer, and nothing on the map can be clicked.
+    if (!holder.hasPointerCapture(event.pointerId)) {
+      holder.setPointerCapture(event.pointerId);
+    }
     holder.classList.add('rotating');
-    origin.svg.style.transform = `rotate(${turned}deg)`;
+    spinTo(origin.was + turned);
   });
 
   const finish = async (event) => {
     if (!origin) return;
-    const { was, svg } = origin;
+    const { was } = origin;
     const moved = Math.abs(turned) >= ROTATE_THRESHOLD;
     origin = null;
     holder.classList.remove('rotating');
@@ -1068,7 +2112,6 @@ function wireRotation() {
     // The drag was a rotation, not a click on whatever is under the cursor.
     holder.addEventListener('click', (e) => e.stopPropagation(),
       { capture: true, once: true });
-    svg.style.transform = '';
     setRotation(was + turned);
   };
   holder.addEventListener('pointerup', finish);
@@ -1277,13 +2320,16 @@ function wireMenus() {
 /** Enable only what the current state can actually do. */
 function syncMenuState() {
   const open = state.record !== null;
+  // The ORF chip lives on the map bar rather than in a menu, but it
+  // becomes usable at the same moment everything else does.
+  syncOrfToggle();
   const picked = state.selectedFeature !== null;
   const enable = {
     'btn-export': open, 'btn-export-fasta': open, 'btn-orfs': open,
     'btn-edit': open, 'btn-mutagenesis': open,
     'mi-set-origin': open && state.record.circular,
     'mi-flip': open, 'mi-undo': state.canUndo,
-    'btn-traces': open, 'btn-close': open,
+    'btn-traces': open, 'btn-close': open, 'btn-close-all': open,
     'btn-pcr': open, 'btn-fragments': open, 'btn-ligate': open,
     'btn-goldengate': open, 'btn-gibson': open,
     'btn-annotate': open, 'btn-design': open,
@@ -1313,13 +2359,17 @@ function applyPanels() {
   syncMenuState();
 }
 
+function markView() {
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.classList.toggle('active', tab.dataset.view === state.view);
+  }
+}
+
 async function setView(view) {
   if (view === state.view) return;
   const previous = state.view;
   state.view = view;
-  for (const tab of document.querySelectorAll('.tab')) {
-    tab.classList.toggle('active', tab.dataset.view === view);
-  }
+  markView();
   syncMenuState();
   saveUiState();
   if ((previous === 'circular' && view === 'linear')
@@ -1368,6 +2418,9 @@ function saveUiState() {
       enzymes: [...state.selected],
       buyableOnly: state.buyableOnly,
       tool: state.tool,
+      dnaSource: state.dnaSource,
+      showOrfs: state.showOrfs,
+      orfConfidence: state.orfConfidence,
     }));
   } catch (err) {
     /* private browsing, or storage full: the app works without it */
@@ -1380,6 +2433,11 @@ function restoreUiState() {
   if (Array.isArray(saved.enzymes)) state.selected = new Set(saved.enzymes);
   if (saved.panels) Object.assign(state.panels, saved.panels);
   if (Number.isFinite(saved.rotation)) state.rotation = saved.rotation;
+  if (typeof saved.dnaSource === 'string') state.dnaSource = saved.dnaSource;
+  if (typeof saved.showOrfs === 'boolean') state.showOrfs = saved.showOrfs;
+  if (['high', 'medium', 'low'].includes(saved.orfConfidence)) {
+    state.orfConfidence = saved.orfConfidence;
+  }
   if (typeof saved.buyableOnly === 'boolean') {
     state.buyableOnly = saved.buyableOnly;
     const chip = $('chip-buyable');
@@ -1394,9 +2452,7 @@ function restoreUiState() {
   if (saved.tool && TOOL_TITLES[saved.tool]) state.tool = saved.tool;
   if (['circular', 'linear', 'sequence'].includes(saved.view)) {
     state.view = saved.view;
-    for (const tab of document.querySelectorAll('.tab')) {
-      tab.classList.toggle('active', tab.dataset.view === state.view);
-    }
+    markView();
   }
 }
 
@@ -1409,24 +2465,40 @@ async function restoreRecord() {
     // noise that teaches people to ignore the console.
     const about = await getJSON('/api/about');
     if (!about.open) return;
-    adoptRecord(await getJSON('/api/record'));
+    enterTab(await getJSON('/api/record'), { rotation: state.rotation });
   } catch (err) {
     // Nothing open, or the server went away between the two calls.
   }
 }
 
-async function closeRecord() {
-  try {
-    await postJSON('/api/close', {});
-  } catch (err) {
-    toast(err.message);
-    return;
-  }
+async function closeAll() {
+  flushTyping();
+  await queueStep(async () => {
+    try {
+      const { molecules } = await getJSON('/api/molecules');
+      if (!await settleEdits(molecules)) return;
+      await postJSON('/api/close', {});
+      showNothingOpen();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+/** The last tab has gone: back to the start screen. */
+function showNothingOpen() {
+  state.key = null;
   state.record = null;
+  state.selection = null;
   state.selectedFeature = null;
+  state.canUndo = false;
   state.counts = {};
+  tabViews.clear();
+  viewTicket++;                       // a map still on its way is not wanted
+  clearEditLog();
   $('record-title').textContent = '';
   $('map-holder').innerHTML = '';
+  $('sequence-holder').innerHTML = '';
   showStart();
   $('summary').innerHTML = '';
   $('feature-list').innerHTML = '';
@@ -1436,6 +2508,7 @@ async function closeRecord() {
   $('primer-results').innerHTML = '';
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   renderEnzymes();
+  renderTabs();
   syncMenuState();
 }
 
@@ -1732,8 +2805,12 @@ function renderMutagenesis(data) {
 /* ── open reading frames ──────────────────────────────────────── */
 
 function orfQueryFromForm() {
+  // A blank length means "whatever this molecule's own base composition
+  // says is believable" rather than a number typed once and then carried
+  // from plasmid to plasmid.
+  const raw = $('orf-min-aa').value.trim();
   return {
-    min_aa: Math.max(1, Number($('orf-min-aa').value) || 50),
+    min_aa: raw === '' ? 'auto' : Math.max(1, Number(raw) || 50),
     alt_starts: $('orf-alt-starts').checked,
   };
 }
@@ -1746,13 +2823,51 @@ async function findOrfs() {
     const data = await getJSON(
       `/api/orfs?min_aa=${query.min_aa}&alt_starts=${query.alt_starts ? 1 : 0}`);
     // Remember what was asked, because keeping an ORF identifies it by its
-    // place in the list this query produced.
-    state.orfQuery = query;
+    // place in the list this query produced.  The resolved threshold goes
+    // in rather than the word "auto": the two agree today, and pinning the
+    // number means they cannot drift apart between the two requests.
+    state.orfQuery = { ...query, min_aa: data.min_aa };
     renderOrfs(data);
   } catch (err) {
     holder.innerHTML = '';
     toast(err.message);
   }
+}
+
+/* How much a predicted ORF has going for it, as one word.  Length alone
+ * does not separate a gene from a long stretch of chance, so the grade
+ * carries the reasons with it and the row shows them. */
+function orfGrade(orf) {
+  const why = (orf.reasons || []).join(' · ');
+  return `<span class="orf-grade ${orf.confidence}"
+                title="${escapeHtml(why || 'length only')}"
+          >${orf.confidence}</span>`;
+}
+
+/* The evidence behind the grade, spelled out: the signals a ribosome
+ * would need to find this start, and whether the frame runs through
+ * anything already annotated. */
+function orfEvidence(orf) {
+  const bits = [];
+  if (orf.rbs && orf.rbs !== 'none') {
+    const where = orf.rbs_spacing >= 0 ? ` ${orf.rbs_spacing} bp up` : '';
+    bits.push(`<span title="Shine-Dalgarno, ${escapeHtml(orf.rbs_motif)}${where}"
+      >${orf.rbs} RBS</span>`);
+  }
+  if (orf.kozak && orf.kozak !== 'weak') {
+    bits.push(`<span title="Kozak context ${escapeHtml(orf.kozak_context)}"
+      >${orf.kozak} Kozak</span>`);
+  }
+  for (const name of orf.in_frame_with || []) {
+    bits.push(`<span class="orf-inframe"
+      title="Reads in frame through this feature, with no stop before it"
+      >in frame with ${escapeHtml(name)}</span>`);
+  }
+  if (!orf.above_noise) {
+    bits.push('<span class="muted" title="Shorter than chance alone would'
+      + ' produce in a sequence of this base composition">below noise floor</span>');
+  }
+  return bits.length ? `<div class="orf-why">${bits.join(' · ')}</div>` : '';
 }
 
 function renderOrfs(data) {
@@ -1762,7 +2877,10 @@ function renderOrfs(data) {
     // to say which of the two it means.
     holder.innerHTML = `<p class="muted">No open reading frame of
       ${data.min_aa} aa or more${data.both_strands ? ' on either strand' : ''}.
-      Try a lower threshold.</p>`;
+      ${data.min_aa > data.noise_floor
+        ? `Chance alone explains ORFs up to ${data.noise_floor} aa in a sequence
+           of this base composition, so a lower threshold will find some.`
+        : 'Try a lower threshold.'}</p>`;
     return;
   }
 
@@ -1777,8 +2895,10 @@ function renderOrfs(data) {
     return `
       <div class="orf-row">
         <div><strong>${orf.aa_length} aa</strong>
+          ${orfGrade(orf)}
           <span class="muted">${bp(orf.display_start)}..${bp(orf.display_end)}${strand}
-          · ${orf.start_codon}${nested}${wrap}</span>${partial}</div>
+          · ${orf.start_codon}${nested}${wrap}</span>${partial}
+          ${orfEvidence(orf)}</div>
         <label class="orf-pick">
           <input type="checkbox" class="orf-check" value="${index}"
                  aria-label="Keep this ORF">
@@ -1788,9 +2908,17 @@ function renderOrfs(data) {
   }).join('');
 
   const more = data.truncated > 0
-    ? `<p class="muted">${data.truncated} shorter one${data.truncated === 1 ? '' : 's'}
+    ? `<p class="muted">${data.truncated} lower-ranked one${data.truncated === 1 ? '' : 's'}
        not shown.</p>`
     : '';
+  // Where the threshold came from, and what it is being measured against.
+  // A plasmid's own base composition decides how long a stretch has to be
+  // before chance stops explaining it: 100 aa at 30% GC, over 170 at 50%.
+  const floor = `<p class="muted orf-floor">Ranked by evidence, not length.
+    ${data.min_aa_auto
+      ? `Threshold ${data.min_aa} aa, from this molecule's base composition.`
+      : `Threshold ${data.min_aa} aa; chance alone explains ORFs up to
+         ${data.noise_floor} aa here.`}</p>`;
   // Keeping one ORF almost always means keeping several -- a frame at a
   // time, or everything over a length.  One at a time meant one round
   // trip and one re-search each, and the list jumping under the cursor.
@@ -1799,11 +2927,11 @@ function renderOrfs(data) {
       <label><input type="checkbox" id="orf-all"> All ${data.orfs.length}</label>
       <button class="btn ghost small" id="btn-keep-orfs" disabled>Keep selected</button>
     </div>` : '';
-  holder.innerHTML = bulk + rows + more;
+  holder.innerHTML = floor + bulk + rows + more;
 
   for (const button of holder.querySelectorAll('[data-keep-orf]')) {
     button.addEventListener('click',
-      () => keepOrfs([Number(button.dataset.keepOrf)]));
+      () => queueEdit(() => keepOrfs([Number(button.dataset.keepOrf)])));
   }
 
   const checks = [...holder.querySelectorAll('.orf-check')];
@@ -1829,8 +2957,8 @@ function renderOrfs(data) {
     });
   }
   if (keep) {
-    keep.addEventListener('click', () => keepOrfs(
-      checks.filter((c) => c.checked).map((c) => Number(c.value))));
+    keep.addEventListener('click', () => queueEdit(() => keepOrfs(
+      checks.filter((c) => c.checked).map((c) => Number(c.value)))));
   }
 }
 
@@ -1985,7 +3113,7 @@ async function drawTrace() {
   });
   if (trace.mark !== null) query.set('mark', trace.mark);
   try {
-    const response = await fetch(`/api/trace.svg?${query}`);
+    const response = await fetch(scoped(`/api/trace.svg?${query}`));
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || 'the trace could not be drawn');
@@ -2099,7 +3227,7 @@ function renderClones(data) {
 function init() {
   $('btn-open').addEventListener('click', () => $('file-input').click());
   $('file-input').addEventListener('change', (e) => {
-    if (e.target.files[0]) openFile(e.target.files[0]);
+    openFiles([...e.target.files]);
     e.target.value = '';
   });
 
@@ -2107,20 +3235,13 @@ function init() {
   $('trace-wider').addEventListener('click', () => zoomTrace(1.6));
   $('trace-narrower').addEventListener('click', () => zoomTrace(1 / 1.6));
 
-  $('btn-demo').addEventListener('click', async () => {
-    try {
-      state.canUndo = false;
-      state.selection = null;
-      state.selectedFeature = null;
-      clearEditLog();
-      adoptRecord(await getJSON('/api/demo'));
-    } catch (err) { toast(err.message); }
-  });
+  $('btn-demo').addEventListener('click',
+    () => openInTab(() => getJSON('/api/demo')));
 
   // Downloading from the local server keeps the file on this machine.
   function download(route, extension) {
     const a = document.createElement('a');
-    a.href = route;
+    a.href = scoped(route);
     a.download = `${state.record.name}.${extension}`;
     a.click();
   }
@@ -2130,7 +3251,7 @@ function init() {
   $('btn-export-fasta').addEventListener('click',
     () => download('/api/export/fasta', 'fasta'));
 
-  $('btn-annotate').addEventListener('click', autoAnnotate);
+  $('btn-annotate').addEventListener('click', () => queueEdit(autoAnnotate));
   $('btn-design').addEventListener('click', designPrimers);
   $('btn-orfs').addEventListener('click', findOrfs);
 
@@ -2139,16 +3260,17 @@ function init() {
   $('btn-mutagenesis').addEventListener('click', designMutagenesis);
   $('btn-edit').addEventListener('click', () => {
     const payload = editFromForm();
-    if (payload) applyEdit(payload);
+    if (payload) queueEdit(() => applyEdit(payload));
   });
-  $('mi-undo').addEventListener('click', undoEdit);
+  $('mi-undo').addEventListener('click', () => queueEdit(undoEdit));
   $('mi-flip').addEventListener('click',
-    () => applyEdit({ op: 'reverse_complement' }));
+    () => queueEdit(() => applyEdit({ op: 'reverse_complement' })));
   $('mi-set-origin').addEventListener('click', () => {
     // Renumbering is a change to the molecule's coordinates, not to the
     // view, so it goes through the same edit path as everything else and
     // can be undone the same way.
-    applyEdit({ op: 'set_origin', origin: Number($('edit-start').value) - 1 });
+    const origin = Number($('edit-start').value) - 1;
+    queueEdit(() => applyEdit({ op: 'set_origin', origin }));
   });
 
   $('btn-traces').addEventListener('click', () => $('trace-input').click());
@@ -2159,6 +3281,8 @@ function init() {
 
   const dialog = $('feature-dialog');
   $('fd-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { featureForm = null; });
+  wireFeatureForm();
   $('fd-copy').addEventListener('click',
     () => copyText(dialog.dataset.bases, 'Sequence'));
   $('fd-copy-protein').addEventListener('click',
@@ -2184,7 +3308,9 @@ function init() {
   }
 
   // -- File ---------------------------------------------------------
-  $('btn-close').addEventListener('click', closeRecord);
+  $('btn-close').addEventListener('click', () => closeTab(state.key));
+  $('btn-close-all').addEventListener('click', closeAll);
+  wireTabs();
 
   // -- Edit ---------------------------------------------------------
   $('mi-copy-seq').addEventListener('click', async () => {
@@ -2234,6 +3360,7 @@ function init() {
   syncMutagenesisForm();
   wireShortcuts();
   wireRotation();
+  wireWheelRotation();
   applyPanels();
   boot();
 }
@@ -2266,7 +3393,7 @@ function wireShortcuts() {
       1: () => setView('circular'),
       2: () => setView('linear'),
       3: () => setView('sequence'),
-      z: () => { if (state.canUndo) undoEdit(); },
+      z: () => { if (state.canUndo) queueEdit(undoEdit); },
     };
     const action = actions[event.key.toLowerCase()];
     if (!action) return;
@@ -2284,7 +3411,14 @@ async function boot() {
   } catch (err) {
     toast(err.message);
   }
+  // Before loadDnaSources, so a stored choice is the one the picker shows
+  // selected rather than being overwritten by the default.
   restoreUiState();
+  try {
+    await loadDnaSources();
+  } catch (err) {
+    toast(err.message);
+  }
   renderEnzymes();
   applyPanels();
   await restoreRecord();
@@ -2553,18 +3687,15 @@ async function openPasted() {
   button.disabled = true;
   button.textContent = 'Opening…';
   try {
-    const record = await postJSON('/api/paste/open', {
-      text: paste.text,
-      index: paste.chosen,
-      circular: paste.circular,
-    });
-    clearEditLog();
-    hideStart();
-    adoptRecord(record);
-    // A circular molecule wants the circular map; a linear one does not.
-    await setView(paste.circular ? 'circular' : 'linear');
-    await refreshAnalysis();
-    toast(`${record.name} · ${bp(record.length)} bp`);
+    const record = await openInTab(
+      () => postJSON('/api/paste/open', {
+        text: paste.text,
+        index: paste.chosen,
+        circular: paste.circular,
+      }),
+      // A circular molecule wants the circular map; a linear one does not.
+      { view: paste.circular ? 'circular' : 'linear' });
+    if (record) toast(`${record.name} · ${bp(record.length)} bp`);
   } catch (err) {
     toast(err.message);
   } finally {
@@ -2643,6 +3774,7 @@ function warnBlock(text) {
   const div = document.createElement('div');
   div.className = 'warn';
   div.textContent = text;
+  div.hidden = !text;
   return div;
 }
 
@@ -3125,6 +4257,19 @@ function wireEnzymeDialog() {
       ? { name: label.dataset.enzyme, at: label.dataset.site, when: Date.now() }
       : null;
   }, true);
+  // A name struck through on the map raises the question "why", and the
+  // map cannot hold the answer. One click gives it; double-click still
+  // opens the enzyme, so this adds a way in without taking one away.
+  holder.addEventListener('click', (event) => {
+    const label = event.target.closest && event.target.closest('.site-label');
+    if (!label || !label.dataset.methylation) return;
+    const why = (state.methylation && state.methylation.affected || []).find(
+      (hit) => hit.enzyme === label.dataset.enzyme
+        && String(hit.position - 1) === label.dataset.site);
+    toast(why ? why.reason
+      : `${label.dataset.enzyme} is ${label.dataset.methylation} here by host `
+        + 'methylation.');
+  });
   holder.addEventListener('dblclick', (event) => {
     const label = event.target.closest && event.target.closest('.site-label');
     const hit = label
@@ -3135,6 +4280,18 @@ function wireEnzymeDialog() {
     armed = null;
     openEnzymeDialog(hit.name, hit.at);
   });
+
+  // Each name in the methylation warning opens that enzyme, so the
+  // reader can get from "blocked" to the evidence in one click.
+  const warning = $('meth-warning');
+  if (warning) {
+    warning.addEventListener('click', (event) => {
+      const button = event.target.closest('.meth-enzyme');
+      if (!button) return;
+      event.preventDefault();
+      openEnzymeDialog(button.dataset.enzyme, button.dataset.site);
+    });
+  }
 
   // The enzyme list on the left answers the same question, and getting
   // there by double-click is the same gesture people already use on
@@ -3539,7 +4696,11 @@ async function runWorkbench() {
   try {
     data = await getJSON(
       `/api/workbench?key=${encodeURIComponent(key)}`
-      + names.map(n => `&enzymes=${encodeURIComponent(n)}`).join(''));
+      + names.map(n => `&enzymes=${encodeURIComponent(n)}`).join('')
+      // The source picked in the main window, not a second picker
+      // here: two pickers over one state is how they disagree.
+      + (state.dnaSource
+         ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''));
   } catch (err) {
     $('ws-fragments').textContent = String(err.message || err);
     return;
@@ -3576,11 +4737,36 @@ function renderWorkbenchFragments(d) {
   if (d.uncut) {
     const p = document.createElement('p');
     p.className = 'warn-line';
-    p.textContent =
-      `${d.enzymes.join(', ')} `
-      + `${d.enzymes.length === 1 ? 'does' : 'do'} not cut this molecule, `
-      + 'so there is nothing to run on a gel.';
+    const m = d.methylation;
+    /* "Does not cut" and "cannot cut here" are different facts, and
+       the second one is actionable: grow the plasmid in another
+       strain and the same enzyme works. Saying the first when the
+       sites are there and methylated is confidently wrong. */
+    if (m && m.site_count && !m.cutting) {
+      const systems = [...new Set((m.affected || []).map(a => a.system))]
+        .filter(Boolean);
+      p.textContent =
+        `${d.enzymes.join(', ')} ${d.enzymes.length === 1 ? 'has' : 'have'} `
+        + `${m.site_count} site${m.site_count === 1 ? '' : 's'} here, but `
+        + `${systems.length ? systems.join(' and ') + ' methylation'
+                            : 'methylation'} blocks `
+        + `${m.site_count === 1 ? 'it' : 'every one'} in `
+        + `${m.source_label}, so nothing is cut. Grown in a strain `
+        + 'without it, the digest works.';
+    } else {
+      p.textContent =
+        `${d.enzymes.join(', ')} `
+        + `${d.enzymes.length === 1 ? 'does' : 'do'} not cut this molecule, `
+        + 'so there is nothing to run on a gel.';
+    }
     box.append(p);
+
+    const blockedFoot = methylationFootnote(d.methylation);
+    if (blockedFoot) {
+      const holder = document.createElement('div');
+      holder.innerHTML = blockedFoot;
+      box.append(holder);
+    }
     return;
   }
 
@@ -3640,6 +4826,16 @@ function renderWorkbenchFragments(d) {
       + `this plasmid once, so it is linearised: one piece of `
       + `${d.fragments[0].length.toLocaleString()} bp, not circular any more.`;
     box.append(line);
+  }
+
+  /* What methylation did to this digest. The fragments above already
+     have it applied, so without this line a blocked site is an
+     invisible reason the bands came out as they did. */
+  const foot = methylationFootnote(d.methylation);
+  if (foot) {
+    const holder = document.createElement('div');
+    holder.innerHTML = foot;
+    box.append(holder);
   }
 
   const note = document.createElement('p');

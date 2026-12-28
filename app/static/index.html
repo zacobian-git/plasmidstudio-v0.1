@@ -26,7 +26,8 @@
         <li><button id="btn-export-fasta" role="menuitem" disabled>Export FASTA…</button></li>
         <li><button id="btn-traces" role="menuitem" disabled>Check clones (.ab1)…</button></li>
         <li class="sep" role="separator"></li>
-        <li><button id="btn-close" role="menuitem" disabled>Close sequence</button></li>
+        <li><button id="btn-close" role="menuitem" disabled>Close tab</button></li>
+        <li><button id="btn-close-all" role="menuitem" disabled>Close all tabs</button></li>
       </ul>
     </div>
 
@@ -96,7 +97,7 @@
     <button id="btn-about" class="menu-title">About</button>
   </nav>
 
-  <input type="file" id="file-input"
+  <input type="file" id="file-input" multiple
          accept=".dna,.gb,.gbk,.genbank,.fa,.fas,.fasta,.fna,.ffn,.seq,.txt" hidden>
   <input type="file" id="trace-input" accept=".ab1" multiple hidden>
 </header>
@@ -111,6 +112,15 @@
       <h2>Enzymes</h2>
       <span id="enzyme-count" class="muted"></span>
     </div>
+    <!-- Where the DNA came from decides which sites are methylated, and a
+         methylated site is not a site. It is a property of the tube, not of
+         the sequence, so it has to be chosen rather than worked out. -->
+    <label class="dna-source" for="dna-source">
+      <span>DNA source</span>
+      <select id="dna-source"></select>
+    </label>
+    <p id="dna-note" class="hint muted"></p>
+    <div id="meth-warning" class="meth-warning" hidden></div>
     <input id="enzyme-filter" class="filter" placeholder="Filter enzymes…">
     <div class="chip-row">
       <button class="chip" data-preset="common">Common set</button>
@@ -131,11 +141,33 @@
 
   <!-- ── centre: map ───────────────────────────────────────────── -->
   <section class="panel panel-centre">
+    <!-- One tab per open molecule; filled in by renderTabs(). -->
+    <div id="doc-bar" class="doc-bar" hidden>
+      <div id="doc-tabs" class="doc-tabs" role="tablist" aria-label="Open sequences"></div>
+      <button id="doc-new" class="doc-new" type="button"
+              title="Open another sequence in a new tab"
+              aria-label="Open another sequence in a new tab">+</button>
+    </div>
     <div class="panel-head">
       <div class="tabs">
         <button class="tab active" data-view="circular">Circular</button>
         <button class="tab" data-view="linear">Linear</button>
         <button class="tab" data-view="sequence">Sequence</button>
+      </div>
+      <!-- Predictions, so they are off until asked for and live next to
+           the view they change rather than in a menu. -->
+      <div class="orf-toggle">
+        <button id="btn-show-orfs" class="chip toggle" type="button"
+                aria-pressed="false" disabled
+                title="Draw predicted reading frames in six lanes inside the backbone">
+          Show ORFs
+        </button>
+        <select id="orf-confidence" hidden
+                title="How much evidence an ORF needs before it is drawn">
+          <option value="high">Strong evidence only</option>
+          <option value="medium" selected>Some evidence</option>
+          <option value="low">Everything found</option>
+        </select>
       </div>
       <span id="record-title" class="muted"></span>
     </div>
@@ -369,8 +401,9 @@
 
       <section class="tool-pane" data-tool="orfs" hidden>
         <div class="tool-form">
-          <label>at least <input id="orf-min-aa" type="number" min="1" value="50"
-                                 style="width:4.5em"> aa</label>
+          <label title="Leave blank to use this molecule's own noise floor">
+            at least <input id="orf-min-aa" type="number" min="1"
+                            placeholder="auto" style="width:4.5em"> aa</label>
           <label title="GTG and TTG initiate in bacteria, but most hits are noise">
             <input id="orf-alt-starts" type="checkbox"> GTG/TTG too</label>
           <button id="btn-orfs" class="btn ghost small" disabled>Find</button>
@@ -427,6 +460,55 @@
   <dl id="fd-meta" class="fd-meta"></dl>
   <div id="fd-note" class="fd-note" hidden></div>
 
+  <!-- Editing the annotation, not the sequence: every field here changes
+       what the feature says about these bases, never the bases. -->
+  <section class="fd-section">
+    <div class="fd-section-head">
+      <h3>Edit this feature</h3>
+      <button id="fd-remove" class="btn ghost small danger" type="button">
+        Remove annotation</button>
+    </div>
+    <form id="fd-form" class="fd-form">
+      <label class="fd-field fd-wide">Name
+        <input id="fd-label" type="text" maxlength="120" autocomplete="off">
+      </label>
+      <label class="fd-field">Type
+        <select id="fd-type"></select>
+      </label>
+      <label class="fd-field">Orientation
+        <select id="fd-strand">
+          <option value="1">Forward →</option>
+          <option value="-1">Reverse ←</option>
+          <option value="0">No direction</option>
+        </select>
+      </label>
+      <label class="fd-field">From
+        <input id="fd-start" type="number" min="1" step="1">
+      </label>
+      <label class="fd-field">To
+        <input id="fd-end" type="number" min="1" step="1">
+      </label>
+      <div class="fd-field fd-wide">
+        <span class="fd-field-name">Colour</span>
+        <div class="fd-colour">
+          <input id="fd-color" type="color" aria-label="Feature colour">
+          <label class="fd-check"><input id="fd-color-auto" type="checkbox">
+            Use the colour for this type</label>
+        </div>
+      </div>
+      <label class="fd-field fd-wide">Note
+        <input id="fd-note-text" type="text" maxlength="400" autocomplete="off">
+      </label>
+      <p id="fd-form-error" class="fd-error" hidden></p>
+      <div class="fd-form-actions">
+        <button id="fd-revert" class="btn ghost small" type="button" disabled>
+          Undo my changes</button>
+        <button id="fd-apply" class="btn small" type="submit" disabled>
+          Apply to the map</button>
+      </div>
+    </form>
+  </section>
+
   <section class="fd-section">
     <div class="fd-section-head">
       <h3 id="fd-seq-title">Sequence</h3>
@@ -442,6 +524,27 @@
     </div>
     <div id="fd-protein" class="fd-seq"></div>
   </section>
+</dialog>
+
+<!-- Asked before an edited molecule is closed. Three answers, because
+     "are you sure?" throws away the work of whoever meant to keep it. -->
+<dialog id="save-dialog" class="feature-dialog ask-dialog">
+  <header class="fd-head">
+    <div>
+      <h2 id="sv-title">Save changes?</h2>
+      <p id="sv-sub" class="muted"></p>
+    </div>
+  </header>
+  <div class="fd-section">
+    <p id="sv-body"></p>
+    <p class="muted small">Saving writes a GenBank file through your
+      browser’s downloads. Discarding loses the edits.</p>
+  </div>
+  <div class="ask-actions">
+    <button id="sv-cancel" class="btn ghost" type="button">Cancel</button>
+    <button id="sv-discard" class="btn ghost danger" type="button">Discard</button>
+    <button id="sv-save" class="btn" type="button">Save GenBank</button>
+  </div>
 </dialog>
 
 <dialog id="about-dialog" class="feature-dialog about-dialog">

@@ -154,6 +154,26 @@ class TestCircularMolecules(unittest.TestCase):
         self.assertEqual(len(starts), len(set(starts)))
         self.assertIn((30, 1), starts)
 
+    def test_nor_when_the_length_is_not_a_whole_number_of_codons(self):
+        """The case the tidy fixture above cannot catch.
+
+        The circular scan runs over two copies so a frame can continue
+        past the origin.  When the length is not a multiple of three the
+        second copy's codon grid is offset from the first, so an ORF
+        beginning at the very start of the molecule comes round again in
+        a different frame -- the same ORF, listed twice, which would draw
+        two arcs on the map and add two features if both were kept.
+        """
+        # 182 bases: not a multiple of 3, and the ORF starts at base 0.
+        bases = ORF_DNA + SPACER + "AT"
+        self.assertEqual(len(bases) % 3, 2, "fixture must not be codon-aligned")
+        mol = DnaSeq(bases, True, "pOffset")
+
+        orfs = [o for o in find_orfs(mol, min_aa=50) if o.strand == 1]
+        spans = [(o.start, o.end) for o in orfs]
+        self.assertEqual(len(spans), len(set(spans)), f"duplicates in {spans}")
+        self.assertIn((0, 180), spans)
+
     def test_a_frame_with_no_stop_anywhere_is_left_out(self):
         """A circle has no end to run off, so there is nothing to report.
 

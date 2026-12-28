@@ -428,6 +428,138 @@ def replace(record: Record, start: int, end: int, bases: str) -> EditResult:
 
 
 # ---------------------------------------------------------------------------
+# Changing an annotation rather than the sequence
+# ---------------------------------------------------------------------------
+
+#: What :func:`update_feature` will change.  A fixed list, because the
+#: request comes from a browser: a free-form setattr would let a page
+#: write any attribute at all onto a Feature.
+FEATURE_FIELDS = ("label", "type", "strand", "color", "start", "end", "note")
+
+
+def update_feature(record: Record, index: int, **changes) -> EditResult:
+    """Change one feature's annotation, leaving every base alone.
+
+    This is an edit like any other -- it returns a new record and keeps
+    the old one intact, so it undoes the same way -- but it is the one
+    kind that cannot damage the sequence.  What it can damage is the
+    meaning of a stored ``/translation``: moving a CDS, flipping it, or
+    turning something else into a CDS all leave the submitter's protein
+    describing bases that are no longer the ones underneath.  So the
+    stored translation is dropped in exactly those cases, and said so,
+    rather than left to be displayed as the protein of a span it no
+    longer matches.
+
+    A span is checked against the molecule, not merely accepted: a
+    feature running past the end would draw as a stripe that wraps on a
+    linear map and export as a location no reader will take.
+    """
+    if not 0 <= index < len(record.features):
+        raise ValueError(f"no feature {index}")
+    unknown = set(changes) - set(FEATURE_FIELDS)
+    if unknown:
+        raise ValueError(f"cannot change {', '.join(sorted(unknown))}")
+
+    old = record.features[index]
+    seq = record.seq
+    n = len(seq)
+    start = old.start if changes.get("start") is None else int(changes["start"])
+    end = old.end if changes.get("end") is None else int(changes["end"])
+    if not (0 <= start <= n and 0 <= end <= n):
+        raise ValueError(f"a feature must lie within 1..{n}")
+    if start >= end and not seq.circular:
+        raise ValueError("a feature must end after it starts")
+    if start == end:
+        # start == end is the empty span everywhere else in the engine,
+        # and on a circle it is indistinguishable from the whole molecule.
+        raise ValueError("a feature must cover at least one base")
+
+    strand = old.strand if changes.get("strand") is None else int(changes["strand"])
+    if strand not in (-1, 0, 1):
+        raise ValueError("strand must be 1, -1 or 0")
+
+    ftype = old.type if changes.get("type") is None else str(changes["type"]).strip()
+    if not ftype:
+        raise ValueError("a feature needs a type")
+    if " " in ftype:
+        # GenBank puts the key in a fixed-width column; a space in it
+        # writes a file whose location column is the rest of the key.
+        raise ValueError("a feature type cannot contain a space")
+
+    colour = old.color if changes.get("color") is None else (
+        str(changes["color"]).strip() or None)
+    if colour is not None and not _is_hex_colour(colour):
+        raise ValueError("a colour must be written as #rrggbb")
+
+    new = _copy_feature(old, start, end)
+    new.strand = strand
+    new.type = ftype
+    new.color = colour
+    if changes.get("label") is not None:
+        label = str(changes["label"]).strip()
+        new.label = label
+        # display_label falls back to the qualifiers, so a name cleared
+        # here would come back from /gene or /product on the next draw.
+        if label:
+            new.qualifiers["label"] = [label]
+        else:
+            new.qualifiers.pop("label", None)
+    if changes.get("note") is not None:
+        note = str(changes["note"]).strip()
+        if note:
+            new.qualifiers["note"] = [note]
+        else:
+            new.qualifiers.pop("note", None)
+        new.qualifiers.pop("_html_note", None)   # the file's styled copy
+
+    warnings: list[str] = []
+    name = new.display_label or old.display_label
+    moved = (start, end) != (old.start, old.end)
+    if moved:
+        before, after = old.length(seq), new.length(seq)
+        warnings.append(
+            f"{name}: moved to {start + 1}..{end}"
+            + (f", now {after} bp" if after != before else ""))
+    if strand != old.strand:
+        warnings.append(f"{name}: now on the {_STRAND_WORD[strand]}")
+    if ftype != old.type:
+        warnings.append(f"{name}: now a {ftype}, not a {old.type}")
+    # The protein no longer describes these bases in this direction.
+    if moved or strand != old.strand or ftype != old.type:
+        _drop_stale_translation(new, warnings)
+    if new.type == "CDS" and new.length(seq) % 3:
+        warnings.append(
+            f"{name}: {new.length(seq)} bp is not a whole number of codons")
+
+    features = list(record.features)
+    features[index] = new
+    return EditResult(record=_new_record(record, seq.bases, features),
+                      warnings=warnings)
+
+
+_STRAND_WORD = {1: "plus strand", -1: "minus strand", 0: "neither strand"}
+
+
+def _is_hex_colour(value: str) -> bool:
+    return (len(value) in (4, 7) and value.startswith("#")
+            and all(c in "0123456789abcdefABCDEF" for c in value[1:]))
+
+
+def delete_feature(record: Record, index: int) -> EditResult:
+    """Remove one annotation.  The sequence is untouched."""
+    if not 0 <= index < len(record.features):
+        raise ValueError(f"no feature {index}")
+    features = list(record.features)
+    gone = features.pop(index)
+    return EditResult(
+        record=_new_record(record, record.seq.bases, features),
+        warnings=[f"{gone.display_label}: annotation removed; "
+                  "the sequence is unchanged"],
+        removed=[gone.display_label],
+    )
+
+
+# ---------------------------------------------------------------------------
 # Whole-molecule operations
 # ---------------------------------------------------------------------------
 
