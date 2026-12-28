@@ -32,7 +32,38 @@ from plasmid.enzymes import (
 from plasmid import __version__
 from plasmid import ladders
 from plasmid import neb
-from plasmid.render import CircularMap, LinearMap, feature_colors
+from plasmid.features import FEATURE_STYLES
+from plasmid.render import CircularMap, LinearMap, STYLE_COLORS, feature_colors
+
+
+#: Types offered when retyping a feature: the INSDC keys the renderer
+#: knows how to colour, each with the words a biologist would use for it.
+FEATURE_TYPES: list[dict[str, str]] = [
+    {"type": t, "style": FEATURE_STYLES.get(t, "misc"), "label": words}
+    for t, words in (
+        ("CDS", "CDS — coding sequence"),
+        ("gene", "gene"),
+        ("promoter", "promoter"),
+        ("terminator", "terminator"),
+        ("RBS", "RBS — ribosome binding site"),
+        ("enhancer", "enhancer"),
+        ("polyA_signal", "polyA signal"),
+        ("rep_origin", "origin of replication"),
+        ("oriT", "oriT — origin of transfer"),
+        ("protein_bind", "protein binding site"),
+        ("primer_bind", "primer binding site"),
+        ("sig_peptide", "signal peptide"),
+        ("LTR", "LTR — long terminal repeat"),
+        ("intron", "intron"),
+        ("misc_RNA", "RNA"),
+        ("ncRNA", "non-coding RNA"),
+        ("tRNA", "tRNA"),
+        ("rRNA", "rRNA"),
+        ("repeat_region", "repeat region"),
+        ("mobile_element", "mobile element"),
+        ("misc_feature", "other"),
+    )
+]
 
 
 def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]:
@@ -134,6 +165,14 @@ def feature_sequence_json(record: Record, index: int) -> dict[str, Any]:
     data["bases"] = bases
     data["top_strand"] = record.seq.subseq(feature.start, feature.end)
     data["gc_fraction"] = round(DnaSeq(bases).gc_fraction, 4)
+    # What the editing half of the dialog needs: the colour as stored
+    # (None means "whatever this type is drawn in"), the types on offer,
+    # and the shade each one would give, so the menu shows its effect.
+    data["stored_color"] = feature.color
+    data["molecule_length"] = len(record.seq)
+    data["types"] = [{**t, "color": STYLE_COLORS.get(t["style"], STYLE_COLORS["misc"])}
+                     for t in FEATURE_TYPES]
+    data["note"] = (feature.qualifiers.get("note") or [""])[0]
     if feature.type == "CDS":
         # A CDS whose length is not a multiple of three cannot translate
         # cleanly, and the reader should be told rather than left to count.
@@ -157,8 +196,8 @@ def record_json(record: Record) -> dict[str, Any]:
     }
 
 
-def site_json(record: Record, site) -> dict[str, Any]:
-    return {
+def site_json(record: Record, site, verdict=None) -> dict[str, Any]:
+    out = {
         "name": site.name,
         "position": site.label_position(record.seq),
         "display_position": site.label_position(record.seq) + 1,
@@ -1123,6 +1162,8 @@ EDIT_OPERATIONS: dict[str, tuple[str, ...]] = {
     "delete": ("start", "end"),
     "replace": ("start", "end", "bases"),
     "set_origin": ("origin",),
+    "feature": ("index",),
+    "delete_feature": ("index",),
     "reverse_complement": (),
 }
 
@@ -1157,6 +1198,14 @@ def apply_edit(record: Record, operation: str, params: dict[str, Any]):
                                str(params.get("bases", "")))
     if operation == "set_origin":
         return editing.set_origin(record, number("origin"))
+    if operation == "delete_feature":
+        return editing.delete_feature(record, number("index"))
+    if operation == "feature":
+        # Only the fields actually sent are changed: a dialog that shows
+        # four of them must not blank the rest by omission.
+        changes = {k: params[k] for k in editing.FEATURE_FIELDS
+                   if params.get(k) is not None}
+        return editing.update_feature(record, number("index"), **changes)
     return editing.reverse_complement_record(record)
 
 
@@ -1182,6 +1231,9 @@ def describe_edit(operation: str, payload: dict[str, Any]) -> str:
     span = f"{start:,}..{end:,}"
     if operation == "delete":
         return f"delete {span}"
+    if operation in ("feature", "delete_feature"):
+        what = "remove" if operation == "delete_feature" else "edit"
+        return f"{what} feature {payload.get('label') or payload.get('index')}"
     if operation == "replace":
         return f"replace {span} with {len(bases)}"
     return f"{operation or 'edit'} {span}"

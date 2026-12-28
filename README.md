@@ -53,6 +53,28 @@ whose name is too long for its own arc is labelled outside instead of
 having the name spill over its neighbours. The canvas is computed from the
 finished text boxes, so nothing is ever clipped.
 
+**A feature's dialog edits the feature.** Name, type, orientation,
+colour, span and note are changed there and applied to the map. It goes
+through the same `/api/edit` path as a change to the bases, so it joins
+the undo history and reports what it cost: retyping or moving a CDS
+drops a stored `/translation`, because that protein no longer describes
+the bases under it, and silently keeping it would be a wrong answer in
+the one view people trust. The sequence itself is never touched.
+
+**Closing offers save, discard or cancel.** A molecule counts as edited
+until it is written to GenBank -- which is the only export that holds
+the whole record; FASTA keeps the bases and drops every annotation, so
+it does not count as saving. Three answers rather than two, because a
+yes/no makes "I did not mean to click that" and "throw the work away"
+the same button.
+
+**One tab per molecule.** Each keeps its own undo history on the server
+and its own view, angle and selection in the page; the ticked enzymes are
+shared, so the same digest can be compared across plasmids. Every request
+names the molecule it is about (`mol=<key>`) rather than relying on which
+one is active, so an edit cannot land on another plasmid because a tab
+changed, here or in a second browser window, while it was on its way.
+
 **The sequence view carries the annotation too.** Cut sites stand above
 each line on the bond they cut, features run below it as arrows, and both
 answer to the same clicks as on the map.

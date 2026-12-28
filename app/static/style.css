@@ -395,6 +395,36 @@ table.data td.num { text-align: right; }
 }
 
 /* tabs */
+/* one tab per open molecule */
+.doc-bar {
+  display: flex; align-items: flex-end; gap: 4px; flex: none;
+  padding: 6px 8px 0;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.doc-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.doc-tab {
+  display: flex; align-items: center; flex: none;
+  max-width: 220px;
+  border: 1px solid transparent; border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+}
+.doc-tab:hover { background: var(--border); }
+.doc-tab.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+.doc-tab button { font: inherit; font-size: 12.5px; border: 0; background: none; color: inherit; cursor: pointer; }
+.doc-name { padding: 6px 2px 6px 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tab.active .doc-name { font-weight: 600; }
+.doc-tab .doc-close { padding: 1px 6px; margin-right: 4px; border-radius: 4px; }
+.doc-tab .doc-close:hover { background: var(--danger); color: #fff; }
+.doc-new {
+  font: inherit; font-size: 16px; line-height: 1; flex: none;
+  padding: 5px 9px; margin-bottom: 2px;
+  border: 0; border-radius: 6px; background: none;
+  color: var(--muted); cursor: pointer;
+}
+.doc-new:hover { background: var(--border); color: var(--text); }
+
 .tabs { display: flex; gap: 2px; }
 .tab {
   font: inherit; font-size: 12.5px;
@@ -566,6 +596,48 @@ table.data td.num { text-align: right; }
 }
 .fd-note p { margin: 0; }
 .fd-note p + p { margin-top: 4px; }
+
+.fd-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.fd-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.fd-wide { grid-column: 1 / -1; }
+.fd-field input, .fd-field select {
+  font: inherit; font-size: 13px; color: var(--text);
+  padding: 5px 7px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface);
+}
+.fd-field input:focus-visible, .fd-field select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -1px;
+}
+.fd-colour { display: flex; align-items: center; gap: 10px; }
+.fd-colour input[type="color"] {
+  width: 44px; height: 28px; padding: 1px; cursor: pointer;
+}
+.fd-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
+.fd-check input { width: auto; }
+.fd-form-actions {
+  grid-column: 1 / -1;
+  display: flex; justify-content: flex-end; align-items: center; gap: 8px;
+}
+.fd-error {
+  grid-column: 1 / -1; margin: 0;
+  font-size: 12px; color: var(--danger);
+}
+.btn.danger { color: var(--danger); border-color: var(--border); }
+.btn.ghost.danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+
+/* the save / discard / cancel question */
+.ask-dialog { width: min(460px, 92vw); }
+.ask-dialog .fd-head { border-bottom: 0; padding-bottom: 0; }
+.ask-dialog .fd-section p { margin: 0 0 8px; font-size: 13px; }
+.ask-actions {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: 0 18px 18px;
+}
 
 .fd-section { padding: 10px 18px 18px; }
 .fd-section-head {
@@ -1030,7 +1102,8 @@ details.section > summary:focus-visible {
 
 .layout.empty-state .panel-left,
 .layout.empty-state .panel-right,
-.layout.empty-state .tabs { display: none; }
+.layout.empty-state .tabs,
+.layout.empty-state #record-title { display: none; }
 
 .layout.empty-state .panel-centre { grid-column: 1 / -1; }
 

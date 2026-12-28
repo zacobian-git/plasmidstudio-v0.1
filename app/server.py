@@ -69,6 +69,13 @@ class OpenMolecule:
     #: Traces from the last clone check on this molecule, so a
     #: chromatogram can be drawn without uploading the file again.
     traces: list[Trace] = field(default_factory=list)
+    #: Counts every change to this molecule, including an undo -- which
+    #: is a change like any other, so going back to the saved record
+    #: still reads as edited.  Erring that way is the safe direction:
+    #: the question it answers is whether to warn before closing.
+    revision: int = 0
+    #: The revision last written to a GenBank file.
+    saved: int = 0
 
     @property
     def label(self) -> str:
@@ -93,11 +100,31 @@ class Session:
         self._active: int = -1
         self._next_key: int = 1
         self._lock = threading.Lock()
+        self._request = threading.local()
 
     # -- what the active molecule is -------------------------------
 
+    def bind(self, key: int | None) -> None:
+        """Say which molecule the request on this thread is about.
+
+        With tabs, "the active molecule" can change between a request
+        being sent and being answered, and a second browser window has
+        an idea of its own. An edit has to land on the plasmid it was
+        made on, so a request names it, and until the next ``bind`` on
+        this thread that one is current. None goes back to the active.
+        """
+        self._request.key = key
+
+    @property
+    def key(self) -> int | None:
+        here = self._current
+        return here.key if here else None
+
     @property
     def _current(self) -> OpenMolecule | None:
+        wanted = getattr(self._request, "key", None)
+        if wanted is not None:
+            return next((m for m in self._molecules if m.key == wanted), None)
         if 0 <= self._active < len(self._molecules):
             return self._molecules[self._active]
         return None
@@ -148,9 +175,9 @@ class Session:
             for index, molecule in enumerate(self._molecules):
                 if molecule.key == key:
                     del self._molecules[index]
-                    self._active = min(self._active, len(self._molecules) - 1)
                     if index < self._active:
                         self._active -= 1
+                    self._active = min(self._active, len(self._molecules) - 1)
                     return
             raise LookupError("that molecule is not open")
 
@@ -175,6 +202,7 @@ class Session:
                 "length": len(m.record.seq),
                 "circular": m.record.seq.circular,
                 "active": index == self._active,
+                "edited": m.revision != m.saved,
             }
             for index, m in enumerate(self._molecules)
         ]
@@ -201,6 +229,19 @@ class Session:
             here.history.append(here.record)
             del here.history[:-MAX_UNDO]
             here.record = record
+            here.revision += 1
+
+    def touch(self) -> None:
+        """Note a change that was made without going through ``apply``."""
+        here = self._current
+        if here is not None:
+            here.revision += 1
+
+    def mark_saved(self) -> None:
+        """This molecule has just been written to a file as it stands."""
+        here = self._current
+        if here is not None:
+            here.saved = here.revision
 
     def undo(self) -> Record:
         with self._lock:
@@ -208,6 +249,7 @@ class Session:
             if here is None or not here.history:
                 raise LookupError("there is nothing to undo")
             here.record = here.history.pop()
+            here.revision += 1
             return here.record
 
     @property
@@ -265,6 +307,18 @@ def _selection_from(query) -> tuple[int, int] | None:
         return None
 
 
+def _molecule_from(query) -> int | None:
+    """Which molecule a request names, or None for the active one."""
+    raw = query.get("mol", [""])[0]
+    return int(raw) if raw.isdigit() else None
+
+
+def _opened(record: Record, key: int | None) -> dict[str, object]:
+    """A record as the page adopts it, with what its tab needs to know."""
+    return {**api.record_json(record), "key": key,
+            "can_undo": SESSION.can_undo}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PlasmidStudio"
 
@@ -301,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         route = url.path
+        SESSION.bind(_molecule_from(query))
 
         try:
             if route in ("/", "/index.html"):
@@ -310,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/enzymes":
                 return self._json(api.enzyme_catalogue())
             if route == "/api/record":
-                return self._json(api.record_json(SESSION.require()))
+                return self._json(_opened(SESSION.require(), SESSION.key))
             if route == "/api/sites":
                 return self._json(
                     api.sites_json(SESSION.require(), query.get("enzymes"))
@@ -367,6 +422,11 @@ class Handler(BaseHTTPRequestHandler):
 
             if route == "/api/export/genbank":
                 text = write_genbank(SESSION.require())
+                # GenBank holds the whole record, so writing one is the
+                # save this app has.  FASTA below is not: it keeps the
+                # bases and drops every annotation, so it leaves the
+                # molecule as unsaved as it was.
+                SESSION.mark_saved()
                 return self._send(
                     HTTPStatus.OK, text.encode("utf-8"), "chemical/seq-na-genbank"
                 )
@@ -499,8 +559,9 @@ class Handler(BaseHTTPRequestHandler):
                 ))
             if route == "/api/demo":
                 record = _demo_record()
-                SESSION.set(record, "demo")
-                return self._json(api.record_json(record))
+                key = SESSION.set(record, "demo")
+                SESSION.bind(key)
+                return self._json(_opened(record, key))
         except LookupError as exc:
             return self._error(str(exc), HTTPStatus.NOT_FOUND)
         except (ValueError, IndexError, KeyError) as exc:
@@ -509,7 +570,9 @@ class Handler(BaseHTTPRequestHandler):
         self._error("no such route", HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:  # noqa: N802
-        route = urlparse(self.path).path
+        url = urlparse(self.path)
+        route = url.path
+        SESSION.bind(_molecule_from(parse_qs(url.query)))
         try:
             if route == "/api/paste/preview":
                 payload = json.loads(
@@ -524,8 +587,9 @@ class Handler(BaseHTTPRequestHandler):
                     int(payload.get("index", 0)),
                     None if circular is None else bool(circular),
                 )
-                SESSION.set(record, payload.get("name") or record.seq.name)
-                return self._json(api.record_json(record))
+                key = SESSION.set(record, payload.get("name") or record.seq.name)
+                SESSION.bind(key)
+                return self._json(_opened(record, key))
             if route == "/api/open":
                 raw = self._read_body().decode("utf-8", errors="replace")
                 payload = json.loads(raw)
@@ -558,16 +622,23 @@ class Handler(BaseHTTPRequestHandler):
                     # GenBankError, FastaError and SnapGeneError all subclass
                     # ValueError.
                     return self._error(f"could not read that file: {exc}")
-                SESSION.set(record, name)
-                return self._json(api.record_json(record))
+                key = SESSION.set(record, name)
+                SESSION.bind(key)
+                return self._json(_opened(record, key))
             if route == "/api/close":
+                # Read even though nothing in it matters: replying over an
+                # unread body makes Windows reset the connection, and the
+                # page sees a failure where there was none.
+                self._read_body()
                 SESSION.clear()
                 return self._json({"closed": True})
             if route == "/api/switch":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
                 payload = json.loads(raw)
-                record = SESSION.switch(int(payload.get("key", 0)))
-                return self._json(api.record_json(record))
+                key = int(payload.get("key", 0))
+                record = SESSION.switch(key)
+                SESSION.bind(key)
+                return self._json(_opened(record, key))
             if route == "/api/closeone":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
                 payload = json.loads(raw)
@@ -576,9 +647,10 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/annotate":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
                 payload = json.loads(raw)
-                return self._json(api.annotate_json(
-                    SESSION.require(), bool(payload.get("replace", True))
-                ))
+                answer = api.annotate_json(
+                    SESSION.require(), bool(payload.get("replace", True)))
+                SESSION.touch()
+                return self._json(answer)
 
             if route == "/api/edit":
                 raw = self._read_body().decode("utf-8", errors="replace") or "{}"
@@ -591,6 +663,7 @@ class Handler(BaseHTTPRequestHandler):
                     api.describe_edit(operation, payload),
                 ))
             if route == "/api/undo":
+                self._read_body()            # as for /api/close
                 record = SESSION.undo()
                 return self._json({
                     "record": api.record_json(record),
@@ -605,13 +678,15 @@ class Handler(BaseHTTPRequestHandler):
                     isinstance(i, int) for i in wanted
                 ):
                     return self._error("indexes must be a list of integers")
-                return self._json(api.keep_orfs_json(
+                answer = api.keep_orfs_json(
                     SESSION.require(),
                     wanted,
                     min_aa=int(payload.get("min_aa", 50)),
                     alternative_starts=bool(payload.get("alt_starts", False)),
                     both_strands=bool(payload.get("both_strands", True)),
-                ))
+                )
+                SESSION.touch()
+                return self._json(answer)
 
             if route == "/api/validate":
                 # Traces are binary, so they arrive base64-encoded in JSON.

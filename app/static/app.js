@@ -11,7 +11,9 @@
 'use strict';
 
 const state = {
+  key: null,            // which open molecule this is, as the server numbers them
   record: null,
+  scrollTo: null,       // where to put the sequence view when next drawn
   enzymes: [],          // catalogue from /api/enzymes
   selected: new Set(),  // enzyme names currently ticked
   counts: {},           // enzyme name -> number of sites in this record
@@ -45,6 +47,7 @@ const SEQ_GROUP = 10;
 const bp = (n) => n.toLocaleString('en-US');
 
 function toast(message) {
+  if (!message) return;        // a reply for a tab that was left
   const el = $('toast');
   el.textContent = message;
   el.hidden = false;
@@ -289,6 +292,7 @@ function adoptRecord(record) {
   }
   renderSummary();
   renderFeatureList();
+  renderTabs();
   syncMenuState();
   refreshAnalysis();
 }
@@ -618,9 +622,16 @@ function caretOf(sel) {
  * the selection when it runs, not when the key was pressed. */
 let editChain = Promise.resolve();
 
-function queueEdit(step) {
+function queueStep(step) {
   editChain = editChain.then(step, step);
   return editChain;
+}
+
+/** Queue an edit to the molecule in front now, and to no other: if its tab
+ * has been left by the time the edit's turn comes, it is not made. */
+function queueEdit(step) {
+  const key = state.key;
+  return queueStep(() => (key === state.key ? step() : undefined));
 }
 
 function insertAtSelection(bases, { buffer }) {
@@ -691,6 +702,8 @@ async function renderView() {
   const ticket = ++viewTicket;
   const mapHolder = $('map-holder');
   const seqHolder = $('sequence-holder');
+  // The open and paste screens are in front; closing them draws the view.
+  if (!$('start-screen').hidden || !$('paste-screen').hidden) return;
   // Choosing a view means leaving the trace; the canvas shows one thing.
   if (trace.read !== null) { trace.read = null; $('trace-holder').hidden = true; }
 
@@ -709,8 +722,8 @@ async function renderView() {
   // view cannot disagree about what is selected.
   const sel = state.selection
     ? `&sel_start=${state.selection.start}&sel_end=${state.selection.end}` : '';
-  const response = await fetch(
-    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}`);
+  const response = await fetch(scoped(
+    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}`));
   const svg = await response.text();
   if (ticket !== viewTicket) return;
   // One circle replacing another must not blink: the name in the middle
@@ -1138,10 +1151,14 @@ function selectFeature(index) {
   }
   highlightSelection();
   syncMenuState();
+  markSelectedFeature();
+  renderSelection();
+}
+
+function markSelectedFeature() {
   for (const li of $('feature-list').children) {
     li.classList.toggle('selected', Number(li.dataset.index) === state.selectedFeature);
   }
-  renderSelection();
 }
 
 function highlightSelection() {
@@ -1184,8 +1201,11 @@ async function openFeatureDialog(index) {
     // other programs store as if they were annotation.
     const qualifiers = f.qualifiers || {};
     const first = ['gene', 'product', 'note'];
+    // _html_note and friends are SnapGene's styled copy of a value that
+    // is already in this list; shown, they print the same sentence again
+    // wrapped in markup. The plain one is what the file means.
     const rest = Object.keys(qualifiers).filter((key) => !first.includes(key)
-      && !/^(label|translation|color|ApEinfo_.*)$/i.test(key));
+      && !/^(label|translation|color|ApEinfo_.*|_html_.*)$/i.test(key));
     for (const key of [...first, ...rest]) {
       const values = (qualifiers[key] || []).filter(Boolean);
       if (values.length) rows.push([key.replace(/_/g, ' '), values.join('; ')]);
@@ -1232,6 +1252,253 @@ async function openFeatureDialog(index) {
   } catch (err) {
     toast(err.message);
   }
+}
+
+/* ── editing a feature from its dialog ────────────────────────── */
+
+/* The form is a view of one feature, in the same sense as the edit and
+ * mutagenesis forms: it is filled from the record and sends a request,
+ * and nothing is believed until the server answers. Every change goes
+ * through /api/edit, so it joins the undo history and reports what it
+ * cost -- retyping a CDS as a promoter drops a stored translation, and
+ * that has to be said out loud, not done quietly. */
+
+//: The feature the form is showing, and the values it was filled with.
+let featureForm = null;
+
+const FD_FIELDS = ['fd-label', 'fd-type', 'fd-strand', 'fd-start', 'fd-end',
+  'fd-color', 'fd-color-auto', 'fd-note-text'];
+
+function readFeatureForm() {
+  return {
+    label: $('fd-label').value.trim(),
+    type: $('fd-type').value,
+    strand: Number($('fd-strand').value),
+    start: Number($('fd-start').value),
+    end: Number($('fd-end').value),
+    color: $('fd-color-auto').checked ? '' : $('fd-color').value,
+    note: $('fd-note-text').value.trim(),
+  };
+}
+
+function fillFeatureForm(f) {
+  const auto = !f.stored_color;
+  const types = f.types || [];
+  const select = $('fd-type');
+  select.innerHTML = '';
+  // A type the file uses but the list does not offer -- they exist, and
+  // the menu must not silently retype the feature on the way past.
+  const known = types.some((t) => t.type === f.type);
+  for (const t of known ? types : [{ type: f.type, label: f.type }, ...types]) {
+    const option = document.createElement('option');
+    option.value = t.type;
+    option.textContent = t.label;
+    select.append(option);
+  }
+  select.value = f.type;
+  $('fd-label').value = f.label === f.type ? '' : f.label;
+  $('fd-strand').value = String(f.strand);
+  $('fd-start').value = f.display_start;
+  $('fd-end').value = f.display_end;
+  // The bound comes with the feature rather than from the page: the
+  // dialog is then filled from one answer, and cannot offer a span the
+  // molecule it is describing does not have.
+  $('fd-start').max = f.molecule_length;
+  $('fd-end').max = f.molecule_length;
+  $('fd-note-text').value = f.note || '';
+  $('fd-color-auto').checked = auto;
+  $('fd-color').value = auto ? typeColorOf(types, f.type) : expandHex(f.stored_color);
+  $('fd-form-error').hidden = true;
+  featureForm = { index: f.index, types, wraps: f.wraps_origin };
+  featureForm.was = readFeatureForm();
+  syncFeatureForm();
+}
+
+/** The colour the renderer would give this type, for the swatch. */
+function typeColorOf(types, type) {
+  const found = (types || []).find((t) => t.type === type);
+  return (found && found.color) || '#9aa0a6';
+}
+
+/** #abc as #aabbcc: <input type="color"> accepts only the long form. */
+function expandHex(value) {
+  const code = String(value || '').replace('#', '');
+  if (code.length === 3) return '#' + [...code].map((c) => c + c).join('');
+  return /^[0-9a-f]{6}$/i.test(code) ? `#${code}` : '#9aa0a6';
+}
+
+function syncFeatureForm() {
+  if (!featureForm) return;
+  const now = readFeatureForm();
+  const changed = FD_FIELDS.length
+    && JSON.stringify(now) !== JSON.stringify(featureForm.was);
+  $('fd-apply').disabled = !changed;
+  $('fd-revert').disabled = !changed;
+  // With the type's own colour chosen, the swatch follows the menu, so
+  // it shows what picking that type would actually do.
+  $('fd-color').disabled = $('fd-color-auto').checked;
+  if ($('fd-color-auto').checked) {
+    $('fd-color').value = typeColorOf(featureForm.types, now.type);
+  }
+}
+
+async function applyFeatureForm() {
+  if (!featureForm) return;
+  const now = readFeatureForm();
+  const index = featureForm.index;
+  const error = $('fd-form-error');
+  $('fd-apply').disabled = true;
+  await queueEdit(async () => {
+    try {
+      const data = await postJSON('/api/edit', {
+        op: 'feature',
+        index,
+        label: now.label,
+        type: now.type,
+        strand: now.strand,
+        color: now.color,
+        note: now.note,
+        // The form is 1-based and inclusive, like the rest of the page;
+        // the engine is 0-based half-open. One conversion, here.
+        start: now.start - 1,
+        end: now.end,
+      });
+      state.canUndo = data.can_undo;
+      adoptRecord(data.record);
+      recordEdit(data);
+      renderEditWarnings();
+      error.hidden = true;
+      // Re-read the feature: its length, sequence, colour and warnings
+      // are all the server's to state, not this form's to assume.
+      await openFeatureDialog(index);
+      toast(data.warnings.length
+        ? `Updated, with ${data.warnings.length} note`
+          + `${data.warnings.length === 1 ? '' : 's'} below.`
+        : 'Updated. Ctrl Z undoes it.');
+    } catch (err) {
+      // Beside the field that caused it, not in a toast that slides away
+      // while the person is still looking at the form.
+      if (err.message) {
+        error.textContent = err.message;
+        error.hidden = false;
+      }
+      syncFeatureForm();
+    }
+  });
+}
+
+async function removeFeature() {
+  if (!featureForm) return;
+  const index = featureForm.index;
+  await queueEdit(async () => {
+    try {
+      const data = await postJSON('/api/edit', { op: 'delete_feature', index });
+      state.canUndo = data.can_undo;
+      $('feature-dialog').close();
+      state.selectedFeature = null;
+      adoptRecord(data.record);
+      recordEdit(data);
+      renderEditWarnings();
+      toast('Annotation removed. Ctrl Z undoes it; the bases are untouched.');
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+function wireFeatureForm() {
+  const form = $('fd-form');
+  form.addEventListener('input', syncFeatureForm);
+  form.addEventListener('change', syncFeatureForm);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyFeatureForm();
+  });
+  $('fd-revert').addEventListener('click', () => {
+    if (featureForm) openFeatureDialog(featureForm.index);
+  });
+  $('fd-remove').addEventListener('click', removeFeature);
+}
+
+/* ── save, discard or cancel ──────────────────────────────────── */
+
+/* Closing an edited molecule is the one place this app can lose work, so
+ * it asks a question with three answers rather than a yes/no that treats
+ * "I did not mean to click that" and "throw it away" as the same thing. */
+
+function askToSave(title, body) {
+  const dialog = $('save-dialog');
+  $('sv-title').textContent = title;
+  $('sv-body').textContent = body;
+  return new Promise((resolve) => {
+    const answer = (verdict) => () => { dialog.close(verdict); };
+    const buttons = [['sv-save', 'save'], ['sv-discard', 'discard'],
+      ['sv-cancel', 'cancel']];
+    const wired = buttons.map(([id, verdict]) => {
+      const handler = answer(verdict);
+      $(id).addEventListener('click', handler);
+      return [id, handler];
+    });
+    dialog.addEventListener('close', () => {
+      for (const [id, handler] of wired) {
+        $(id).removeEventListener('click', handler);
+      }
+      // Escape closes with no value, and that means cancel: the safe
+      // answer is always the one that keeps the work.
+      resolve(dialog.returnValue || 'cancel');
+    }, { once: true });
+    dialog.returnValue = '';
+    dialog.showModal();
+  });
+}
+
+/** Write one molecule to a GenBank file. True once the bytes are out. */
+async function saveMolecule(key, name) {
+  try {
+    const response = await fetch(`/api/export/genbank?mol=${key}`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || response.statusText);
+    }
+    // Fetched rather than linked, so that the save is known to have
+    // happened before the molecule it saved is closed.
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${name || 'sequence'}.gb`;
+    // In the document, not detached: a detached link is ignored outright
+    // by some browsers, and this one has to be known to have happened.
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // Not revoked on the next line: the browser has only been handed the
+    // URL, and pulling it away before it reads it saves an empty file.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    toast(`Saved ${link.download} to your downloads.`);
+    return true;
+  } catch (err) {
+    toast(`Could not save: ${err.message}`);
+    return false;
+  }
+}
+
+/** Ask about any edited molecule among these, and carry out the answer.
+ *  Returns false only when the close should not go ahead. */
+async function settleEdits(molecules) {
+  const edited = molecules.filter((m) => m.edited);
+  if (!edited.length) return true;
+  const names = edited.map((m) => m.name).join(', ');
+  const verdict = await askToSave(
+    edited.length === 1 ? `Save ${edited[0].name}?` : 'Save your changes?',
+    edited.length === 1
+      ? `${edited[0].name} has been edited since it was last saved.`
+      : `${names} have been edited since they were last saved.`);
+  if (verdict === 'cancel') return false;
+  if (verdict === 'discard') return true;
+  for (const m of edited) {
+    if (!await saveMolecule(m.key, m.name)) return false;
+  }
+  return true;
 }
 
 function escapeHtml(value) {
@@ -1293,7 +1560,7 @@ const frame = { of: null, w: 0, h: 0 };
 
 function steadyFrame(svg) {
   const { width, height } = svg.viewBox.baseVal;
-  const of = [state.record.name, state.record.length,
+  const of = [state.key, state.record.name, state.record.length,
     state.record.features.length, enzymeQuery()].join('|');
   if (frame.of !== of) Object.assign(frame, { of, w: 0, h: 0 });
   const w = frame.w = Math.max(frame.w, width);
@@ -1592,7 +1859,7 @@ function syncMenuState() {
     'btn-edit': open, 'btn-mutagenesis': open,
     'mi-set-origin': open && state.record.circular,
     'mi-flip': open, 'mi-undo': state.canUndo,
-    'btn-traces': open, 'btn-close': open,
+    'btn-traces': open, 'btn-close': open, 'btn-close-all': open,
     'btn-pcr': open, 'btn-fragments': open, 'btn-ligate': open,
     'btn-goldengate': open, 'btn-gibson': open,
     'btn-annotate': open, 'btn-design': open,
@@ -1622,13 +1889,17 @@ function applyPanels() {
   syncMenuState();
 }
 
+function markView() {
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.classList.toggle('active', tab.dataset.view === state.view);
+  }
+}
+
 async function setView(view) {
   if (view === state.view) return;
   const previous = state.view;
   state.view = view;
-  for (const tab of document.querySelectorAll('.tab')) {
-    tab.classList.toggle('active', tab.dataset.view === view);
-  }
+  markView();
   syncMenuState();
   saveUiState();
   if ((previous === 'circular' && view === 'linear')
@@ -1700,9 +1971,7 @@ function restoreUiState() {
   if (saved.tool && TOOL_TITLES[saved.tool]) showTool(saved.tool);
   if (['circular', 'linear', 'sequence'].includes(saved.view)) {
     state.view = saved.view;
-    for (const tab of document.querySelectorAll('.tab')) {
-      tab.classList.toggle('active', tab.dataset.view === state.view);
-    }
+    markView();
   }
 }
 
@@ -1715,24 +1984,40 @@ async function restoreRecord() {
     // noise that teaches people to ignore the console.
     const about = await getJSON('/api/about');
     if (!about.open) return;
-    adoptRecord(await getJSON('/api/record'));
+    enterTab(await getJSON('/api/record'), { rotation: state.rotation });
   } catch (err) {
     // Nothing open, or the server went away between the two calls.
   }
 }
 
-async function closeRecord() {
-  try {
-    await postJSON('/api/close', {});
-  } catch (err) {
-    toast(err.message);
-    return;
-  }
+async function closeAll() {
+  flushTyping();
+  await queueStep(async () => {
+    try {
+      const { molecules } = await getJSON('/api/molecules');
+      if (!await settleEdits(molecules)) return;
+      await postJSON('/api/close', {});
+      showNothingOpen();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+/** The last tab has gone: back to the start screen. */
+function showNothingOpen() {
+  state.key = null;
   state.record = null;
+  state.selection = null;
   state.selectedFeature = null;
+  state.canUndo = false;
   state.counts = {};
+  tabViews.clear();
+  viewTicket++;                       // a map still on its way is not wanted
+  clearEditLog();
   $('record-title').textContent = '';
   $('map-holder').innerHTML = '';
+  $('sequence-holder').innerHTML = '';
   showStart();
   $('summary').innerHTML = '';
   $('feature-list').innerHTML = '';
@@ -1744,6 +2029,7 @@ async function closeRecord() {
   $('primer-results').innerHTML = '';
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   renderEnzymes();
+  renderTabs();
   syncMenuState();
 }
 
@@ -2111,7 +2397,7 @@ function renderOrfs(data) {
 
   for (const button of holder.querySelectorAll('[data-keep-orf]')) {
     button.addEventListener('click',
-      () => keepOrfs([Number(button.dataset.keepOrf)]));
+      () => queueEdit(() => keepOrfs([Number(button.dataset.keepOrf)])));
   }
 
   const checks = [...holder.querySelectorAll('.orf-check')];
@@ -2137,8 +2423,8 @@ function renderOrfs(data) {
     });
   }
   if (keep) {
-    keep.addEventListener('click', () => keepOrfs(
-      checks.filter((c) => c.checked).map((c) => Number(c.value))));
+    keep.addEventListener('click', () => queueEdit(() => keepOrfs(
+      checks.filter((c) => c.checked).map((c) => Number(c.value)))));
   }
 }
 
@@ -2293,7 +2579,7 @@ async function drawTrace() {
   });
   if (trace.mark !== null) query.set('mark', trace.mark);
   try {
-    const response = await fetch(`/api/trace.svg?${query}`);
+    const response = await fetch(scoped(`/api/trace.svg?${query}`));
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || 'the trace could not be drawn');
@@ -2407,7 +2693,7 @@ function renderClones(data) {
 function init() {
   $('btn-open').addEventListener('click', () => $('file-input').click());
   $('file-input').addEventListener('change', (e) => {
-    if (e.target.files[0]) openFile(e.target.files[0]);
+    openFiles([...e.target.files]);
     e.target.value = '';
   });
 
@@ -2415,20 +2701,13 @@ function init() {
   $('trace-wider').addEventListener('click', () => zoomTrace(1.6));
   $('trace-narrower').addEventListener('click', () => zoomTrace(1 / 1.6));
 
-  $('btn-demo').addEventListener('click', async () => {
-    try {
-      state.canUndo = false;
-      state.selection = null;
-      state.selectedFeature = null;
-      clearEditLog();
-      adoptRecord(await getJSON('/api/demo'));
-    } catch (err) { toast(err.message); }
-  });
+  $('btn-demo').addEventListener('click',
+    () => openInTab(() => getJSON('/api/demo')));
 
   // Downloading from the local server keeps the file on this machine.
   function download(route, extension) {
     const a = document.createElement('a');
-    a.href = route;
+    a.href = scoped(route);
     a.download = `${state.record.name}.${extension}`;
     a.click();
   }
@@ -2438,7 +2717,7 @@ function init() {
   $('btn-export-fasta').addEventListener('click',
     () => download('/api/export/fasta', 'fasta'));
 
-  $('btn-annotate').addEventListener('click', autoAnnotate);
+  $('btn-annotate').addEventListener('click', () => queueEdit(autoAnnotate));
   $('btn-design').addEventListener('click', designPrimers);
   $('btn-orfs').addEventListener('click', findOrfs);
 
@@ -2447,16 +2726,17 @@ function init() {
   $('btn-mutagenesis').addEventListener('click', designMutagenesis);
   $('btn-edit').addEventListener('click', () => {
     const payload = editFromForm();
-    if (payload) applyEdit(payload);
+    if (payload) queueEdit(() => applyEdit(payload));
   });
-  $('mi-undo').addEventListener('click', undoEdit);
+  $('mi-undo').addEventListener('click', () => queueEdit(undoEdit));
   $('mi-flip').addEventListener('click',
-    () => applyEdit({ op: 'reverse_complement' }));
+    () => queueEdit(() => applyEdit({ op: 'reverse_complement' })));
   $('mi-set-origin').addEventListener('click', () => {
     // Renumbering is a change to the molecule's coordinates, not to the
     // view, so it goes through the same edit path as everything else and
     // can be undone the same way.
-    applyEdit({ op: 'set_origin', origin: Number($('edit-start').value) - 1 });
+    const origin = Number($('edit-start').value) - 1;
+    queueEdit(() => applyEdit({ op: 'set_origin', origin }));
   });
 
   $('btn-traces').addEventListener('click', () => $('trace-input').click());
@@ -2467,6 +2747,8 @@ function init() {
 
   const dialog = $('feature-dialog');
   $('fd-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { featureForm = null; });
+  wireFeatureForm();
   $('fd-copy').addEventListener('click',
     () => copyText(dialog.dataset.bases, 'Sequence'));
   $('fd-copy-protein').addEventListener('click',
@@ -2492,7 +2774,9 @@ function init() {
   }
 
   // -- File ---------------------------------------------------------
-  $('btn-close').addEventListener('click', closeRecord);
+  $('btn-close').addEventListener('click', () => closeTab(state.key));
+  $('btn-close-all').addEventListener('click', closeAll);
+  wireTabs();
 
   // -- Edit ---------------------------------------------------------
   $('mi-copy-seq').addEventListener('click', async () => {
@@ -2575,7 +2859,7 @@ function wireShortcuts() {
       1: () => setView('circular'),
       2: () => setView('linear'),
       3: () => setView('sequence'),
-      z: () => { if (state.canUndo) undoEdit(); },
+      z: () => { if (state.canUndo) queueEdit(undoEdit); },
     };
     const action = actions[event.key.toLowerCase()];
     if (!action) return;
@@ -2593,7 +2877,14 @@ async function boot() {
   } catch (err) {
     toast(err.message);
   }
+  // Before loadDnaSources, so a stored choice is the one the picker shows
+  // selected rather than being overwritten by the default.
   restoreUiState();
+  try {
+    await loadDnaSources();
+  } catch (err) {
+    toast(err.message);
+  }
   renderEnzymes();
   applyPanels();
   await restoreRecord();
@@ -2843,18 +3134,15 @@ async function openPasted() {
   button.disabled = true;
   button.textContent = 'Opening…';
   try {
-    const record = await postJSON('/api/paste/open', {
-      text: paste.text,
-      index: paste.chosen,
-      circular: paste.circular,
-    });
-    clearEditLog();
-    hideStart();
-    adoptRecord(record);
-    // A circular molecule wants the circular map; a linear one does not.
-    await setView(paste.circular ? 'circular' : 'linear');
-    await refreshAnalysis();
-    toast(`${record.name} · ${bp(record.length)} bp`);
+    const record = await openInTab(
+      () => postJSON('/api/paste/open', {
+        text: paste.text,
+        index: paste.chosen,
+        circular: paste.circular,
+      }),
+      // A circular molecule wants the circular map; a linear one does not.
+      { view: paste.circular ? 'circular' : 'linear' });
+    if (record) toast(`${record.name} · ${bp(record.length)} bp`);
   } catch (err) {
     toast(err.message);
   } finally {
@@ -2933,6 +3221,7 @@ function warnBlock(text) {
   const div = document.createElement('div');
   div.className = 'warn';
   div.textContent = text;
+  div.hidden = !text;
   return div;
 }
 
