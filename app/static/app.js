@@ -24,6 +24,13 @@ const state = {
   mapMetrics: null,     // last circular map's geometry, for the unroll
   canUndo: false,       // the server holds the history; this mirrors it
   buyableOnly: false,   // hide the enzymes no supplier sells
+  // Where the DNA came from. It decides which recognition sites are
+  // methylated, and a methylated site is not a cut -- so it changes the
+  // map, the unique-cutter list and the gel, not just a note somewhere.
+  dnaSource: null,
+  dnaSources: [],
+  liveCounts: {},       // enzyme -> sites that really cut, after methylation
+  methylation: null,    // last summary from /api/sites
   // The selected span, 0-based half-open, or null.  start > end means it
   // crosses the origin, the same convention the engine uses, so a span
   // taken from a wrapping feature can be handed to /api/edit unchanged.
@@ -55,26 +62,46 @@ function toast(message) {
   toast._timer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
-async function getJSON(url) {
-  const response = await fetch(url);
+/* Every request says which molecule it is about. The server also has an
+ * "active" one, but that can change while a request is on its way -- or
+ * from another window -- and an edit must never land on the wrong plasmid. */
+function scoped(url) {
+  if (state.key === null) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}mol=${state.key}`;
+}
+
+/* A reply about a molecule whose tab is no longer in front has nowhere to
+ * go: drawn, it would be one plasmid's primers under another's name. It is
+ * dropped by throwing, so that callers still tidy up after themselves, with
+ * an empty message, which toast() and warnBlock() take as nothing to say.
+ * These routes are about no tab in particular and are always let through. */
+const ANY_TAB = /^\/api\/(molecules|enzymes|workbench|cloning|doubledigest|inserttypes|closeone)\b/;
+
+async function requestJSON(url, options) {
+  const asked = state.key;
+  const response = await fetch(scoped(url), options);
   const data = await response.json().catch(() => ({ error: 'bad response' }));
+  if (asked !== state.key && !ANY_TAB.test(url)) throw new Error('');
   if (!response.ok) throw new Error(data.error || response.statusText);
   return data;
 }
 
-async function postJSON(url, payload) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json().catch(() => ({ error: 'bad response' }));
-  if (!response.ok) throw new Error(data.error || response.statusText);
-  return data;
-}
+const getJSON = (url) => requestJSON(url);
+
+const postJSON = (url, payload) => requestJSON(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(payload),
+});
 
 function enzymeQuery() {
-  return [...state.selected].map((n) => `enzymes=${encodeURIComponent(n)}`).join('&');
+  const parts = [...state.selected].map(
+    (n) => `enzymes=${encodeURIComponent(n)}`);
+  // Carried on the same query every consumer already builds, so the map,
+  // the site list and the gel cannot disagree about which sites are real.
+  // Endpoints that do not read it ignore it.
+  if (state.dnaSource) parts.push(`dna=${encodeURIComponent(state.dnaSource)}`);
+  return parts.join('&');
 }
 
 /* ── enzyme panel ─────────────────────────────────────────────── */
@@ -197,9 +224,27 @@ function renderEnzymes() {
     label.append(box, name);
 
     if (count !== undefined && count > 0) {
+      // The count is sequence matches; what matters is cuts. An enzyme
+      // with one match that host methylation blocks is not a unique
+      // cutter, and a badge reading "unique" there is the exact mistake
+      // this is here to stop.
+      const live = state.liveCounts[enzyme.name];
       const badge = document.createElement('span');
       badge.className = 'count';
-      badge.textContent = count === 1 ? 'unique' : `${count}×`;
+      if (live === 0) {
+        badge.classList.add('blocked');
+        badge.textContent = count === 1 ? 'methylated' : `${count}× methylated`;
+        label.title = `${enzyme.name} matches ${count} time`
+          + `${count === 1 ? '' : 's'} here, but host methylation blocks `
+          + 'every one. Double-click for the detail.';
+      } else if (live !== undefined && live < count) {
+        badge.textContent = live === 1 ? 'unique' : `${live}×`;
+        badge.classList.add('partly-blocked');
+        badge.title = `${count} matches, ${count - live} blocked by `
+          + 'methylation';
+      } else {
+        badge.textContent = count === 1 ? 'unique' : `${count}×`;
+      }
       label.append(badge);
     }
 
@@ -310,26 +355,316 @@ function toBase64(bytes) {
   return btoa(binary);
 }
 
-async function openFile(file) {
-  const data = toBase64(new Uint8Array(await file.arrayBuffer()));
-  try {
-    const record = await fetch('/api/open', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data, name: file.name }),
-    }).then(async (r) => {
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'could not open');
-      return d;
-    });
-    state.canUndo = false;
-    state.selection = null;      // a position in the old molecule means nothing here
-    state.selectedFeature = null;
-    clearEditLog();              // nor does a note about the old one's features
-    adoptRecord(record);
-  } catch (err) {
-    toast(err.message);
+/** Open each file in a tab of its own; the last one ends up in front. */
+async function openFiles(files) {
+  for (const file of files) {
+    await openInTab(async () => postJSON('/api/open', {
+      data: toBase64(new Uint8Array(await file.arrayBuffer())),
+      name: file.name,
+    }));
   }
+}
+
+/* ── tabs ─────────────────────────────────────────────────────── */
+
+/* The server holds the molecules, each with its own undo history. What is
+ * kept here is how each one was being looked at, so that coming back to a
+ * tab is coming back to where you were. The ticked enzymes are deliberately
+ * not part of that: the same digest across several plasmids is most of the
+ * reason to have them open together. */
+const tabViews = new Map();           // molecule key -> how it was left
+
+function leaveTab() {
+  if (state.key === null) return;
+  tabViews.set(state.key, {
+    view: state.view,
+    rotation: state.rotation,
+    selection: state.selection,
+    selectedFeature: state.selectedFeature,
+    editLog: [...editLog],
+    scroll: $('sequence-holder').scrollTop,
+  });
+}
+
+/** Put a molecule the server has just handed over in front. */
+function enterTab(record, fallback = {}) {
+  const was = tabViews.get(record.key)
+    || { view: state.view, rotation: 0, selection: null,
+      selectedFeature: null, editLog: [], scroll: 0, ...fallback };
+  state.key = record.key;             // from here, replies for others are late
+  state.canUndo = record.can_undo;
+  state.view = was.view;
+  state.rotation = was.rotation;
+  state.selection = was.selection;
+  state.scrollTo = was.scroll;
+  editLog.splice(0, editLog.length, ...was.editLog);
+  renderEditWarnings();
+  // Results of tools that adoptRecord does not clear itself, because an
+  // edit to the same molecule leaves them standing.
+  $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
+  $('cloning-results').innerHTML = '<p class="muted">Nothing cut yet.</p>';
+  $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
+  markView();
+  adoptRecord(record);
+  state.selectedFeature = was.selectedFeature;
+  markSelectedFeature();
+  pushSelectionToForms();
+  renderSelectionReadout();
+  syncMenuState();
+  saveUiState();
+}
+
+/* Opening and switching go through the edit queue, behind anything typed
+ * but not yet accepted, so an edit is finished before its tab is left. */
+function openInTab(fetchRecord, fallback) {
+  flushTyping();
+  return queueStep(async () => {
+    try {
+      const record = await fetchRecord();
+      leaveTab();
+      enterTab(record, fallback);
+      return record;
+    } catch (err) {
+      toast(err.message);
+      return null;
+    }
+  });
+}
+
+function switchTab(key) {
+  if (key === state.key) {
+    // The tab is already the current one, but the open or paste screen
+    // may be standing in front of it.
+    if ($('start-screen').hidden && $('paste-screen').hidden) return null;
+    hideStart();
+    return renderView();
+  }
+  return openInTab(() => postJSON('/api/switch', { key }));
+}
+
+function closeTab(key) {
+  flushTyping();
+  return queueStep(async () => {
+    try {
+      const { molecules } = await getJSON('/api/molecules');
+      const at = molecules.findIndex((m) => m.key === key);
+      if (at >= 0 && !await settleEdits([molecules[at]])) return;
+      // Step off a tab before closing it, so that nothing on screen is
+      // ever asking about a molecule that has gone.
+      const next = molecules[at + 1] || molecules[at - 1];
+      if (key === state.key && next) {
+        enterTab(await postJSON('/api/switch', { key: next.key }));
+      }
+      if (at >= 0) await postJSON('/api/closeone', { key });
+      tabViews.delete(key);
+      if (key === state.key) showNothingOpen();
+      else renderTabs();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+let tabsTicket = 0;
+
+async function renderTabs() {
+  const ticket = ++tabsTicket;
+  let molecules;
+  try {
+    ({ molecules } = await getJSON('/api/molecules'));
+  } catch (err) {
+    return;                           // the tabs already there still stand
+  }
+  if (ticket !== tabsTicket) return;
+  $('doc-bar').hidden = !molecules.length;
+  const bar = $('doc-tabs');
+  const focused = bar.contains(document.activeElement);
+  bar.innerHTML = '';
+  for (const m of molecules) {
+    const here = m.key === state.key;
+    const tab = document.createElement('div');
+    tab.className = here ? 'doc-tab active' : 'doc-tab';
+    tab.dataset.key = m.key;
+    tab.title = `${m.name} · ${bp(m.length)} bp · `
+      + `${m.circular ? 'circular' : 'linear'}${m.source ? `\n${m.source}` : ''}`
+      + (m.edited ? '\nEdited' : '');
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'doc-name';
+    name.setAttribute('role', 'tab');
+    name.setAttribute('aria-selected', String(here));
+    name.textContent = (m.edited ? '• ' : '') + m.name;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'doc-close';
+    close.setAttribute('aria-label', `Close ${m.name}`);
+    close.textContent = '×';
+    tab.append(name, close);
+    bar.append(tab);
+    if (here) {
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (focused) name.focus();
+    }
+  }
+}
+
+function wireTabs() {
+  const bar = $('doc-tabs');
+  const keyOf = (event) => {
+    const tab = event.target.closest('.doc-tab');
+    return tab ? Number(tab.dataset.key) : null;
+  };
+  bar.addEventListener('click', (event) => {
+    const key = keyOf(event);
+    if (key === null) return;
+    if (event.target.closest('.doc-close')) closeTab(key);
+    else switchTab(key);
+  });
+  // Middle click closes, as in a browser; the mousedown is what would
+  // otherwise start its autoscroll.
+  bar.addEventListener('mousedown', (event) => {
+    if (event.button === 1) event.preventDefault();
+  });
+  bar.addEventListener('auxclick', (event) => {
+    const key = keyOf(event);
+    if (event.button === 1 && key !== null) closeTab(key);
+  });
+  $('doc-new').addEventListener('click', showStart);
+}
+
+/* ── host methylation ─────────────────────────────────────────────
+ *
+ * A recognition site that carries a methyl group is not a site: the enzyme
+ * binds nothing and cuts nothing.  Nearly every plasmid prep comes from a
+ * dam+ dcm+ strain, so the default assumption has to be that it does, and
+ * a map that marks a Dam-blocked XbaI site as a unique cutter sends
+ * somebody to the bench to run a digest that cannot work.
+ *
+ * Which methylation applies is a property of the tube rather than of the
+ * sequence, so it is chosen here and travels on every request through
+ * enzymeQuery().
+ */
+
+async function loadDnaSources() {
+  const data = await getJSON('/api/methylation');
+  state.dnaSources = data.sources || [];
+  if (!state.dnaSource) state.dnaSource = data.default;
+  const select = $('dna-source');
+  if (!select) return;
+  select.innerHTML = '';
+  for (const src of state.dnaSources) {
+    const option = document.createElement('option');
+    option.value = src.key;
+    option.textContent = src.label;
+    option.selected = src.key === state.dnaSource;
+    select.append(option);
+  }
+  showDnaNote();
+  select.addEventListener('change', () => {
+    state.dnaSource = select.value;
+    showDnaNote();
+    saveUiState();
+    refreshAnalysis();
+  });
+}
+
+function showDnaNote() {
+  const note = $('dna-note');
+  if (!note) return;
+  const src = state.dnaSources.find((s) => s.key === state.dnaSource);
+  note.textContent = src ? src.note : '';
+}
+
+/** The warning block under the source picker. */
+function renderMethylation(summary) {
+  const holder = $('meth-warning');
+  if (!holder) return;
+  if (!summary || !summary.affected || !summary.affected.length) {
+    holder.hidden = true;
+    holder.innerHTML = '';
+    return;
+  }
+
+  const counted = [];
+  if (summary.blocked) counted.push(`${summary.blocked} blocked`);
+  if (summary.needs_methylation) {
+    counted.push(`${summary.needs_methylation} needing methylation`);
+  }
+  if (summary.impaired) counted.push(`${summary.impaired} slowed`);
+  if (summary.unsure) counted.push(`${summary.unsure} uncertain`);
+
+  // Grouped by enzyme: six blocked MboI sites are one fact about MboI,
+  // not six warnings to read.
+  const byEnzyme = new Map();
+  for (const hit of summary.affected) {
+    if (!byEnzyme.has(hit.enzyme)) byEnzyme.set(hit.enzyme, []);
+    byEnzyme.get(hit.enzyme).push(hit);
+  }
+  // Scanning the whole table can affect thirty enzymes at once. The panel
+  // is a warning, not a report: it shows enough to act on and says how
+  // much it is holding back.
+  const entries = [...byEnzyme.entries()];
+  const SHOWN = 8;
+  const hidden = Math.max(0, entries.length - SHOWN);
+  // One line per enzyme. The full sentence is the row's tooltip rather
+  // than its body: eight paragraphs is a document, and nobody reads a
+  // warning they have to scroll through to finish.
+  const VERB = {
+    blocked: 'blocked by',
+    impaired: 'slowed by',
+    unsure: 'possibly affected by',
+    'needs-methylation': 'needs',
+  };
+  const rows = entries.slice(0, SHOWN).map(([name, hits]) => {
+    const first = hits[0];
+    const where = hits.length === 1
+      ? `at ${bp(first.position)}`
+      : `at ${hits.length} sites`;
+    const what = `${VERB[first.status] || first.status} `
+      + `${first.system || 'methylation'}`;
+    // The context is evidence, and evidence for one site is checkable in
+    // a way that "the first of six" is not.
+    const shown = hits.length === 1 && first.context
+      ? `<code class="meth-context">${escapeHtml(first.context)}</code>` : '';
+    return `<li title="${escapeHtml(first.reason)}">
+      <button type="button" class="meth-enzyme" data-enzyme="${escapeHtml(name)}"
+              data-site="${first.position - 1}"
+              title="Open ${escapeHtml(name)} in detail">${escapeHtml(name)}</button>
+      <span class="meth-where">${where}</span>
+      <span class="meth-why">${escapeHtml(what)}</span>
+      ${shown}
+    </li>`;
+  }).join('');
+
+  holder.hidden = false;
+  holder.innerHTML = `
+    <p class="meth-head">
+      <span class="meth-mark" aria-hidden="true">!</span>
+      ${summary.affected.length} site${summary.affected.length === 1 ? '' : 's'}
+      affected by host methylation${counted.length
+        ? ` — ${counted.join(', ')}` : ''}.
+    </p>
+    ${summary.notes.map((n) => `<p class="meth-note">${escapeHtml(n)}</p>`).join('')}
+    <ul class="meth-list">${rows}</ul>
+    ${hidden ? `<p class="meth-note">and ${hidden} other
+      enzyme${hidden === 1 ? '' : 's'}. Each affected site is struck through
+      on the map.</p>` : ''}
+    <p class="meth-foot">Methylation assumed from
+      <em>${escapeHtml(summary.source_label)}</em>. Change the DNA source above if
+      this prep came from somewhere else.</p>`;
+}
+
+/** A one-line version for panels that only need the headline. */
+function methylationFootnote(summary) {
+  if (!summary || !summary.affected || !summary.affected.length) return '';
+  const dead = summary.dead_enzymes || [];
+  const detail = dead.length
+    ? ` ${dead.join(', ')} cannot cut this DNA at all.`
+    : '';
+  return `<p class="muted meth-foot-line">
+    ${summary.affected.length} site${summary.affected.length === 1 ? '' : 's'}
+    blocked or slowed by methylation in ${escapeHtml(summary.source_label)}.${escapeHtml(detail)}
+    Fragment sizes below already allow for it.</p>`;
 }
 
 /* ── analysis refresh ─────────────────────────────────────────── */
@@ -343,9 +678,15 @@ async function refreshAnalysis() {
     ]);
 
     state.counts = {};
+    state.liveCounts = {};
     for (const site of sites.sites) {
       state.counts[site.name] = (state.counts[site.name] || 0) + 1;
+      const cuts = !site.methylation || site.methylation.cuts;
+      state.liveCounts[site.name] = (state.liveCounts[site.name] || 0)
+        + (cuts ? 1 : 0);
     }
+    state.methylation = sites.methylation || null;
+    renderMethylation(state.methylation);
     renderEnzymes();
     renderDigest(digest, sites);
     renderGel(digest);
@@ -1044,7 +1385,8 @@ function renderDigest(digest, sites) {
     <p class="muted" style="margin-top:8px">
       ${digest.fragments.length} fragment${digest.fragments.length === 1 ? '' : 's'}.
       ${uniqueNames.length ? `Unique cutters: ${uniqueNames.join(', ')}.` : ''}
-    </p>`;
+    </p>
+    ${methylationFootnote(digest.methylation)}`;
 }
 
 function renderGel(digest) {
@@ -1948,6 +2290,7 @@ function saveUiState() {
       enzymes: [...state.selected],
       buyableOnly: state.buyableOnly,
       tool: state.tool,
+      dnaSource: state.dnaSource,
     }));
   } catch (err) {
     /* private browsing, or storage full: the app works without it */
@@ -1960,6 +2303,7 @@ function restoreUiState() {
   if (Array.isArray(saved.enzymes)) state.selected = new Set(saved.enzymes);
   if (saved.panels) Object.assign(state.panels, saved.panels);
   if (Number.isFinite(saved.rotation)) state.rotation = saved.rotation;
+  if (typeof saved.dnaSource === 'string') state.dnaSource = saved.dnaSource;
   if (typeof saved.buyableOnly === 'boolean') {
     state.buyableOnly = saved.buyableOnly;
     const chip = $('chip-buyable');
@@ -3704,6 +4048,19 @@ function wireEnzymeDialog() {
       ? { name: label.dataset.enzyme, at: label.dataset.site, when: Date.now() }
       : null;
   }, true);
+  // A name struck through on the map raises the question "why", and the
+  // map cannot hold the answer. One click gives it; double-click still
+  // opens the enzyme, so this adds a way in without taking one away.
+  holder.addEventListener('click', (event) => {
+    const label = event.target.closest && event.target.closest('.site-label');
+    if (!label || !label.dataset.methylation) return;
+    const why = (state.methylation && state.methylation.affected || []).find(
+      (hit) => hit.enzyme === label.dataset.enzyme
+        && String(hit.position - 1) === label.dataset.site);
+    toast(why ? why.reason
+      : `${label.dataset.enzyme} is ${label.dataset.methylation} here by host `
+        + 'methylation.');
+  });
   holder.addEventListener('dblclick', (event) => {
     const label = event.target.closest && event.target.closest('.site-label');
     const hit = label
@@ -3714,6 +4071,18 @@ function wireEnzymeDialog() {
     armed = null;
     openEnzymeDialog(hit.name, hit.at);
   });
+
+  // Each name in the methylation warning opens that enzyme, so the
+  // reader can get from "blocked" to the evidence in one click.
+  const warning = $('meth-warning');
+  if (warning) {
+    warning.addEventListener('click', (event) => {
+      const button = event.target.closest('.meth-enzyme');
+      if (!button) return;
+      event.preventDefault();
+      openEnzymeDialog(button.dataset.enzyme, button.dataset.site);
+    });
+  }
 
   // The enzyme list on the left answers the same question, and getting
   // there by double-click is the same gesture people already use on

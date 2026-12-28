@@ -107,6 +107,36 @@ def _text_width(text: str, font_size: float, ratio: float) -> float:
     return len(text) * font_size * ratio
 
 
+#: Methylation verdicts at which the enzyme does not cut.  Drawn struck
+#: through rather than dropped: a reader who can see the site in the
+#: sequence needs to be told why it is not a site here, and an absence
+#: tells them nothing.
+_STRUCK = frozenset({"blocked", "needs-methylation", "unsure"})
+
+
+def _is_struck(mark: str) -> bool:
+    return mark in _STRUCK
+
+
+def _site_text(name: str, position: int, mark: str) -> str:
+    """The label for a cut site, carrying its methylation state.
+
+    The strikethrough says "not here" but not why, and a map read on paper
+    or pasted into a slide has no dialog to open, so the system responsible
+    is spelled out next to the name.
+    """
+    base = f"{name} ({position})"
+    if mark in ("", "cuts"):
+        return base
+    if mark == "needs-methylation":
+        return f"{base} - unmethylated"
+    if mark == "impaired":
+        return f"{base} - partial"
+    if mark == "unsure":
+        return f"{base} - uncertain"
+    return f"{base} - methylated"
+
+
 def _lightness(fill: str) -> float | None:
     """0 (black) to 255 (white), or None for anything but a hex colour."""
     code = fill.lstrip("#")
@@ -157,6 +187,11 @@ class _Label:
     #: for a program to take positions out of.
     enzyme: str = ""
     site_position: int = -1
+    #: For a cut site: what host methylation does to it. Empty or "cuts"
+    #: means the enzyme cuts here; "blocked", "impaired", "unsure" and
+    #: "needs-methylation" each get their own treatment, because a name
+    #: printed plainly is a promise that the enzyme will cut there.
+    methylation: str = ""
     # -- filled in by the layout pass ---------------------------------
     angle: float = 0.0      # of the leader's tip, clockwise from the top
     side: int = 1
@@ -549,11 +584,19 @@ class CircularMap:
         tick_count: int = 12,
         selection: tuple[int, int] | None = None,
         cuts: list[int] | None = None,
+        methylation: list[str] | None = None,
     ) -> str:
         """``selection`` is a half-open span in the molecule's own
         coordinates, ``start > end`` meaning it crosses the origin --
         the same convention as everywhere else, so a selection that
         wraps is drawn wrapping rather than inside out.
+
+        ``methylation`` runs parallel to ``sites`` and carries what host
+        methylation does to each one.  A site the enzyme cannot cut is
+        still drawn -- hiding it would leave the reader wondering why a
+        site they can see in the sequence is missing from the map -- but
+        struck through, so the map does not promise a cut that will not
+        happen.
         """
         st = self.st
         rec = self.record
@@ -658,20 +701,33 @@ class CircularMap:
         body.extend(inline)
 
         # -- cut-site and short-feature labels --------------------------
+        marks = list(methylation or [])
+        marks += [""] * (len(sites) - len(marks))
         site_labels = [
             _Label(s.label_position(rec.seq),
-                   f"{s.name} ({s.label_position(rec.seq) + 1})",
+                   _site_text(s.name, s.label_position(rec.seq) + 1, mark),
                    st.backbone_radius,
                    enzyme=s.name,
-                   site_position=s.label_position(rec.seq))
-            for s in sites
+                   site_position=s.label_position(rec.seq),
+                   methylation=mark)
+            for s, mark in zip(sites, marks)
         ]
         placed = self._place_labels(site_labels + outside)
 
+        live = [lab for lab in placed if not _is_struck(lab.methylation)]
+        dead = [lab for lab in placed if _is_struck(lab.methylation)]
         body[leaders_at:leaders_at] = [
             f'<g class="leaders" stroke="{LEADER}" stroke-width="0.9" '
             f'fill="none" stroke-linejoin="round">',
-            *(f'<path d="{self._leader_path(lab)}"/>' for lab in placed),
+            *(f'<path d="{self._leader_path(lab)}"/>' for lab in live),
+            "</g>",
+            # A leader to a site that will not cut is dashed, so the eye
+            # sorts the real sites from the dead ones before it reads a
+            # single name.
+            f'<g class="leaders blocked-leader" stroke="{PALE}" '
+            f'stroke-width="0.9" stroke-dasharray="2 2.5" fill="none" '
+            f'stroke-linejoin="round">',
+            *(f'<path d="{self._leader_path(lab)}"/>' for lab in dead),
             "</g>",
         ]
 
@@ -682,12 +738,22 @@ class CircularMap:
             elif lab.enzyme:
                 tag = (f' class="site-label" data-enzyme="{_esc(lab.enzyme)}"'
                        f' data-site="{lab.site_position}"')
+                if lab.methylation and lab.methylation != "cuts":
+                    tag += f' data-methylation="{_esc(lab.methylation)}"'
             else:
                 tag = ""
+            struck = _is_struck(lab.methylation)
+            extra = ' text-decoration="line-through"' if struck else ""
+            if struck:
+                fill = PALE
+            elif lab.methylation == "impaired":
+                fill = SUBTLE
+            else:
+                fill = SUBTLE if lab.subtle else TEXT
             body.append(
                 f'<text{tag} x="{lab.x:.1f}" y="{lab.y:.1f}" '
                 f'font-size="{st.label_font_size}" '
-                f'fill="{SUBTLE if lab.subtle else TEXT}" '
+                f'fill="{fill}"{extra} '
                 f'text-anchor="{anchor}" dominant-baseline="middle">'
                 f"{_esc(lab.text)}</text>"
             )
@@ -836,7 +902,8 @@ class LinearMap:
         self.st = style or MapStyle()
 
     def render(self, sites: list[Site] | None = None,
-               selection: tuple[int, int] | None = None, **_kwargs) -> str:
+               selection: tuple[int, int] | None = None,
+               methylation: list[str] | None = None, **_kwargs) -> str:
         st = self.st
         rec = self.record
         n = len(rec.seq)
@@ -857,7 +924,15 @@ class LinearMap:
         # spread just far enough apart to clear each other.  Names lying flat
         # have to be stacked, and then the leader of an upper one runs down
         # through the names below it.
-        sites = sorted(sites or [], key=lambda s: s.label_position(rec.seq))
+        # The verdicts arrive parallel to the sites, so they are sorted
+        # together; sorting one of two parallel lists is how a map ends up
+        # striking through the wrong name.
+        marks = list(methylation or [])
+        marks += [""] * (len(sites or []) - len(marks))
+        paired = sorted(zip(sites or [], marks),
+                        key=lambda pair: pair[0].label_position(rec.seq))
+        sites = [s for s, _ in paired]
+        marks = [m for _, m in paired]
         pitch = st.min_label_gap
         # A row too long for the axis widens the drawing instead of spilling.
         width = max(width, len(sites) * pitch + left + right)
@@ -933,20 +1008,33 @@ class LinearMap:
                 f'fill="{TICK}" text-anchor="middle">{i or 1}</text>'
             )
 
-        for site, sx in zip(sites, site_x):
+        for site, sx, mark in zip(sites, site_x, marks):
             position = site.label_position(rec.seq)
             px = x(position)
             foot = axis_y - 38
+            struck = _is_struck(mark)
+            dash = ' stroke-dasharray="2 2.5"' if struck else ""
             body.append(
-                f'<path fill="none" stroke="{LEADER}" d="M {px:.1f} {axis_y:.1f} '
+                f'<path fill="none" stroke="{PALE if struck else LEADER}"{dash} '
+                f'd="M {px:.1f} {axis_y:.1f} '
                 f'L {px:.1f} {axis_y - 9:.1f} L {sx:.1f} {foot + 8:.1f} '
                 f'L {sx:.1f} {foot + 2:.1f}"/>'
             )
+            extra = ' text-decoration="line-through"' if struck else ""
+            if struck:
+                fill = PALE
+            elif mark == "impaired":
+                fill = SUBTLE
+            else:
+                fill = TEXT
+            tag = ""
+            if mark and mark != "cuts":
+                tag = f' data-methylation="{_esc(mark)}"'
             body.append(
                 f'<text class="site-label" data-enzyme="{_esc(site.name)}" '
-                f'data-site="{position}" '
+                f'data-site="{position}"{tag} '
                 f'transform="translate({sx:.1f} {foot:.1f}) rotate(-90)" '
-                f'font-size="{st.label_font_size}" fill="{TEXT}" '
+                f'font-size="{st.label_font_size}" fill="{fill}"{extra} '
                 f'dominant-baseline="middle">{_esc(site.name)}</text>'
             )
 

@@ -307,6 +307,18 @@ def _selection_from(query) -> tuple[int, int] | None:
         return None
 
 
+def _dna_source(query) -> str | None:
+    """Which provenance the DNA has, for working out methylation.
+
+    Spelled ``dna`` in the query string rather than ``source``, which this
+    server already uses for the file a record was read from.  An unknown
+    value is not an error: the engine falls back to the standard dam+ dcm+
+    assumption, which is the safe direction to be wrong in.
+    """
+    value = query.get("dna", [""])[0]
+    return value or None
+
+
 def _molecule_from(query) -> int | None:
     """Which molecule a request names, or None for the active one."""
     raw = query.get("mol", [""])[0]
@@ -368,12 +380,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(_opened(SESSION.require(), SESSION.key))
             if route == "/api/sites":
                 return self._json(
-                    api.sites_json(SESSION.require(), query.get("enzymes"))
+                    api.sites_json(SESSION.require(), query.get("enzymes"),
+                                   _dna_source(query))
                 )
             if route == "/api/digest":
                 return self._json(
-                    api.digest_json(SESSION.require(), query.get("enzymes", []))
+                    api.digest_json(SESSION.require(), query.get("enzymes", []),
+                                    _dna_source(query))
                 )
+            if route == "/api/methylation":
+                return self._json(api.methylation_sources_json())
             if route == "/api/about":
                 return self._json(
                     api.about_json(SESSION.record, SESSION.source_name)
@@ -399,6 +415,7 @@ class Handler(BaseHTTPRequestHandler):
                     rotation=float(query.get("rotation", ["0"])[0]),
                     selection=_selection_from(query),
                     cut=query.get("cut", ["0"])[0] == "1",
+                    dna_source=_dna_source(query),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
             if route == "/api/trace.svg":

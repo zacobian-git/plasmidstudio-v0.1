@@ -65,12 +65,20 @@ class Site:
 def find_sites(
     mol: DnaSeq,
     enzymes: Iterable[Enzyme | str] | None = None,
+    source: str | None = None,
 ) -> list[Site]:
     """All cut sites for the given enzymes, sorted by top-strand cut.
 
     Sites whose cut would fall off the end of a *linear* molecule are
     omitted: the enzyme binds but cannot cut, so reporting a cut there would
     invent a fragment that does not exist.
+
+    ``source`` names where the DNA came from -- see
+    :mod:`plasmid.methylation`.  Given one, sites that host methylation
+    blocks are left out, because they are sequence matches at which nothing
+    is cut.  Left as ``None`` the search is purely sequence-based, which is
+    what callers wanting every match (the enzyme dialog, say) are asking
+    for.
     """
     chosen: list[Enzyme] = []
     for item in enzymes if enzymes is not None else common_set():
@@ -93,21 +101,32 @@ def find_sites(
             found.append(Site(enz, start, strand, top, bottom))
 
     found.sort(key=lambda s: (s.top_cut % n if mol.circular else s.top_cut, s.name))
+    if source is not None:
+        from .methylation import cutting_sites
+        found = cutting_sites(mol, found, source)
     return found
 
 
-def site_counts(mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None) -> dict[str, int]:
+def site_counts(mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None,
+                source: str | None = None) -> dict[str, int]:
     counts: dict[str, int] = {}
-    for site in find_sites(mol, enzymes):
+    for site in find_sites(mol, enzymes, source):
         counts[site.name] = counts.get(site.name, 0) + 1
     return counts
 
 
 def unique_cutters(
-    mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None
+    mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None,
+    source: str | None = None,
 ) -> list[Site]:
-    """Enzymes cutting exactly once -- the ones worth putting on a map."""
-    sites = find_sites(mol, enzymes)
+    """Enzymes cutting exactly once -- the ones worth putting on a map.
+
+    With a ``source``, counted from the cuts that really happen.  An enzyme
+    with two matches of which methylation kills one cuts once, and belongs
+    here; an enzyme whose only match is methylated cuts not at all, and does
+    not.
+    """
+    sites = find_sites(mol, enzymes, source)
     counts: dict[str, int] = {}
     for s in sites:
         counts[s.name] = counts.get(s.name, 0) + 1
@@ -115,12 +134,18 @@ def unique_cutters(
 
 
 def non_cutters(
-    mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None
+    mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None,
+    source: str | None = None,
 ) -> list[str]:
-    """Enzymes with no site -- what you need when choosing a new cloning site."""
+    """Enzymes with no site -- what you need when choosing a new cloning site.
+
+    With a ``source`` this includes enzymes whose every site is methylated:
+    for the purpose the list is for, an enzyme that cannot cut is as good as
+    one with nowhere to cut.
+    """
     chosen = [e if isinstance(e, Enzyme) else get(e)
               for e in (enzymes if enzymes is not None else common_set())]
-    present = {s.name for s in find_sites(mol, chosen)}
+    present = {s.name for s in find_sites(mol, chosen, source)}
     return sorted(e.name for e in chosen if e.name not in present)
 
 
@@ -142,7 +167,8 @@ class Fragment:
 
 
 def digest(
-    mol: DnaSeq, enzymes: Sequence[Enzyme | str]
+    mol: DnaSeq, enzymes: Sequence[Enzyme | str],
+    source: str | None = None,
 ) -> list[Fragment]:
     """Digest with one or more enzymes and return the fragments.
 
@@ -150,8 +176,12 @@ def digest(
     gel reports.  A circular molecule cut once yields one linear fragment of
     full length; cut n times it yields n fragments.  An uncut circle yields
     no fragments, and the caller should say "uncut" rather than "0 bands".
+
+    Pass a ``source`` to have host methylation taken into account.  It
+    changes the answer: a blocked site produces no cut, so the gel has fewer
+    and longer bands than the sequence alone predicts.
     """
-    sites = find_sites(mol, enzymes)
+    sites = find_sites(mol, enzymes, source)
     n = len(mol)
 
     # Several enzymes can cut at the same bond; collapse to unique positions

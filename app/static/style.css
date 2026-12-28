@@ -1477,3 +1477,85 @@ body.in-workspace { overflow: hidden; }
   border-color: var(--accent);
   font-weight: 600;
 }
+
+/* ── host methylation ─────────────────────────────────────────────
+ *
+ * The picker sits above the enzyme filter because it changes what every
+ * number below it means. The warning uses the same amber as the rest of
+ * the app's cautions: this is "check before you pipette", not an error.
+ */
+
+.dna-source {
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 0 0 6px;
+  font-size: 11px; color: var(--muted);
+}
+.dna-source > span { font-weight: 600; letter-spacing: .02em; }
+.dna-source select {
+  font: inherit; font-size: 12px; color: var(--text);
+  padding: 5px 6px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface);
+}
+.dna-source select:focus {
+  outline: 2px solid var(--accent-soft); border-color: var(--accent);
+}
+#dna-note { font-size: 11px; line-height: 1.4; margin: 0 0 8px; }
+
+.meth-warning {
+  margin: 0 0 10px; padding: 8px 9px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  color: var(--warn-text);
+  font-size: 11.5px; line-height: 1.45;
+}
+.meth-head { margin: 0 0 5px; font-weight: 600; }
+.meth-mark {
+  display: inline-grid; place-items: center;
+  width: 14px; height: 14px; margin-right: 4px;
+  border-radius: 50%;
+  background: var(--warn-text); color: var(--warn-bg);
+  font-size: 10px; font-weight: 700; line-height: 1;
+  vertical-align: -2px;
+}
+.meth-note { margin: 0 0 5px; }
+/* A long list scrolls inside the warning rather than pushing the enzyme
+ * filter off the screen. The headline and the footnote stay put. */
+.meth-list {
+  list-style: none; margin: 6px 0 0; padding: 0;
+  max-height: 190px; overflow-y: auto;
+}
+.meth-list li {
+  padding: 5px 0; border-top: 1px solid var(--warn-border);
+  display: flex; flex-wrap: wrap; gap: 3px 6px; align-items: baseline;
+}
+.meth-enzyme {
+  font: inherit; font-weight: 700; color: inherit;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 2px;
+}
+.meth-enzyme:hover { text-decoration-style: solid; }
+.meth-where { opacity: .8; }
+.meth-why { opacity: .9; }
+.meth-context {
+  flex: 1 1 100%;
+  font-family: var(--mono); font-size: 10.5px;
+  word-break: break-all; opacity: .85;
+}
+.meth-foot { margin: 7px 0 0; opacity: .85; }
+.meth-foot-line { margin-top: 6px; }
+
+/* A site the enzyme cannot cut is still clickable, so it keeps a pointer:
+ * the strikethrough raises a question and the click answers it. */
+.map-holder .site-label[data-methylation] { cursor: help; }
+
+.enzyme-row .count.blocked {
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  padding: 0 4px;
+}
+.enzyme-row .count.partly-blocked {
+  box-shadow: inset 0 0 0 1px var(--warn-border);
+}

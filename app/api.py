@@ -208,6 +208,18 @@ def site_json(record: Record, site, verdict=None) -> dict[str, Any]:
         "end_type": site.enzyme.end_type,
         "verified": site.enzyme.verified,
     }
+    if verdict is not None:
+        # Spelled out rather than left as a bare flag: the page has to be
+        # able to say *why* a site it is showing will not be cut, and
+        # "blocked" on its own does not answer that.
+        out["methylation"] = {
+            "status": verdict.status,
+            "cuts": verdict.cuts,
+            "system": verdict.system,
+            "reason": verdict.reason,
+            "context": verdict.context,
+        }
+    return out
 
 
 def _resolve(names: list[str] | None):
@@ -230,24 +242,79 @@ def _resolve(names: list[str] | None):
     return out
 
 
-def sites_json(record: Record, names: list[str] | None = None) -> dict[str, Any]:
+def sites_json(record: Record, names: list[str] | None = None,
+               dna_source: str | None = None) -> dict[str, Any]:
+    """Every site for the chosen enzymes, with what methylation does to it.
+
+    Both lists are reported.  ``sites`` is every sequence match, each
+    carrying its verdict, because a site that will not cut still has to be
+    shown and explained.  ``unique`` is the enzymes that cut exactly once
+    *in practice*, which is the list a person picks a cloning site from.
+    """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
+    src = meth.source(dna_source)
     sites = find_sites(record.seq, enzymes)
-    uniques = unique_cutters(record.seq, enzymes)
+    verdicts = meth.survey(record.seq, sites, src)
+    uniques = meth.effective_unique_cutters(record.seq, sites, src)
+    by_id = {id(s): v for s, v in zip(sites, verdicts)}
     return {
-        "sites": [site_json(record, s) for s in sites],
-        "unique": [site_json(record, s) for s in uniques],
-        # non_cutters already returns names.
-        "non_cutters": non_cutters(record.seq, enzymes),
+        "sites": [site_json(record, s, v) for s, v in zip(sites, verdicts)],
+        "unique": [site_json(record, s, by_id[id(s)]) for s in uniques],
+        # non_cutters already returns names.  Counted against the real
+        # cuts, so an enzyme every one of whose sites is methylated is
+        # correctly offered as somewhere there is room to clone.
+        "non_cutters": non_cutters(record.seq, enzymes, src.key),
+        "methylation": meth.summary(record.seq, sites, src),
     }
 
 
-def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
+def methylation_sources_json() -> dict[str, Any]:
+    """The provenances a person can choose between, and what each implies."""
+    from plasmid import methylation as meth
+
+    return {
+        "default": meth.DEFAULT_SOURCE,
+        "sources": [
+            {
+                "key": s.key,
+                "label": s.label,
+                "note": s.note,
+                "systems": list(s.systems),
+            }
+            for s in meth.SOURCES
+        ],
+        "systems": [
+            {
+                "name": m.name,
+                "site": m.site,
+                "base": m.base,
+                "note": m.note,
+            }
+            for m in meth.SYSTEMS.values()
+        ],
+    }
+
+
+def digest_json(record: Record, names: list[str],
+                dna_source: str | None = None) -> dict[str, Any]:
+    """The fragments a digest really produces.
+
+    Methylation is applied, so the bands match the gel rather than the
+    sequence: a blocked site makes no cut, and the two fragments it would
+    have separated come off as one.
+    """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
-    fragments = digest(record.seq, enzymes)
+    src = meth.source(dna_source)
+    all_sites = find_sites(record.seq, enzymes)
+    fragments = digest(record.seq, enzymes, src.key)
     return {
         "enzymes": [e.name for e in enzymes],
         "uncut": not fragments,
+        "methylation": meth.summary(record.seq, all_sites, src),
         "fragments": [
             {
                 "start": f.start,
@@ -729,6 +796,7 @@ def map_svg(
     rotation: float = 0.0,
     selection: tuple[int, int] | None = None,
     cut: bool = False,
+    dna_source: str | None = None,
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
 
@@ -744,20 +812,53 @@ def map_svg(
     ``selection`` is drawn on the map so that the map and the sequence
     view agree about what is selected.  They did not before, and the map
     is the view people navigate by.
+
+    ``dna_source`` says where the DNA came from, which decides which
+    sites host methylation blocks.  A blocked site is drawn struck
+    through and makes no cut, so it counts for neither the unique-cutter
+    list nor the breaks a ``cut`` map draws in the backbone.
     """
+    from plasmid import methylation as meth
+
     enzymes = _resolve(names)
+    src = meth.source(dna_source)
     if cut and enzymes:
-        from plasmid.digest import find_sites
-        sites = find_sites(record.seq, enzymes)
+        from plasmid.digest import find_sites as _find
+        sites = _find(record.seq, enzymes)
     else:
-        sites = unique_cutters(record.seq, enzymes)
+        # Uniqueness is judged on the cuts that really happen, so an
+        # enzyme whose second site is methylated earns its place here.
+        all_sites = find_sites(record.seq, enzymes)
+        verdicts = meth.survey(record.seq, all_sites, src)
+        shown = {s.name for s in
+                 meth.effective_unique_cutters(record.seq, all_sites, src)}
+
+        # An enzyme that looks like a unique cutter in the sequence but
+        # cannot cut is the whole reason this exists, so it stays on the
+        # map, struck through. Dropping it would leave the reader to
+        # wonder why a site they can see in the sequence is absent, and
+        # an absence explains nothing. A frequent cutter with thirty
+        # methylated sites is still left off, as it always was.
+        totals: dict[str, int] = {}
+        for s in all_sites:
+            totals[s.name] = totals.get(s.name, 0) + 1
+        for s, v in zip(all_sites, verdicts):
+            if not v.cuts and totals[s.name] == 1:
+                shown.add(s.name)
+
+        # Blocked siblings of an enzyme that is on the map are drawn too:
+        # they are what makes it a unique cutter here, and a reader
+        # deciding whether to trust that needs to see the reason.
+        sites = [s for s in all_sites if s.name in shown]
+    marks = [v.status for v in meth.survey(record.seq, sites, src)]
     if linear or not record.seq.circular:
         return LinearMap(linear_view(record)).render(
-            sites=sites, selection=selection)
-    cuts = ([s.top_cut % len(record.seq) for s in sites]
+            sites=sites, selection=selection, methylation=marks)
+    cuts = ([s.top_cut % len(record.seq)
+             for s, m in zip(sites, marks) if m in ("cuts", "impaired")]
             if cut and enzymes else None)
     return CircularMap(record, rotation=rotation).render(
-        sites=sites, selection=selection, cuts=cuts)
+        sites=sites, selection=selection, cuts=cuts, methylation=marks)
 
 
 # ---------------------------------------------------------------------------

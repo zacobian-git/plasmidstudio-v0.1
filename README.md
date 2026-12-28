@@ -53,6 +53,29 @@ whose name is too long for its own arc is labelled outside instead of
 having the name spill over its neighbours. The canvas is computed from the
 finished text boxes, so nothing is ever clipped.
 
+**The map knows what host methylation blocks.** Nearly every plasmid
+prep comes out of a `dam+ dcm+` strain, and a methylated base inside a
+recognition site stops the enzyme binding. So the map asks, for each
+site, whether a methylated base actually falls inside it in *this*
+sequence, rather than carrying a flag saying the enzyme is sensitive.
+The difference matters in both directions. `GGATCC` always contains a
+`GATC`, so overlap alone would put a warning on every BamHI site there
+is; BamHI cuts methylated DNA and the table says so. `TCTAGA` only
+overlaps a `GATC` when a `GA` runs into its front or a `TC` off its
+back, so most XbaI sites are fine and some are dead. Blocked sites are
+drawn struck through with a dashed leader rather than dropped — an
+absence explains nothing to someone who can see the site in the
+sequence — and they are excluded from the unique-cutter count, the
+digest and the gel. That cuts both ways too: an enzyme whose second
+site is methylated *is* a unique cutter here, and the map now says so.
+Across the 93 circular vectors in `vectors/`, 15 of them had a
+unique-cutter list that was wrong before this. DpnI is handled the
+other way round, because it needs Dam methylation: on a PCR product
+every one of its sites is dead, which is worth knowing before you rely
+on it to destroy a template. Where the DNA came from is a property of
+the tube and not of the sequence, so it is chosen in the left panel and
+defaults to the standard strains.
+
 **A feature's dialog edits the feature.** Name, type, orientation,
 colour, span and note are changed there and applied to the map. It goes
 through the same `/api/edit` path as a change to the bases, so it joins

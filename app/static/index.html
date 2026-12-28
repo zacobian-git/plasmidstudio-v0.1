@@ -111,6 +111,15 @@
       <h2>Enzymes</h2>
       <span id="enzyme-count" class="muted"></span>
     </div>
+    <!-- Where the DNA came from decides which sites are methylated, and a
+         methylated site is not a site. It is a property of the tube, not of
+         the sequence, so it has to be chosen rather than worked out. -->
+    <label class="dna-source" for="dna-source">
+      <span>DNA source</span>
+      <select id="dna-source"></select>
+    </label>
+    <p id="dna-note" class="hint muted"></p>
+    <div id="meth-warning" class="meth-warning" hidden></div>
     <input id="enzyme-filter" class="filter" placeholder="Filter enzymes…">
     <div class="chip-row">
       <button class="chip" data-preset="common">Common set</button>
