@@ -133,9 +133,16 @@ def _orfs_on_one_strand(
         for i in range(frame, len(space) - 2, 3):
             if not circular and i >= len(bases):
                 break
-            if circular and i >= length + 3 and pending_start is None:
+            if circular and i >= length and pending_start is None:
                 # Past the origin with nothing open: everything from here on
                 # was already scanned in the first copy.
+                #
+                # The cut has to be exactly at the origin, not a codon or
+                # two after it.  When the length is not a multiple of three
+                # the second copy's codon grid is offset from the first, so
+                # a start codon opened at or past the origin is one already
+                # found in another frame -- the same ORF, listed twice with
+                # two different frame numbers.
                 break
 
             codon = space[i:i + 3]
