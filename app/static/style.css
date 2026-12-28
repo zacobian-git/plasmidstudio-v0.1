@@ -1651,3 +1651,11 @@ body.in-workspace { overflow: hidden; }
 .map-holder .orf-lane { pointer-events: none; }
 .map-holder .orf { cursor: default; }
 .map-holder .orf:hover { opacity: 1 !important; }
+
+/* The ORF count's answer when the answer is none. Sits on the map bar
+   beside the control that caused it, not in a toast that has gone by
+   the time you look. */
+.orf-note {
+  max-width: 24ch;
+  line-height: 1.3;
+}

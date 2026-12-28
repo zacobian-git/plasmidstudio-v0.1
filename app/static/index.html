@@ -162,6 +162,9 @@
                 title="Draw predicted reading frames in six lanes inside the backbone">
           Show ORFs
         </button>
+        <!-- Finding nothing is an answer, and an empty map does not
+             give it: it reads as a broken button. -->
+        <span id="orf-note" class="orf-note muted small" hidden></span>
         <select id="orf-confidence" hidden
                 title="How much evidence an ORF needs before it is drawn">
           <option value="high">Strong evidence only</option>

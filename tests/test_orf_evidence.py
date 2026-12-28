@@ -383,9 +383,22 @@ class TestWhatTheMapDraws(unittest.TestCase):
         self.assertIn("orf-lane", drawn)
         self.assertIn('class="orf"', drawn)
 
-    def test_six_lanes_one_per_reading_frame(self) -> None:
+    def test_one_ring_not_six_lanes(self) -> None:
+        """They rode six lanes inside the backbone, which showed at a
+        glance that two ORFs shared a frame and cost the middle of the
+        map to do it. One ring outside the features now; the frame is
+        on each arrow instead."""
         drawn = api.map_svg(self.record, show_orfs=True)
-        self.assertEqual(drawn.count('class="orf-lane"'), 6)
+        self.assertEqual(drawn.count('class="orf-lane"'), 1)
+        self.assertIn("frame", drawn)
+
+    def test_the_ring_sits_outside_the_feature_tracks(self) -> None:
+        """Not among them: a prediction drawn on a feature track gets
+        read as curated annotation."""
+        from plasmid.render import CircularMap
+
+        m = CircularMap(self.record)
+        self.assertGreater(m.orf_ring_radius, m.feature_outer_radius)
 
     def test_the_confidence_tier_narrows_what_is_drawn(self) -> None:
         strict = api.map_svg(self.record, show_orfs=True, orf_confidence="high")

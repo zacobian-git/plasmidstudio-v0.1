@@ -1127,6 +1127,7 @@ async function renderView() {
   // is meant to look as if it never moved.
   const replacing = mapHolder.querySelector('svg[data-backbone]');
   mapHolder.innerHTML = svg;
+  noteEmptyOrfs(mapHolder);
   const drawn = mapHolder.firstElementChild;
   if (drawn && drawn.dataset.backbone) steadyFrame(drawn);
   if (drawn && replacing && drawn.dataset.backbone) {
@@ -1535,6 +1536,31 @@ function renderSummary() {
       <dt>GC content</dt><dd>${(r.gc_fraction * 100).toFixed(1)}%</dd>
       <dt>Features</dt><dd>${r.features.length}</dd>
     </dl>${warning}`;
+}
+
+/* An empty map is not an answer. Asking for strong evidence only and
+   getting a blank circle reads as a broken button, when what happened
+   is that nothing here cleared the bar -- which is worth knowing, and
+   is the common case on a vector whose genes are annotations rather
+   than real reading frames. */
+function noteEmptyOrfs(holder) {
+  const note = $('orf-note');
+  if (!note) return;
+  if (!state.showOrfs || !state.record) {
+    note.hidden = true;
+    return;
+  }
+  const drawn = holder.querySelectorAll('.orf').length;
+  if (drawn) {
+    note.hidden = true;
+    return;
+  }
+  const next = { high: 'Some evidence', medium: 'Everything found' };
+  const lower = next[state.orfConfidence];
+  note.textContent = lower
+    ? `Nothing at this level — try "${lower}".`
+    : 'No open reading frames found.';
+  note.hidden = false;
 }
 
 function renderFeatureList() {

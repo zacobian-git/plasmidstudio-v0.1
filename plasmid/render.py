@@ -68,7 +68,10 @@ PALE = "#c9ced6"
 #: in one muted hue rather than in the feature palette: an ORF is an
 #: inference, and anything on a map that looks like an annotation gets
 #: read as one.
-ORF_INK = {"high": "#6f7f9b", "medium": "#9aa6bb", "low": "#c3cad6"}
+# Darker than they were. Six lanes inside the backbone had to whisper
+# or they drowned the map; one ring outside has room to be read, and at
+# the old weight the arrows looked like smudges on the paper.
+ORF_INK = {"high": "#2f3f5c", "medium": "#5d6d8c", "low": "#8e98ac"}
 TEXT = "#1a1a1a"
 SUBTLE = "#777777"
 
@@ -102,12 +105,15 @@ class MapStyle:
     inline_label_min_fraction: float = 0.03
     #: Average glyph width as a fraction of font size, for sizing text boxes.
     glyph_width_ratio: float = 0.58
-    #: Predicted reading frames go inside the backbone, in six thin lanes
-    #: -- three frames on each strand -- so that they read as a six-frame
-    #: scan and cannot be mistaken for the annotation outside it.
-    orf_thickness: float = 4.5
-    orf_gap: float = 2.0
-    orf_inset: float = 9.0
+    #: Predicted reading frames ride a single thin ring outside the
+    #: feature tracks: one line, read like a feature and not mistaken
+    #: for one, because it is thinner and set apart from them.  They
+    #: used to sit inside the backbone in six lanes, one per frame.
+    #: The frame is still in each arrow's tooltip; what the six lanes
+    #: cost was the middle of the map, where the tick numbers and the
+    #: molecule's name live.
+    orf_thickness: float = 3.5
+    orf_ring_gap: float = 12.0
 
 
 def _esc(text: str) -> str:
@@ -326,6 +332,9 @@ class CircularMap:
         # expression cassette -- up a staircase of rings off the molecule.
         self.tracks = assign_tracks(record.features, self.n)
         self.track_count = (max(self.tracks.values()) + 1) if self.tracks else 1
+        #: Set while rendering a map that carries reading frames, so the
+        #: canvas and the label leaders allow for the ring they ride.
+        self._drawing_orfs = False
 
     # -- geometry (origin at 0,0) ---------------------------------------
 
@@ -346,9 +355,14 @@ class CircularMap:
 
     @property
     def outer_radius(self) -> float:
-        st = self.st
-        last = (self.track_count - 1) * (st.feature_thickness + st.track_gap)
-        return st.backbone_radius + last + st.feature_thickness / 2
+        """The edge of the drawing, which the labels are placed beyond.
+
+        The reading-frame ring counts when it is drawn: leaving it out
+        would run the leader lines straight through the arrows.
+        """
+        if self._drawing_orfs:
+            return self.orf_ring_radius + self.st.orf_thickness / 2
+        return self.feature_outer_radius
 
     def _arc_flags(self, start: int, end: int) -> tuple[int, int]:
         extent = (end - start) % self.n
@@ -388,21 +402,19 @@ class CircularMap:
 
     # -- predicted reading frames ---------------------------------------
 
-    def orf_lane_radius(self, lane: int) -> float:
-        """Mid-radius of one of the six frame lanes, counting inwards.
-
-        Lanes 0-2 are the forward frames and 3-5 the reverse ones, so a
-        reader can see at a glance that two ORFs share a frame -- which is
-        the question being asked whenever somebody checks a tag is in
-        frame with an insert.
-        """
+    @property
+    def feature_outer_radius(self) -> float:
+        """Where the outermost feature track ends."""
         st = self.st
-        step = st.orf_thickness + st.orf_gap
-        return st.backbone_radius - st.orf_inset - lane * step
+        last = (self.track_count - 1) * (st.feature_thickness + st.track_gap)
+        return st.backbone_radius + last + st.feature_thickness / 2
 
     @property
-    def orf_inner_radius(self) -> float:
-        return self.orf_lane_radius(5) - self.st.orf_thickness / 2
+    def orf_ring_radius(self) -> float:
+        """Mid-radius of the single ring the reading frames ride."""
+        st = self.st
+        return (self.feature_outer_radius + st.orf_ring_gap
+                + st.orf_thickness / 2)
 
     def _orf_path(self, orf, radius: float) -> str:
         """A thin arc with an arrowhead at the 3' end."""
@@ -430,25 +442,25 @@ class CircularMap:
         return (f"M {o1[0]:.2f} {o1[1]:.2f} {arc} L {tip[0]:.2f} {tip[1]:.2f} Z")
 
     def _orf_lanes(self, orfs) -> list[str]:
-        """Draw the predicted frames, and the lane rules behind them.
+        """Draw the predicted frames on one thin ring.
 
         ``orfs`` is a sequence of ``(orf, confidence)``.  The faint ring
-        behind each lane is what makes an empty frame legible as empty
-        rather than as absent.
+        behind them is what makes "nothing here" legible as nothing
+        rather than as a ring that failed to draw.
+
+        One ring rather than six lanes.  The lanes let you see at a
+        glance that two ORFs shared a frame, and cost the middle of the
+        map to do it; the frame is still on every arrow, a hover away.
+        Arrows on one ring can overlap, and do on a dense molecule.
         """
         if not orfs:
             return []
-        st = self.st
-        body = ['<g class="orf-lanes">']
-        for lane in range(6):
-            r = self.orf_lane_radius(lane)
-            body.append(
+        r = self.orf_ring_radius
+        body = ['<g class="orf-lanes">',
                 f'<circle class="orf-lane" cx="0" cy="0" r="{r:.2f}" '
                 f'fill="none" stroke="{TICK}" stroke-width="0.4" '
-                f'stroke-dasharray="1 4" opacity="0.5"/>'
-            )
+                f'stroke-dasharray="1 4" opacity="0.5"/>']
         for index, (orf, confidence) in enumerate(orfs):
-            lane = orf.frame + (0 if orf.strand == 1 else 3)
             ink = ORF_INK.get(confidence, ORF_INK["low"])
             title = (f"{orf.aa_length} aa, "
                      f"{'forward' if orf.strand == 1 else 'reverse'} frame "
@@ -456,7 +468,7 @@ class CircularMap:
             body.append(
                 f'<path class="orf" data-orf="{index}" '
                 f'data-confidence="{confidence}" '
-                f'd="{self._orf_path(orf, self.orf_lane_radius(lane))}" '
+                f'd="{self._orf_path(orf, r)}" '
                 f'fill="{ink}" opacity="0.9">'
                 f"<title>{_esc(title)}</title></path>"
             )
@@ -687,15 +699,19 @@ class CircularMap:
         struck through, so the map does not promise a cut that will not
         happen.
 
-        ``orfs`` is a sequence of ``(orf, confidence)`` drawn in six thin
-        lanes inside the backbone -- three frames each way.  They are kept
-        off the feature tracks on purpose: a prediction that sits among
+        ``orfs`` is a sequence of ``(orf, confidence)`` drawn on
+        one thin ring outside the feature tracks.  They are kept off
+        the tracks themselves on purpose: a prediction that sits among
         the curated annotation gets read as curated.
         """
         st = self.st
         rec = self.record
         if sites is None:
             sites = unique_cutters(rec.seq)
+
+        # Set before anything reads outer_radius: the canvas and the
+        # label leaders have to allow for the ring.
+        self._drawing_orfs = bool(orfs)
 
         body: list[str] = []
         defs: list[str] = []
@@ -706,8 +722,8 @@ class CircularMap:
         # -- selection, over the backbone and under everything else -----
         body.append(self._selection_arc(selection))
 
-        # -- predicted reading frames, inside the backbone --------------
-        body.extend(self._orf_lanes(orfs or []))
+        # -- predicted reading frames, on their ring outside ------------
+        orf_marks = self._orf_lanes(orfs or [])
 
         # -- coordinate ticks, drawn inside the backbone ----------------
         if show_ticks:
@@ -728,10 +744,6 @@ class CircularMap:
             # just under the backbone looks tidy on an empty map and then
             # disappears under the first feature drawn there.
             label_r = st.backbone_radius - st.feature_thickness / 2 - 13
-            if orfs:
-                # The frame lanes occupy exactly where these sit, and a
-                # number under an ORF arc is unreadable.
-                label_r = min(label_r, self.orf_inner_radius - 11)
             pos = 0
             while pos < self.n:
                 tx, ty = self.point(pos, label_r)
@@ -800,6 +812,11 @@ class CircularMap:
                     )
                 )
         body.extend(inline)
+
+        # -- predicted reading frames, on their own ring ----------------
+        # After the features, because the ring is outside them: drawn
+        # first, a long feature's arrowhead would cross it.
+        body.extend(orf_marks)
 
         # -- cut-site and short-feature labels --------------------------
         marks = list(methylation or [])
@@ -1069,11 +1086,11 @@ class LinearMap:
         axis_y = 44.0 + name_height + (44 if sites else 24)
         features_top = axis_y + 48
         height = features_top + max(feature_tiers, 1) * (row + 8) + 34
-        # Six frame lanes go under the features, labelled, so that two ORFs
-        # sharing a frame can be seen to share it.
-        orf_row, orf_top = 9.0, height - 10
+        # One line under the features, to match the circular map. The
+        # frame is on each arrow rather than in a lane label.
+        orf_top = height - 10
         if orfs:
-            height = orf_top + 6 * orf_row + 30
+            height = orf_top + 30
 
         body = [
             f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" fill="white"/>',
@@ -1147,32 +1164,29 @@ class LinearMap:
 
         if orfs:
             body.append('<g class="orf-lanes">')
-            for lane in range(6):
-                ly = orf_top + lane * orf_row
-                body.append(
-                    f'<line class="orf-lane" x1="{left:.1f}" y1="{ly:.1f}" '
-                    f'x2="{x(n):.1f}" y2="{ly:.1f}" stroke="{TICK}" '
-                    f'stroke-width="0.4" stroke-dasharray="1 4" opacity="0.5"/>'
-                )
-                body.append(
-                    f'<text x="{left - 7:.1f}" y="{ly:.1f}" font-size="8" '
-                    f'fill="{TICK}" text-anchor="end" '
-                    f'dominant-baseline="middle">'
-                    f'{"+" if lane < 3 else "−"}{lane % 3 + 1}</text>'
-                )
+            ly = orf_top
+            body.append(
+                f'<line class="orf-lane" x1="{left:.1f}" y1="{ly:.1f}" '
+                f'x2="{x(n):.1f}" y2="{ly:.1f}" stroke="{TICK}" '
+                f'stroke-width="0.4" stroke-dasharray="1 4" opacity="0.5"/>'
+            )
+            body.append(
+                f'<text x="{left - 7:.1f}" y="{ly:.1f}" font-size="8" '
+                f'fill="{TICK}" text-anchor="end" '
+                f'dominant-baseline="middle">ORFs</text>'
+            )
             for index, (orf, confidence) in enumerate(orfs):
-                lane = orf.frame + (0 if orf.strand == 1 else 3)
-                ly = orf_top + lane * orf_row
                 a, b = x(max(0, min(orf.start, orf.end))), x(min(n, max(orf.start, orf.end)))
                 head = min(6.0, max(1.0, (b - a) / 3))
+                h = st.orf_thickness / 2
                 if orf.strand == 1:
-                    d = (f'M {a:.1f} {ly - 3:.1f} L {b - head:.1f} {ly - 3:.1f} '
-                         f'L {b:.1f} {ly:.1f} L {b - head:.1f} {ly + 3:.1f} '
-                         f'L {a:.1f} {ly + 3:.1f} Z')
+                    d = (f'M {a:.1f} {ly - h:.1f} L {b - head:.1f} {ly - h:.1f} '
+                         f'L {b:.1f} {ly:.1f} L {b - head:.1f} {ly + h:.1f} '
+                         f'L {a:.1f} {ly + h:.1f} Z')
                 else:
-                    d = (f'M {b:.1f} {ly - 3:.1f} L {a + head:.1f} {ly - 3:.1f} '
-                         f'L {a:.1f} {ly:.1f} L {a + head:.1f} {ly + 3:.1f} '
-                         f'L {b:.1f} {ly + 3:.1f} Z')
+                    d = (f'M {b:.1f} {ly - h:.1f} L {a + head:.1f} {ly - h:.1f} '
+                         f'L {a:.1f} {ly:.1f} L {a + head:.1f} {ly + h:.1f} '
+                         f'L {b:.1f} {ly + h:.1f} Z')
                 body.append(
                     f'<path class="orf" data-orf="{index}" '
                     f'data-confidence="{confidence}" d="{d}" '
