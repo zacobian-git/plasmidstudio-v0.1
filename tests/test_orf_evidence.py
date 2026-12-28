@@ -14,6 +14,10 @@ every top-strand frame while offering nothing to start from in reverse.
 
 from __future__ import annotations
 
+# Written out so the escaping survives being edited.
+CLASS_ORF = r'class="orf"'
+LANE_ATTR = r'data-lane="(\d+)"'
+
 import sys
 import unittest
 from pathlib import Path
@@ -372,6 +376,99 @@ class TestWhatTheMapDraws(unittest.TestCase):
         self.record = record_of(
             "ACGT" * 1200 + SPACER + SHINE_DALGARNO + "A" * 7
             + orf_dna(300) + SPACER, circular=True)
+
+    def _three_overlapping(self):
+        """Three ORFs over the same stretch, which one ring cannot
+        hold. Built by hand: a sequence that yielded three naturally
+        would be testing the finder, not the drawing."""
+        import dataclasses
+
+        from plasmid import orfs as _o
+        from plasmid.render import CircularMap
+
+        m = CircularMap(self.record)
+        found = _o.find_orfs(self.record.seq)[0]
+        pairs = []
+        for i, conf in enumerate(("high", "medium", "low")):
+            pairs.append((dataclasses.replace(
+                found,
+                start=(found.start + i * 40) % m.n,
+                end=(found.end + i * 40) % m.n,
+            ), conf))
+        return m, pairs
+
+    def test_each_orf_gets_its_own_colour(self) -> None:
+        """Two arrows that meet end to end are two things, and one ink
+        makes them look like one long broken arrow."""
+        import re
+
+        m, pairs = self._three_overlapping()
+        drawn = "".join(m._orf_lanes(pairs))
+        fills = re.findall(CLASS_ORF + r'[^>]*fill="(#[0-9a-f]{6})"', drawn)
+        self.assertEqual(len(fills), 3)
+        self.assertEqual(len(set(fills)), 3)
+
+    def test_the_orf_palette_is_not_the_feature_palette(self) -> None:
+        """A prediction drawn in the annotation's colours gets read as
+        annotation, which is the one mistake this must not invite."""
+        from plasmid.render import ORF_COLOURS, STYLE_COLORS
+
+        self.assertFalse(set(ORF_COLOURS) & set(STYLE_COLORS.values()))
+
+    def test_confidence_survives_the_move_to_colour(self) -> None:
+        """Colour says which ORF now, so weight has to say how sure --
+        and the faintest still has to be visible."""
+        from plasmid.render import ORF_ALPHA
+
+        self.assertGreater(ORF_ALPHA["high"], ORF_ALPHA["medium"])
+        self.assertGreater(ORF_ALPHA["medium"], ORF_ALPHA["low"])
+        self.assertGreater(ORF_ALPHA["low"], 0.4)
+
+    def test_overlapping_orfs_step_onto_rings_of_their_own(self) -> None:
+        """On one ring they read as a single broken arrow."""
+        import re
+
+        m, pairs = self._three_overlapping()
+        drawn = "".join(m._orf_lanes(pairs))
+        lanes = sorted({int(v) for v in re.findall(LANE_ATTR, drawn)})
+        self.assertEqual(lanes, [0, 1, 2])
+        # Each ring is further in than the last, so the arrow that
+        # moved sits below the first rather than beside it.
+        radii = [m.orf_lane_radius(i) for i in lanes]
+        self.assertEqual(radii, sorted(radii, reverse=True))
+
+    def test_a_lone_orf_does_not_start_a_stack(self) -> None:
+        """Nothing to avoid, so it stays on the ring."""
+        import re
+
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        self.assertEqual({int(v) for v in re.findall(LANE_ATTR, drawn)}, {0})
+
+    def test_the_depth_is_the_innermost_ring_in_use(self) -> None:
+        """The tick numbers are placed from it, or a stacked arrow
+        lands on a coordinate."""
+        m, pairs = self._three_overlapping()
+        m._orf_lanes(pairs)
+        self.assertEqual(m._orf_depth, 2)
+
+    def test_nothing_shares_a_ring_with_something_it_overlaps(self) -> None:
+        """The invariant the stacking exists for."""
+        from plasmid import orfs as _o
+        from plasmid.render import CircularMap, assign_tracks
+
+        m = CircularMap(self.record)
+        found = [o for o, _ in _o.assess_orfs(self.record,
+                                              _o.find_orfs(self.record.seq))]
+        lanes = assign_tracks(found, m.n, pad=max(1, round(m.n * 0.004)))
+        for a in found:
+            for b in found:
+                if a is b or lanes[id(a)] != lanes[id(b)]:
+                    continue
+                a0, a1 = a.start % m.n, a.end % m.n
+                b0, b1 = b.start % m.n, b.end % m.n
+                if a0 < a1 and b0 < b1:
+                    self.assertFalse(a0 < b1 and b0 < a1,
+                                     f"{a0}-{a1} and {b0}-{b1} share a ring")
 
     def test_the_control_is_a_switch(self) -> None:
         """A chip that stays lit says "this is selected"; a switch

@@ -71,7 +71,18 @@ PALE = "#c9ced6"
 # Darker than they were. Six lanes inside the backbone had to whisper
 # or they drowned the map; one ring outside has room to be read, and at
 # the old weight the arrows looked like smudges on the paper.
-ORF_INK = {"high": "#2f3f5c", "medium": "#5d6d8c", "low": "#8e98ac"}
+# One colour each, so two arrows near each other read as two things
+# and not one broken one. Deeper and less saturated than STYLE_COLORS
+# above: a prediction drawn in the annotation's own palette gets read
+# as annotation, which is the one mistake this feature must not
+# invite, and keeping the two families apart is what stops it.
+ORF_COLOURS = (
+    "#2f5d8a", "#8a5a2f", "#3f7a3f", "#6b4a8a",
+    "#2f7a7a", "#8a3f4f", "#5a5f6b", "#7a6a2f",
+)
+# Colour says which ORF now, so confidence moves to weight. It stays
+# visible at its faintest: "weak evidence" is not "ignore this".
+ORF_ALPHA = {"high": 1.0, "medium": 0.78, "low": 0.58}
 TEXT = "#1a1a1a"
 SUBTLE = "#777777"
 
@@ -115,6 +126,9 @@ class MapStyle:
     #: Across the arrowhead, which has to be wider than the shaft or
     #: there is no arrow -- only a line that gets thinner.
     orf_head_width: float = 9.0
+    #: Between stacked rings, when ORFs overlap and the one underneath
+    #: has to shift inwards. Measured head to head, the widest part.
+    orf_lane_gap: float = 3.0
     #: Clear space between the innermost feature edge and the ring.
     orf_inset: float = 10.0
 
@@ -338,6 +352,9 @@ class CircularMap:
         #: Set while rendering a map that carries reading frames, so the
         #: canvas and the label leaders allow for the ring they ride.
         self._drawing_orfs = False
+        #: How many rings deep the frames went, so the tick numbers
+        #: clear the innermost one rather than the outermost.
+        self._orf_depth = 0
 
     # -- geometry (origin at 0,0) ---------------------------------------
 
@@ -409,6 +426,17 @@ class CircularMap:
         st = self.st
         last = (self.track_count - 1) * (st.feature_thickness + st.track_gap)
         return st.backbone_radius + last + st.feature_thickness / 2
+
+    def orf_lane_radius(self, lane: int) -> float:
+        """Mid-radius of one ring of the stack, counting inwards.
+
+        Spaced head to head, not shaft to shaft: the arrowhead is the
+        widest part, and two heads that meet are what a reader sees as
+        a single mark.
+        """
+        st = self.st
+        step = st.orf_head_width + st.orf_lane_gap
+        return self.orf_ring_radius - lane * step
 
     @property
     def orf_ring_radius(self) -> float:
@@ -485,35 +513,55 @@ class CircularMap:
         )
 
     def _orf_lanes(self, orfs) -> list[str]:
-        """Draw the predicted frames on one thin ring.
+        """Draw the predicted frames, stacking them when they collide.
 
-        ``orfs`` is a sequence of ``(orf, confidence)``.  The faint ring
-        behind them is what makes "nothing here" legible as nothing
-        rather than as a ring that failed to draw.
+        ``orfs`` is a sequence of ``(orf, confidence)``.  The faint
+        ring behind them is what makes "nothing here" legible as
+        nothing rather than as a ring that failed to draw.
 
-        One ring rather than six lanes.  The lanes let you see at a
-        glance that two ORFs shared a frame, and cost the whole middle
-        of the map to do it; the frame is still on every arrow, a
-        hover away.  Arrows on one ring can overlap, and do on a dense
-        molecule.
+        One ring where the ORFs allow it.  Two that overlap cannot
+        share it -- drawn on one line they read as a single broken
+        arrow -- so the shorter one steps inwards onto a ring of its
+        own.  Largest first, so the long frames keep the outer ring
+        where the eye starts.
+
+        Each gets its own colour for the same reason: two arrows that
+        meet end to end are two things, and one ink makes them look
+        like one.  Confidence moves to weight, which still leaves it
+        readable at its faintest.
         """
         if not orfs:
+            self._orf_depth = 0
             return []
-        r = self.orf_ring_radius
-        body = ['<g class="orf-lanes">',
-                f'<circle class="orf-lane" cx="0" cy="0" r="{r:.2f}" '
-                f'fill="none" stroke="{TICK}" stroke-width="0.4" '
-                f'stroke-dasharray="1 4" opacity="0.5"/>']
+
+        # A little padding, in bases, so two arrows that merely touch
+        # still get rings of their own: abutting heads read as one
+        # long arrow, which is the thing being avoided.
+        pad = max(1, round(self.n * 0.004))
+        lanes = assign_tracks([o for o, _ in orfs], self.n, pad=pad)
+        self._orf_depth = max(lanes.values()) if lanes else 0
+
+        body = ['<g class="orf-lanes">']
+        # Only the outer ring gets a rule. The inner ones exist only
+        # where something sits on them, so a rule there would draw a
+        # lane that is not a lane.
+        body.append(
+            f'<circle class="orf-lane" cx="0" cy="0" '
+            f'r="{self.orf_ring_radius:.2f}" fill="none" stroke="{TICK}" '
+            f'stroke-width="0.4" stroke-dasharray="1 4" opacity="0.5"/>'
+        )
         for index, (orf, confidence) in enumerate(orfs):
-            ink = ORF_INK.get(confidence, ORF_INK["low"])
+            lane = lanes.get(id(orf), 0)
+            ink = ORF_COLOURS[index % len(ORF_COLOURS)]
+            alpha = ORF_ALPHA.get(confidence, ORF_ALPHA["low"])
             title = (f"{orf.aa_length} aa, "
                      f"{'forward' if orf.strand == 1 else 'reverse'} frame "
                      f"{orf.frame + 1}, {confidence} confidence")
             body.append(
                 f'<path class="orf" data-orf="{index}" '
-                f'data-confidence="{confidence}" '
-                f'd="{self._orf_path(orf, r)}" '
-                f'fill="{ink}" opacity="0.9">'
+                f'data-confidence="{confidence}" data-lane="{lane}" '
+                f'd="{self._orf_path(orf, self.orf_lane_radius(lane))}" '
+                f'fill="{ink}" opacity="{alpha:g}">'
                 f"<title>{_esc(title)}</title></path>"
             )
         body.append("</g>")
@@ -789,11 +837,14 @@ class CircularMap:
             # disappears under the first feature drawn there.
             label_r = st.backbone_radius - st.feature_thickness / 2 - 13
             if orfs:
-                # A number under an ORF arc is unreadable, and the ring
-                # sits exactly where these would otherwise go.
+                # A number under an ORF arc is unreadable, and the
+                # rings sit exactly where these would otherwise go.
+                # Measured from the innermost ring actually used, not
+                # the outer one, or a stacked arrow lands on a number.
                 label_r = min(
                     label_r,
-                    self.orf_ring_radius - st.orf_thickness / 2 - 11)
+                    self.orf_lane_radius(self._orf_depth)
+                    - st.orf_head_width / 2 - 11)
             pos = 0
             while pos < self.n:
                 tx, ty = self.point(pos, label_r)
@@ -1133,9 +1184,12 @@ class LinearMap:
         height = features_top + max(feature_tiers, 1) * (row + 8) + 34
         # One line under the features, to match the circular map. The
         # frame is on each arrow rather than in a lane label.
-        orf_top = height - 10
+        orf_row, orf_top = 12.0, height - 10
         if orfs:
-            height = orf_top + 30
+            rows = 1 + max(
+                assign_tracks([o for o, _ in orfs], n,
+                              pad=max(1, round(n * 0.004))).values() or [0])
+            height = orf_top + rows * orf_row + 24
 
         body = [
             f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" fill="white"/>',
@@ -1209,34 +1263,50 @@ class LinearMap:
 
         if orfs:
             body.append('<g class="orf-lanes">')
-            ly = orf_top
+            # Same packing as the circular map: overlapping ORFs step
+            # down a row rather than sharing one, where two arrows end
+            # to end would read as a single broken one.
+            lanes = assign_tracks([o for o, _ in orfs], n,
+                                  pad=max(1, round(n * 0.004)))
+            depth = max(lanes.values()) if lanes else 0
             body.append(
-                f'<line class="orf-lane" x1="{left:.1f}" y1="{ly:.1f}" '
-                f'x2="{x(n):.1f}" y2="{ly:.1f}" stroke="{TICK}" '
+                f'<line class="orf-lane" x1="{left:.1f}" y1="{orf_top:.1f}" '
+                f'x2="{x(n):.1f}" y2="{orf_top:.1f}" stroke="{TICK}" '
                 f'stroke-width="0.4" stroke-dasharray="1 4" opacity="0.5"/>'
             )
             body.append(
-                f'<text x="{left - 7:.1f}" y="{ly:.1f}" font-size="8" '
+                f'<text x="{left - 7:.1f}" y="{orf_top:.1f}" font-size="8" '
                 f'fill="{TICK}" text-anchor="end" '
                 f'dominant-baseline="middle">ORFs</text>'
             )
             for index, (orf, confidence) in enumerate(orfs):
+                lane = lanes.get(id(orf), 0)
+                ly = orf_top + lane * orf_row
                 a, b = x(max(0, min(orf.start, orf.end))), x(min(n, max(orf.start, orf.end)))
                 head = min(6.0, max(1.0, (b - a) / 3))
                 h = st.orf_thickness / 2
+                wing = st.orf_head_width / 2
                 if orf.strand == 1:
                     d = (f'M {a:.1f} {ly - h:.1f} L {b - head:.1f} {ly - h:.1f} '
-                         f'L {b:.1f} {ly:.1f} L {b - head:.1f} {ly + h:.1f} '
+                         f'L {b - head:.1f} {ly - wing:.1f} '
+                         f'L {b:.1f} {ly:.1f} '
+                         f'L {b - head:.1f} {ly + wing:.1f} '
+                         f'L {b - head:.1f} {ly + h:.1f} '
                          f'L {a:.1f} {ly + h:.1f} Z')
                 else:
                     d = (f'M {b:.1f} {ly - h:.1f} L {a + head:.1f} {ly - h:.1f} '
-                         f'L {a:.1f} {ly:.1f} L {a + head:.1f} {ly + h:.1f} '
+                         f'L {a + head:.1f} {ly - wing:.1f} '
+                         f'L {a:.1f} {ly:.1f} '
+                         f'L {a + head:.1f} {ly + wing:.1f} '
+                         f'L {a + head:.1f} {ly + h:.1f} '
                          f'L {b:.1f} {ly + h:.1f} Z')
                 body.append(
                     f'<path class="orf" data-orf="{index}" '
-                    f'data-confidence="{confidence}" d="{d}" '
-                    f'fill="{ORF_INK.get(confidence, ORF_INK["low"])}" '
-                    f'opacity="0.9"><title>{_esc(orf.label())}, {confidence} '
+                    f'data-confidence="{confidence}" data-lane="{lane}" '
+                    f'd="{d}" '
+                    f'fill="{ORF_COLOURS[index % len(ORF_COLOURS)]}" '
+                    f'opacity="{ORF_ALPHA.get(confidence, ORF_ALPHA["low"]):g}">'
+                    f'<title>{_esc(orf.label())}, {confidence} '
                     f'confidence</title></path>'
                 )
             body.append("</g>")
