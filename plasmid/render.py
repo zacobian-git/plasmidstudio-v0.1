@@ -111,9 +111,12 @@ class MapStyle:
     #: that two ORFs shared a frame.  The frame is on every arrow, a
     #: hover away.  Inside rather than outside, because a prediction
     #: drawn among the curated annotation gets read as curated.
-    orf_thickness: float = 3.5
+    orf_thickness: float = 3.0
+    #: Across the arrowhead, which has to be wider than the shaft or
+    #: there is no arrow -- only a line that gets thinner.
+    orf_head_width: float = 9.0
     #: Clear space between the innermost feature edge and the ring.
-    orf_inset: float = 8.0
+    orf_inset: float = 10.0
 
 
 def _esc(text: str) -> str:
@@ -421,29 +424,65 @@ class CircularMap:
                 - st.orf_inset - st.orf_thickness / 2)
 
     def _orf_path(self, orf, radius: float) -> str:
-        """A thin arc with an arrowhead at the 3' end."""
+        """A thin shaft with a proper arrowhead at the 3' end.
+
+        The head is wider than the shaft and has a length of its own.
+        Tapering the shaft to a point instead -- which is what this
+        did at first -- gives no arrow at all: at a few units thick it
+        reads as a scratch, and the direction, which is the whole
+        reason the mark is an arrow, is lost.
+
+        The head keeps its width when the ORF is too short to give it
+        a full length, so a 150 bp prediction still points somewhere.
+        """
         st = self.st
-        r_out = radius + st.orf_thickness / 2
-        r_in = radius - st.orf_thickness / 2
+        shaft = st.orf_thickness
+        wing = st.orf_head_width
+        r_out, r_in = radius + shaft / 2, radius - shaft / 2
+        r_wing_out, r_wing_in = radius + wing / 2, radius - wing / 2
+
         start, end = orf.start % self.n, orf.end % self.n
         extent = (end - start) % self.n or self.n
-        head = min(max(self.n * 0.011, 1), extent / 3)
+        # Long enough to read as a head, never more than half the ORF.
+        head = min(max(self.n * 0.009, 1), extent / 2)
 
         if orf.strand == -1:
-            tip_pos, body_a, body_b = start, (start + head) % self.n, end
+            tip_pos, neck, tail = start, (start + head) % self.n, end
         else:
-            tip_pos, body_a, body_b = end, start, (end - head) % self.n
+            tip_pos, neck, tail = end, (end - head) % self.n, start
+
         tip = self.point(tip_pos, radius)
-        la, sw = self._arc_flags(body_a, body_b)
-        o1, o2 = self.point(body_a, r_out), self.point(body_b, r_out)
-        i2, i1 = self.point(body_b, r_in), self.point(body_a, r_in)
-        arc = (f"A {r_out:.2f} {r_out:.2f} 0 {la} {sw} {o2[0]:.2f} {o2[1]:.2f} "
-               f"L {i2[0]:.2f} {i2[1]:.2f} "
-               f"A {r_in:.2f} {r_in:.2f} 0 {la} {1 - sw} {i1[0]:.2f} {i1[1]:.2f}")
+        wing_out = self.point(neck, r_wing_out)
+        wing_in = self.point(neck, r_wing_in)
+        neck_out, neck_in = self.point(neck, r_out), self.point(neck, r_in)
+        tail_out, tail_in = self.point(tail, r_out), self.point(tail, r_in)
+        la, sw = self._arc_flags(*((neck, tail) if orf.strand == -1
+                                   else (tail, neck)))
+
         if orf.strand == -1:
-            return (f"M {tip[0]:.2f} {tip[1]:.2f} L {o1[0]:.2f} {o1[1]:.2f} "
-                    f"{arc} Z")
-        return (f"M {o1[0]:.2f} {o1[1]:.2f} {arc} L {tip[0]:.2f} {tip[1]:.2f} Z")
+            # Tip, out through the wing, along the shaft and back.
+            return (
+                f"M {tip[0]:.2f} {tip[1]:.2f} "
+                f"L {wing_out[0]:.2f} {wing_out[1]:.2f} "
+                f"L {neck_out[0]:.2f} {neck_out[1]:.2f} "
+                f"A {r_out:.2f} {r_out:.2f} 0 {la} {sw} "
+                f"{tail_out[0]:.2f} {tail_out[1]:.2f} "
+                f"L {tail_in[0]:.2f} {tail_in[1]:.2f} "
+                f"A {r_in:.2f} {r_in:.2f} 0 {la} {1 - sw} "
+                f"{neck_in[0]:.2f} {neck_in[1]:.2f} "
+                f"L {wing_in[0]:.2f} {wing_in[1]:.2f} Z"
+            )
+        return (
+            f"M {tail_out[0]:.2f} {tail_out[1]:.2f} "
+            f"A {r_out:.2f} {r_out:.2f} 0 {la} {sw} "
+            f"{neck_out[0]:.2f} {neck_out[1]:.2f} "
+            f"L {wing_out[0]:.2f} {wing_out[1]:.2f} "
+            f"L {tip[0]:.2f} {tip[1]:.2f} "
+            f"L {wing_in[0]:.2f} {wing_in[1]:.2f} "
+            f"L {neck_in[0]:.2f} {neck_in[1]:.2f} "
+            f"A {r_in:.2f} {r_in:.2f} 0 {la} {1 - sw} "
+            f"{tail_in[0]:.2f} {tail_in[1]:.2f} Z"
+        )
 
     def _orf_lanes(self, orfs) -> list[str]:
         """Draw the predicted frames on one thin ring.

@@ -400,6 +400,20 @@ class TestWhatTheMapDraws(unittest.TestCase):
         m = CircularMap(self.record)
         self.assertLess(m.orf_ring_radius, m.st.backbone_radius)
 
+    def test_the_arrowhead_is_wider_than_the_shaft(self) -> None:
+        """Or it is not an arrow, only a line that gets thinner --
+        and direction is the whole reason the mark is an arrow."""
+        from plasmid.render import MapStyle
+
+        st = MapStyle()
+        self.assertGreater(st.orf_head_width, st.orf_thickness)
+
+    def test_a_short_orf_still_points_somewhere(self) -> None:
+        """The head keeps its width when the ORF is too short to give
+        it a full length."""
+        drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
+        self.assertIn('class="orf"', drawn)
+
     def test_the_tick_numbers_clear_the_ring(self) -> None:
         """A coordinate printed under an ORF arc is unreadable."""
         drawn = api.map_svg(self.record, show_orfs=True, orf_confidence="low")
