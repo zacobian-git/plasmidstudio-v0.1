@@ -497,6 +497,7 @@ function renderSelection() {
     group.textContent = '';
     group.append(frag);
   }
+  highlightSelection();
 }
 
 /* Which base is under the pointer.  The view is monospaced and every line
@@ -682,7 +683,12 @@ function deleteAtSelection(backwards) {
 
 /* ── views ────────────────────────────────────────────────────── */
 
+/* Counts redraws, so that a reply overtaken by a later one is dropped:
+ * turning the map asks for several in quick succession. */
+let viewTicket = 0;
+
 async function renderView() {
+  const ticket = ++viewTicket;
   const mapHolder = $('map-holder');
   const seqHolder = $('sequence-holder');
   // Choosing a view means leaving the trace; the canvas shows one thing.
@@ -691,7 +697,7 @@ async function renderView() {
   if (state.view === 'sequence') {
     mapHolder.hidden = true;
     seqHolder.hidden = false;
-    await renderSequence();
+    await renderSequence(ticket);
     return;
   }
 
@@ -706,33 +712,58 @@ async function renderView() {
   const response = await fetch(
     `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}`);
   const svg = await response.text();
+  if (ticket !== viewTicket) return;
+  // One circle replacing another must not blink: the name in the middle
+  // is meant to look as if it never moved.
+  const replacing = mapHolder.querySelector('svg[data-backbone]');
   mapHolder.innerHTML = svg;
   const drawn = mapHolder.firstElementChild;
-  if (drawn) {
+  if (drawn && drawn.dataset.backbone) steadyFrame(drawn);
+  if (drawn && replacing && drawn.dataset.backbone) {
+    spinTo(state.rotation);  // turned further while this was on its way
+  } else if (drawn) {
     drawn.classList.add('settling');
     requestAnimationFrame(() => drawn.classList.remove('settling'));
   }
   mapMetrics();            // remember this map's geometry for the unroll
-  wireMapInteractions();
-}
-
-
-function wireMapInteractions() {
-  // Both the drawn arrow and the name that labels it answer to the same
-  // feature: aiming at a 20 bp sliver is hard, and its name is a much
-  // bigger target.
-  const parts = $('map-holder').querySelectorAll('.feature, .feature-label');
-  for (const part of parts) {
-    const index = Number(part.dataset.feature);
-    if (!Number.isInteger(index) || index < 0) continue;
-    part.addEventListener('click', () => selectFeature(index));
-    part.addEventListener('dblclick', (event) => {
-      event.preventDefault();
-      openFeatureDialog(index);
-    });
-  }
   highlightSelection();
 }
+
+/* Click a feature on the map to select it, double-click for its details.
+ *
+ * Delegated on the holder and keyed on mousedown for the reason given in
+ * wireEnzymeDialog: the first click of a pair changes the selection, which
+ * redraws the map, so a listener on the shape itself is gone before the
+ * second click arrives. */
+function wireMapFeatures() {
+  const holder = $('map-holder');
+  let armed = null;                 // index of the feature pressed on
+  let pressed = { x: 0, y: 0 };
+  holder.addEventListener('mousedown', (event) => {
+    pressed = { x: event.clientX, y: event.clientY };
+    // Both the drawn arrow and the name that labels it answer to the same
+    // feature: aiming at a 20 bp sliver is hard, and its name is a much
+    // bigger target.
+    const part = event.target.closest('.feature, .feature-label');
+    const index = part ? Number(part.dataset.feature) : -1;
+    armed = Number.isInteger(index) && index >= 0 ? index : null;
+  }, true);
+  holder.addEventListener('click', (event) => {
+    // The second click of a pair must not undo the selection the first made.
+    if (armed !== null && event.detail < 2) selectFeature(armed);
+  });
+  // The second release rather than dblclick: when the redraw lands while
+  // the button is down the browser sends no dblclick at all, so a quick
+  // double-click would sometimes do nothing.
+  holder.addEventListener('mouseup', (event) => {
+    if (armed === null || event.button !== 0 || event.detail !== 2) return;
+    // A press that travelled was a rotation.
+    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 4) return;
+    openFeatureDialog(armed);
+  });
+}
+
+wireMapFeatures();
 
 /* Numbered, grouped sequence lines -- one implementation, used by the
  * Sequence tab and by the feature dialog, so the two cannot drift. Residues
@@ -774,8 +805,156 @@ function sequenceBlock(residues, {
   return frag;
 }
 
-async function renderSequence() {
-  const data = await getJSON('/api/sequence');
+/* ── what is on the sequence: cut sites above, features below ──── */
+
+/* Everything is placed in character columns of the same monospaced line
+ * the bases are set in, so an annotation cannot drift off its base. */
+
+/** Column of the boundary before base i of a line, group spaces included. */
+const seqColumn = (i) => i + Math.floor(i / SEQ_GROUP);
+
+/** Name flags over one line, each standing on the bond it cuts.
+ *
+ * A flag's pole runs down to the bases, so any later flag that its name
+ * reaches over has to sit in a lower row; working right to left, each
+ * takes the first row above all of those. */
+function seqSiteRow(sites) {
+  const flags = sites.map((site) => ({
+    site, col: seqColumn(site.at), width: site.name.length + 1.5, row: 0,
+  })).sort((a, b) => a.col - b.col);
+  for (let i = flags.length - 1; i >= 0; i--) {
+    for (let j = i + 1; j < flags.length; j++) {
+      if (flags[j].col < flags[i].col + flags[i].width) {
+        flags[i].row = Math.max(flags[i].row, flags[j].row + 1);
+      }
+    }
+  }
+  const box = document.createElement('div');
+  box.className = 'seq-ann seq-sites';
+  box.style.setProperty('--rows', Math.max(...flags.map((f) => f.row)) + 1);
+  for (const { site, col, row } of flags) {
+    const el = document.createElement('span');
+    el.className = 'seq-site';
+    el.style.setProperty('--col', col);
+    el.style.setProperty('--row', row);
+    el.dataset.enzyme = site.name;
+    el.dataset.site = site.position;
+    el.title = `${site.name} cuts after base ${bp(site.position)}`
+      + ' · double-click for details';
+    const name = document.createElement('span');
+    name.textContent = site.name;
+    el.append(name);
+    box.append(el);
+  }
+  return box;
+}
+
+/** Feature bars under one line, in as many lanes as they need. */
+function seqFeatureRow(parts) {
+  const box = document.createElement('div');
+  box.className = 'seq-ann seq-feats';
+  const lanes = [];                       // first free column in each lane
+  for (const { feature, from, to, first, last } of parts) {
+    const col = seqColumn(from);
+    const width = seqColumn(to - 1) + 1 - col;
+    // A name longer than its bar is set beside it, and the lane is held
+    // for the name as well.
+    const inside = feature.label.length + 2 <= width;
+    const end = col + width + (inside ? 0 : feature.label.length + 1) + 1;
+    let lane = lanes.findIndex((free) => free <= col);
+    if (lane < 0) lane = lanes.length;
+    lanes[lane] = end;
+
+    const el = document.createElement('span');
+    el.className = 'seq-feat';
+    if (feature.strand > 0 && last) el.classList.add('points-right');
+    if (feature.strand < 0 && first) el.classList.add('points-left');
+    el.dataset.feature = feature.index;
+    el.style.setProperty('--col', col);
+    el.style.setProperty('--row', lane);
+    el.style.setProperty('--cols', width);
+    el.style.setProperty('--fill', feature.color);
+    el.style.setProperty('--ink', feature.ink);
+    el.title = `${feature.label} · ${feature.type} · `
+      + `${bp(feature.display_start)}..${bp(feature.display_end)}`
+      + ' · double-click for details';
+    const bar = document.createElement('span');
+    bar.className = 'seq-bar';
+    el.append(bar);
+    const name = document.createElement('span');
+    name.className = inside ? 'seq-name' : 'seq-name beside';
+    name.textContent = feature.label;
+    el.append(name);
+    box.append(el);
+  }
+  box.style.setProperty('--rows', lanes.length);
+  return box;
+}
+
+/** Wrap each line of bases with the cut sites and features that fall on it. */
+function annotateSequence(holder, record, sites) {
+  const n = record.length;
+  const lines = [...holder.querySelectorAll('.seq-line')];
+  if (!lines.length) return;
+  const width = lines.length > 1 ? Number(lines[1].dataset.start) : n;
+  const above = lines.map(() => []);
+  const below = lines.map(() => []);
+
+  for (const site of sites) {
+    // A linear molecule can be cut after its last base: that bond is the
+    // end of the last line, not the start of one that is not there.
+    const line = Math.min(Math.floor(site.position / width), lines.length - 1);
+    above[line].push({ ...site, at: site.position - line * width });
+  }
+  for (const feature of record.features) {
+    // start >= end runs through the origin: two stretches of bases.
+    const spans = feature.start < feature.end
+      ? [[feature.start, feature.end]]
+      : [[feature.start, n], [0, feature.end]].filter(([a, b]) => a < b);
+    spans.forEach(([start, end], k) => {
+      for (let line = Math.floor(start / width); line * width < end; line++) {
+        const base = line * width;
+        below[line].push({
+          feature,
+          from: Math.max(start - base, 0),
+          to: Math.min(end - base, width),
+          first: k === 0 && start >= base,
+          last: k === spans.length - 1 && end <= base + width,
+        });
+      }
+    });
+  }
+  lines.forEach((line, i) => {
+    if (above[i].length) line.before(seqSiteRow(above[i]));
+    if (below[i].length) {
+      below[i].sort((a, b) => a.from - b.from || b.to - a.to);
+      line.after(seqFeatureRow(below[i]));
+    }
+  });
+}
+
+/* The same gestures as on the map: click a feature to select it,
+ * double-click a feature or an enzyme for its details. */
+function wireSequenceAnnotations(holder) {
+  holder.addEventListener('click', (event) => {
+    const part = event.target.closest('.seq-feat');
+    if (part && event.detail < 2) selectFeature(Number(part.dataset.feature));
+  });
+  holder.addEventListener('dblclick', (event) => {
+    const part = event.target.closest('.seq-feat');
+    const site = event.target.closest('.seq-site');
+    if (part) openFeatureDialog(Number(part.dataset.feature));
+    if (site) openEnzymeDialog(site.dataset.enzyme, site.dataset.site);
+  });
+}
+
+async function renderSequence(ticket) {
+  // Every cut of the ticked enzymes, not only the single cutters the map
+  // is limited to: down here there is room, and a second site matters.
+  const [data, cuts] = await Promise.all([
+    getJSON('/api/sequence'), getJSON(`/api/sites?${enzymeQuery()}`),
+  ]);
+  if (ticket !== viewTicket) return;
   const holder = $('sequence-holder');
   holder.innerHTML = '';
 
@@ -783,10 +962,12 @@ async function renderSequence() {
   // selection, and the selection is what gets drawn.  Two highlights that
   // could disagree were one highlight too many.
   holder.append(sequenceBlock(data.bases));
+  annotateSequence(holder, state.record, cuts.sites);
   if (!holder.dataset.wired) {
     holder.tabIndex = 0;
     wireSequenceSelection(holder);
     wireSequenceKeys(holder);
+    wireSequenceAnnotations(holder);
     holder.dataset.wired = '1';
   }
   renderSelection();
@@ -922,8 +1103,10 @@ function renderFeatureList() {
     pos.textContent = `${bp(feature.display_start)}–${bp(feature.display_end)}`;
     li.append(pos);
 
-    li.title = 'Double-click for this feature’s sequence';
-    li.addEventListener('click', () => selectFeature(index));
+    li.title = 'Double-click for this feature’s details and sequence';
+    li.addEventListener('click', (event) => {
+      if (event.detail < 2) selectFeature(index);
+    });
     li.addEventListener('dblclick', () => openFeatureDialog(index));
     list.append(li);
   });
@@ -962,7 +1145,8 @@ function selectFeature(index) {
 }
 
 function highlightSelection() {
-  for (const path of $('map-holder').querySelectorAll('.feature')) {
+  for (const path of document.querySelectorAll(
+    '#map-holder .feature, #sequence-holder .seq-feat')) {
     path.classList.toggle(
       'selected', Number(path.dataset.feature) === state.selectedFeature,
     );
@@ -992,9 +1176,19 @@ async function openFeatureDialog(index) {
       ['Position', `${bp(f.display_start)}–${bp(f.display_end)}`],
       ['Strand', STRAND_WORD[f.strand] || '—'],
     ];
-    for (const key of ['gene', 'product', 'note']) {
-      const values = f.qualifiers && f.qualifiers[key];
-      if (values && values.length) rows.push([key, values.join('; ')]);
+    if (f.translation) {
+      rows.push(['Protein', `${bp(f.translation.replace(/\*$/, '').length)} aa`]);
+    }
+    // Everything the file says about the feature, the usual fields first.
+    // Left out: what the dialog already shows, and drawing instructions
+    // other programs store as if they were annotation.
+    const qualifiers = f.qualifiers || {};
+    const first = ['gene', 'product', 'note'];
+    const rest = Object.keys(qualifiers).filter((key) => !first.includes(key)
+      && !/^(label|translation|color|ApEinfo_.*)$/i.test(key));
+    for (const key of [...first, ...rest]) {
+      const values = (qualifiers[key] || []).filter(Boolean);
+      if (values.length) rows.push([key.replace(/_/g, ' '), values.join('; ')]);
     }
     $('fd-meta').innerHTML = rows
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
@@ -1074,20 +1268,71 @@ async function copyText(text, what) {
 /* Drag the map to turn it, so a feature can be brought to the top for a
  * figure. Two things make this behave:
  *
- * During the drag the browser spins the finished SVG with a CSS
- * transform -- instant, and no work per frame. On release the map is
- * re-rendered at the new angle, which re-runs the label layout: the
- * names come back horizontal and still clear of each other, which
+ * While it is moving the browser spins the finished drawing -- instant,
+ * and no work per frame -- and only the group holding the molecule and
+ * its annotation, so the name in the middle stays put. Once it stops the
+ * map is re-rendered at the new angle, which re-runs the label layout:
+ * the names come back horizontal and still clear of each other, which
  * spinning the picture alone would not give.
+ *
+ * The wheel does the same thing without a button held down.
  *
  * A drag that starts on a feature must not also count as a click on it,
  * so the click that follows a real drag is swallowed.
  */
 const ROTATE_THRESHOLD = 2;         // degrees before it counts as a drag
 
+const WHEEL_DEGREES = 0.1;          // per pixel of scroll; a notch is ~100
+const WHEEL_SETTLE_MS = 180;        // quiet time before the labels re-lay
+
+/* The renderer fits the canvas to the labels, which stack differently at
+ * every angle, so a turned map would also zoom a little each time it
+ * settled. While it is the same map being turned the frame only ever
+ * grows; anything else -- another molecule, other enzymes -- refits it. */
+const frame = { of: null, w: 0, h: 0 };
+
+function steadyFrame(svg) {
+  const { width, height } = svg.viewBox.baseVal;
+  const of = [state.record.name, state.record.length,
+    state.record.features.length, enzymeQuery()].join('|');
+  if (frame.of !== of) Object.assign(frame, { of, w: 0, h: 0 });
+  const w = frame.w = Math.max(frame.w, width);
+  const h = frame.h = Math.max(frame.h, height);
+  svg.setAttribute('viewBox', `${-w / 2} ${-h / 2} ${w} ${h}`);
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+}
+
+/** Show the drawn map as if it had been rendered at this angle. */
+function spinTo(degrees) {
+  const svg = $('map-holder').querySelector('svg[data-backbone]');
+  const turning = svg && svg.querySelector('.map-turns');
+  if (!turning) return;
+  const by = degrees - Number(svg.dataset.rotation);
+  if (by) turning.setAttribute('transform', `rotate(${by.toFixed(2)})`);
+  else turning.removeAttribute('transform');
+}
+
+function wireWheelRotation() {
+  let settle = null;
+  $('map-holder').addEventListener('wheel', (event) => {
+    // Ctrl+wheel is the browser's own zoom, and stays that.
+    if (event.ctrlKey || !event.deltaY || state.view !== 'circular') return;
+    if (!event.currentTarget.querySelector('svg[data-backbone]')) return;
+    event.preventDefault();
+    if (event.buttons & 1) return;  // already being turned by hand
+    // Some browsers report lines or pages rather than pixels.
+    const pixels = event.deltaY * ([1, 33, 100][event.deltaMode] || 1);
+    state.rotation += Math.max(-30, Math.min(30, pixels * WHEEL_DEGREES));
+    spinTo(state.rotation);
+    clearTimeout(settle);
+    settle = setTimeout(() => setRotation(state.rotation), WHEEL_SETTLE_MS);
+  }, { passive: false });
+}
+
 function wireRotation() {
   const holder = $('map-holder');
-  let origin = null;                // {cx, cy, startAngle, startRotation}
+  let origin = null;                // {cx, cy, from, was}
   let turned = 0;
 
   const angleAt = (event, cx, cy) =>
@@ -1101,22 +1346,28 @@ function wireRotation() {
     const box = svg.getBoundingClientRect();
     const cx = box.left + box.width / 2;
     const cy = box.top + box.height / 2;
-    origin = { cx, cy, from: angleAt(event, cx, cy), was: state.rotation, svg };
+    origin = { cx, cy, from: angleAt(event, cx, cy), was: state.rotation };
     turned = 0;
-    holder.setPointerCapture(event.pointerId);
   });
 
   holder.addEventListener('pointermove', (event) => {
     if (!origin) return;
+    if (!(event.buttons & 1)) { origin = null; return; }  // released elsewhere
     turned = angleAt(event, origin.cx, origin.cy) - origin.from;
     if (Math.abs(turned) < ROTATE_THRESHOLD) return;
+    // Captured only once it is a drag. Capturing on the press sends the
+    // click and dblclick to the holder instead of the feature or label
+    // under the pointer, and nothing on the map can be clicked.
+    if (!holder.hasPointerCapture(event.pointerId)) {
+      holder.setPointerCapture(event.pointerId);
+    }
     holder.classList.add('rotating');
-    origin.svg.style.transform = `rotate(${turned}deg)`;
+    spinTo(origin.was + turned);
   });
 
   const finish = async (event) => {
     if (!origin) return;
-    const { was, svg } = origin;
+    const { was } = origin;
     const moved = Math.abs(turned) >= ROTATE_THRESHOLD;
     origin = null;
     holder.classList.remove('rotating');
@@ -1127,7 +1378,6 @@ function wireRotation() {
     // The drag was a rotation, not a click on whatever is under the cursor.
     holder.addEventListener('click', (e) => e.stopPropagation(),
       { capture: true, once: true });
-    svg.style.transform = '';
     setRotation(was + turned);
   };
   holder.addEventListener('pointerup', finish);
@@ -2292,6 +2542,7 @@ function init() {
   syncMutagenesisForm();
   wireShortcuts();
   wireRotation();
+  wireWheelRotation();
   applyPanels();
   boot();
 }

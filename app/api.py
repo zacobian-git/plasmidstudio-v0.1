@@ -32,11 +32,12 @@ from plasmid.enzymes import (
 from plasmid import __version__
 from plasmid import ladders
 from plasmid import neb
-from plasmid.render import CircularMap, LinearMap
+from plasmid.render import CircularMap, LinearMap, feature_colors
 
 
 def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]:
     wraps = feature.wraps(record.seq)
+    fill, ink = feature_colors(feature)
     data: dict[str, Any] = {
         "index": index,
         "label": feature.display_label,
@@ -49,6 +50,9 @@ def feature_json(record: Record, index: int, feature: Feature) -> dict[str, Any]
         "strand": feature.strand,
         "length": feature.length(record.seq),
         "wraps_origin": wraps,
+        # The renderer's own choice, for views that are not drawn by it.
+        "color": fill,
+        "ink": ink,
         "qualifiers": {k: list(v) for k, v in feature.qualifiers.items()},
     }
     if feature.type == "CDS":

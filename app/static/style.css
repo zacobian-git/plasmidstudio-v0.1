@@ -289,6 +289,57 @@ html, body {
 .sequence-holder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sequence-holder { cursor: text; }
 
+/* Cut sites above a line and features below it.  Positions are in ch of
+   the holder's own font -- the one the bases are set in -- so the smaller
+   lettering goes on the innermost element, never on the positioned one. */
+.seq-ann {
+  position: relative;
+  margin-left: 74px;            /* .seq-num and the gap after it */
+  height: calc(var(--rows) * var(--row-h));
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.seq-sites { --row-h: 15px; margin-top: 8px; }
+.seq-feats { --row-h: 18px; margin-bottom: 8px; }
+.seq-site {
+  position: absolute;
+  left: calc(var(--col) * 1ch);
+  top: calc((var(--rows) - 1 - var(--row)) * var(--row-h));
+  bottom: -3px;                 /* down onto the bases */
+  border-left: 1px solid var(--muted);
+  padding-left: 3px;
+  cursor: pointer;
+}
+.seq-site span { display: block; font: 600 11px/14px var(--sans); }
+.seq-site:hover span { text-decoration: underline; }
+.seq-feat {
+  position: absolute;
+  left: calc(var(--col) * 1ch);
+  top: calc(var(--row) * var(--row-h) + 2px);
+  width: calc(var(--cols) * 1ch);
+  height: 15px;
+  cursor: pointer;
+}
+.seq-bar { position: absolute; inset: 0; background: var(--fill); }
+.points-right .seq-bar {
+  clip-path: polygon(0 0, calc(100% - min(7px, 50%)) 0, 100% 50%,
+                     calc(100% - min(7px, 50%)) 100%, 0 100%);
+}
+.points-left .seq-bar {
+  clip-path: polygon(100% 0, min(7px, 50%) 0, 0 50%, min(7px, 50%) 100%, 100% 100%);
+}
+.seq-name {
+  position: absolute;
+  left: 0; right: 0;
+  text-align: center;
+  font: 11px/15px var(--sans);
+  color: var(--ink);
+}
+.seq-name.beside { left: calc(100% + 4px); right: auto; color: var(--text); }
+.seq-feat:hover .seq-name { text-decoration: underline; }
+.seq-feat.selected .seq-bar { box-shadow: inset 0 -3px 0 0 #111; }
+
 /* ── details ──────────────────────────────────────────────────── */
 
 .section { margin-top: 18px; }
@@ -558,7 +609,8 @@ table.data td.num { text-align: right; }
 
 /* ── rotating and unrolling ──────────────────────────────────────── */
 
-.map-holder svg { transform-origin: 50% 50%; }
+/* Names swing outside the canvas while the map is being turned. */
+.map-holder svg[data-backbone] { overflow: visible; }
 
 /* Only the circular map carries data-backbone, so this is also the test
    for "is there an angle to turn here": it makes the map look draggable

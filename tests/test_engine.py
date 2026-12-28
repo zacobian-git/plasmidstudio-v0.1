@@ -324,6 +324,29 @@ class TestRender(unittest.TestCase):
         tracks = assign_tracks([wrapping, inside], n, pad=0)
         self.assertNotEqual(tracks[id(wrapping)], tracks[id(inside)])
 
+    def test_features_that_do_not_overlap_all_sit_on_the_backbone(self):
+        """Close is not overlapping: a tight cassette stays on the line."""
+        from plasmid.features import Feature, Record
+        from plasmid.render import CircularMap
+        from plasmid.seq import DnaSeq
+        seq = DnaSeq("ATGC" * 1325, circular=True, name="p")
+        spans = [(5000, 5019), (5019, 5044), (5059, 5065), (5080, 5098),
+                 (5107, 5125), (5280, 0), (0, 30)]
+        rec = Record(seq, [Feature(a, b, label=str(a)) for a, b in spans])
+        cmap = CircularMap(rec)
+        self.assertEqual(set(cmap.tracks.values()), {0})
+        # One shared base is an overlap, and still gets its own ring.
+        rec.features.append(Feature(5018, 5020, label="straddles"))
+        self.assertEqual(CircularMap(rec).tracks[id(rec.features[-1])], 1)
+
+    def test_a_whole_molecule_feature_overlaps_everything(self):
+        from plasmid.features import Feature
+        from plasmid.render import assign_tracks
+        for whole in (Feature(0, 1000, label="all"), Feature(300, 300, label="all")):
+            inside = Feature(100, 200, label="in")
+            tracks = assign_tracks([whole, inside], 1000)
+            self.assertEqual((tracks[id(whole)], tracks[id(inside)]), (0, 1))
+
     def test_svg_is_well_formed_and_contains_everything(self):
         import xml.etree.ElementTree as ET
         from plasmid.render import CircularMap
@@ -352,11 +375,9 @@ class TestRender(unittest.TestCase):
     def test_label_order_follows_the_circle(self):
         """Leaders cannot cross if labels keep the angular order of their anchors.
 
-        The leaders run between two concentric circles; chords between
-        concentric circles whose endpoints are in the same cyclic order
-        never intersect, so this ordering property *is* the no-crossing
-        guarantee.  Testing it is cheaper and sharper than testing for
-        intersections after the fact.
+        This is the half of the no-crossing property that does not depend
+        on where the labels happen to land; the intersections themselves
+        are tested on the finished drawing below.
         """
         from plasmid.render import CircularMap, _Label
         rec = self._demo()
@@ -438,22 +459,106 @@ class TestRender(unittest.TestCase):
             self.assertLessEqual(y + st.label_font_size, miny + h, text)
         self.assertGreater(found, 10, "no labels were checked")
 
-    def test_a_cut_site_leader_starts_on_the_molecule(self):
-        """A site in a bare stretch anchors at the backbone, not in white space."""
+    def test_every_cut_site_leader_starts_on_the_backbone(self):
+        """On the line itself, whether or not a feature covers it there."""
+        import math
+        import re as _re
         from plasmid.features import Feature, Record
+        from plasmid.digest import find_sites
         from plasmid.render import CircularMap
         from plasmid.seq import DnaSeq
-        seq = DnaSeq("ATGC" * 500, circular=True, name="p")
-        # One feature, parked on an outer track, far from position 100.
-        rec = Record(seq, [Feature(0, 400, label="big"), Feature(100, 300, label="in")])
+        bases = "GAATTC" + "AT" * 500 + "GGATCC" + "AT" * 500
+        rec = Record(DnaSeq(bases, circular=True, name="p"),
+                     [Feature(900, 1200, label="big"), Feature(950, 1100, label="in")])
         cmap = CircularMap(rec)
-        self.assertGreater(cmap.outer_radius, cmap.st.backbone_radius + 20)
-        bare = cmap.radius_at(1200)
-        self.assertLess(bare, cmap.outer_radius,
-                        "leader would start outside the outermost track")
-        self.assertAlmostEqual(bare, cmap.st.backbone_radius + 4)
-        covered = cmap.radius_at(200)
-        self.assertAlmostEqual(covered, cmap.outer_radius)
+        svg = cmap.render(sites=find_sites(rec.seq, ["EcoRI", "BamHI"]))
+        leaders = _re.search(r'<g class="leaders".*?</g>', svg, _re.S)
+        starts = _re.findall(r'd="M (-?[\d.]+) (-?[\d.]+)', leaders.group(0))
+        self.assertEqual(len(starts), 2)
+        for x, y in starts:
+            self.assertAlmostEqual(math.hypot(float(x), float(y)),
+                                   cmap.st.backbone_radius, delta=0.1)
+        # Underneath the features, so one that is covered is not drawn over.
+        self.assertLess(leaders.start(), svg.index('class="feature"'))
+
+    def test_no_leader_touches_a_name_or_another_leader(self):
+        """Read back off the finished SVG, crowded and turned every way."""
+        import re as _re
+        from plasmid.render import CircularMap, _cross
+        from plasmid.digest import unique_cutters
+        from plasmid.enzymes import all_enzymes
+        rec = self._demo()
+        sites = unique_cutters(rec.seq, all_enzymes().values())
+        self.assertGreater(len(sites), 25)
+        for degrees in range(0, 360, 45):
+            cmap = CircularMap(rec, rotation=degrees)
+            svg = cmap.render(sites=sites)
+            group = _re.search(r'<g class="leaders".*?</g>', svg, _re.S).group(0)
+            runs = []
+            for d in _re.findall(r' d="([^"]+)"', group):
+                pts = [(float(a), float(b)) for a, b in
+                       _re.findall(r"[ML] (-?[\d.]+) (-?[\d.]+)", d)]
+                runs.append(list(zip(pts, pts[1:])))
+            boxes = []
+            for m in _re.finditer(
+                    r'<text class="(?:site|feature)-label"[^>]*? x="(-?[\d.]+)" '
+                    r'y="(-?[\d.]+)"[^>]*text-anchor="(\w+)"[^>]*>([^<]*)<', svg):
+                x, y = float(m.group(1)), float(m.group(2))
+                w = len(m.group(4)) * 12 * 0.58
+                x0 = x if m.group(3) == "start" else x - w
+                boxes.append((x0, y - 6, x0 + w, y + 6))
+            self.assertEqual(len(runs), len(boxes))
+            for i, run in enumerate(runs):
+                for other in runs[i + 1:]:
+                    self.assertFalse(any(_cross(a, b) for a in run for b in other),
+                                     f"leaders cross at {degrees} degrees")
+                for j, (x0, y0, x1, y1) in enumerate(boxes):
+                    if i == j:
+                        continue
+                    diagonals = (((x0, y0), (x1, y1)), ((x0, y1), (x1, y0)))
+                    self.assertFalse(
+                        any(_cross(a, d) for a in run for d in diagonals),
+                        f"a leader runs through a name at {degrees} degrees")
+
+    def test_a_white_feature_is_still_visible(self):
+        """SnapGene colours promoters white, which on this page is nothing."""
+        from plasmid.features import Feature
+        from plasmid.render import PALE, feature_colors
+        for white in ("#ffffff", "#FFF", "#fefefe"):
+            feature = Feature(0, 10, label="T7 promoter", color=white)
+            self.assertEqual(feature_colors(feature)[0], PALE)
+            self.assertEqual(feature.color, white)
+        self.assertEqual(feature_colors(Feature(0, 10, color="#ccffcc"))[0], "#ccffcc")
+
+    def test_the_caption_is_not_part_of_what_turns(self):
+        import xml.etree.ElementTree as ET
+        from plasmid.render import CircularMap
+        rec = self._demo()
+        root = ET.fromstring(CircularMap(rec, rotation=70).render())
+        ns = "{http://www.w3.org/2000/svg}"
+        turning = [g for g in root.iter(ns + "g") if g.get("class") == "map-turns"]
+        self.assertEqual(len(turning), 1)
+        self.assertNotIn(rec.name, "".join(turning[0].itertext()))
+        self.assertIn(rec.name, [t.text for t in root.findall(ns + "text")])
+        # The turn is about the origin, so that has to be the middle.
+        x, y, w, h = map(float, root.get("viewBox").split())
+        self.assertAlmostEqual(x + w / 2, 0, delta=0.11)
+        self.assertAlmostEqual(y + h / 2, 0, delta=0.11)
+
+    def test_linear_cut_site_names_clear_each_other_and_touch_the_axis(self):
+        import re as _re
+        from plasmid.digest import find_sites
+        from plasmid.render import LinearMap
+        from app.api import linear_view
+        rec = linear_view(self._demo())
+        sites = find_sites(rec.seq)
+        svg = LinearMap(rec).render(sites=sites)
+        axis = _re.search(r'y1="([\d.]+)"[^>]*stroke-width="3"', svg).group(1)
+        xs = [float(v) for v in _re.findall(r'translate\(([\d.]+) ', svg)]
+        self.assertEqual(len(xs), len(sites))
+        self.assertTrue(all(b - a > 14 for a, b in zip(xs, xs[1:])))
+        starts = _re.findall(r'd="M [\d.]+ ([\d.]+) ', svg)
+        self.assertEqual(set(starts), {axis})
 
 
 class TestGenBankIO(unittest.TestCase):

@@ -42,29 +42,32 @@ anyway.
 any size; it is text, so it diffs and can be asserted on in tests; and every
 desktop shell can display it with nothing extra installed.
 
-**Labels are laid out, not just placed.** Every outside label hangs on a
-ring at the angle of the thing it names and is then slid along that ring
-until its text box clears its neighbours'. Sliding preserves the angular
-order of the anchors, which is what makes the leaders -- chords between two
-concentric circles, taken in order -- unable to cross. A crowded arc that
-sliding cannot settle grows a second ring rather than letting two names
-collide, and a feature whose name is too long for its own arc is sent to
-the ring instead of having the name spill over its neighbours. The viewBox
-is computed from the finished text boxes, so nothing is ever clipped.
-The ring is treated as closed during that relaxation: without a force
-joining the last label back to the first, a densely labelled map lets the
-chain creep forward until its tail is pushed round onto its own head.
+**Labels are laid out, not just placed.** Every outside label gets a row
+of its own on the side of the map its anchor is on, in the order the
+anchors come round the circle, moved off them by the least total amount.
+The rows follow a convex outline with the leaders inside it and the names
+outside, so no name touches another and no leader crosses a name or
+another leader; a map crowded enough to need it grows the outline. Leaders
+are drawn from the backbone itself, underneath the features. A feature
+whose name is too long for its own arc is labelled outside instead of
+having the name spill over its neighbours. The canvas is computed from the
+finished text boxes, so nothing is ever clipped.
+
+**The sequence view carries the annotation too.** Cut sites stand above
+each line on the bond they cut, features run below it as arrows, and both
+answer to the same clicks as on the map.
 
 **Turning the map is a property of the view, not of the molecule.**
 `CircularMap(record, rotation=degrees)` adds an offset inside `theta()`,
 which every other piece of geometry is derived from, so the backbone, the
-features, the ticks and the label ring all turn together -- and the
+features, the ticks and the labels all turn together -- and the
 labels are then laid out afresh for the new angles rather than spun with
 the picture, so they stay horizontal and still clear each other. No
 coordinate, origin or number changes, which is the point: bringing a
 feature to the top to photograph it must not quietly renumber somebody's
 plasmid. Renumbering is a different operation and is not what dragging
-the map does.
+the map does. Drag the map or roll the
+mouse wheel over it; the name in the middle stays upright.
 
 **The unroll is a skeleton, not a second renderer.** Moving between the
 circular and linear views draws, for about half a second in the browser,
