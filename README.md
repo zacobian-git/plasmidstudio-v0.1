@@ -507,10 +507,22 @@ between two close sites is still visible rather than swallowed. The
 product of a ligation is drawn whole — those joints are the ones that
 were just sealed.
 
-**A double digestion workspace** — Tools, Double digestion. A
+**One place to digest a plasmid** — Tools, Restriction digest. A
 full-screen view with its own plasmid: pick one of the molecules you
-have open, pick two enzymes from searchable lists, and the map, the
-fragment table, the gel and the buffer advice all follow. Clicking a
+have open, pick any number of enzymes from a searchable list, and the
+map, the fragment table, the gel and the buffer advice all follow.
+
+It used to be three things. A digest table and a virtual gel sat in a
+side column reading the enzyme ticks, and a separate window did
+exactly two enzymes properly — cut map, ladder, buffer. The engine
+never cared how many enzymes there were; it was the two dropdowns in
+front of it that made one of them a *double* digest and left the
+other two to cover everything else, worse. One multi-select replaced
+the dropdowns and the other two had nothing left to offer.
+
+Buffer advice still appears only at exactly two. That is the question
+it answers, and offering it for one enzyme or for five would be
+inventing a reply. Clicking a
 fragment shows that piece apart on the map and lights its band on the
 gel, because a size on its own does not tell you which part of the
 plasmid you are holding.

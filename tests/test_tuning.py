@@ -147,23 +147,22 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         self.assertEqual(self.html.count("<details"),
                          self.html.count("</details>"))
 
-    def test_the_panel_shows_one_tool_at_a_time(self):
-        """Collapsible sections became a tool picker.
+    def test_no_tool_pane_ships_visible(self):
+        """Collapsible sections became a tool picker, and then a
+        window.
 
         Eight <details> open at once was a column you scrolled past
-        rather than a panel you read.  The requirement that replaced it
-        is stricter: exactly one pane is visible, and the rest carry
-        `hidden`, so the panel is never a list of things you are not
-        doing.
+        rather than a panel you read. One visible pane replaced them.
+        Now every tool opens in the full-screen shell, so the right
+        number on load is none: a pane visible in the side panel would
+        be a second copy of a tool whose home is the window.
         """
         import re
 
         tags = re.findall(r'<section class="tool-pane"[^>]*>', self.html)
         self.assertGreaterEqual(len(tags), 8)
-        # Exactly one ships visible; the JS picks from there. If two did,
-        # the panel would be the scrolling column again on first load.
         visible = [t for t in tags if "hidden" not in t]
-        self.assertEqual(len(visible), 1, f"visible on load: {visible}")
+        self.assertEqual(visible, [], f"visible on load: {visible}")
 
     def test_every_tool_pane_has_a_menu_item_and_a_title(self):
         """A pane nobody can open is a pane nobody will find."""

@@ -55,14 +55,18 @@ class TestTheSharedShell(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertIn("returnToolHome", body)
 
-    def test_the_enzyme_list_travels_with_the_tools_that_read_it(self):
-        """The same list, not a second one: two pickers over one
-        selection is how they end up disagreeing."""
+    def test_the_enzyme_list_can_travel_with_a_tool_that_reads_it(self):
+        """The same list, moved, not a second one rendered there: two
+        pickers over one selection is how they end up disagreeing.
+
+        No tool needs it today -- the digest table and the gel were
+        the two, and both became panels of the digest workspace, which
+        has a picker of its own. The machinery is kept so that naming
+        a tool is all the next one would take.
+        """
         self.assertIn("TOOLS_NEEDING_ENZYMES", JS)
-        names = re.search(r"TOOLS_NEEDING_ENZYMES = new Set\(\[([^\]]*)\]",
-                          JS).group(1)
-        self.assertIn("digest", names)
-        self.assertIn("gel", names)
+        self.assertIn("TOOLS_NEEDING_ENZYMES.has(name)", JS)
+        self.assertIn("#ws-tool-side .panel-left", CSS)
 
     def test_marking_a_tool_is_separate_from_opening_it(self):
         """The page wires itself at load and marks the remembered

@@ -222,7 +222,7 @@ def digest_json(record: Record, names: list[str]) -> dict[str, Any]:
 
 
 def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
-    """Everything the double digestion workspace shows, in one call.
+    """Everything the digest workspace shows, in one call.
 
     One call rather than five, because the pieces have to agree. The
     gel, the fragment list, the ladder and the map highlight are four
@@ -230,9 +230,13 @@ def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
     see a gel from one pair of enzymes beside a map from another while
     the requests land.
 
-    The buffer advice is only asked for when exactly two enzymes are
-    chosen -- that is the question it answers, and offering it for one
-    enzyme or for five would be inventing a reply.
+    Any number of enzymes. The engine never cared; it was the two
+    dropdowns in front of it that made this a double digest, and a
+    separate table elsewhere for everything else.
+
+    The buffer advice is the one part that stays at exactly two --
+    that is the question it answers, and offering it for one enzyme
+    or for five would be inventing a reply.
     """
     enzymes = _resolve(names)
     fragments = digest(record.seq, enzymes)
@@ -259,6 +263,10 @@ def workbench_json(record: Record, names: list[str]) -> dict[str, Any]:
             for f in fragments
         ],
         "bands": sorted(sizes, reverse=True),
+        # The ones cutting exactly once. They are what you navigate a
+        # plasmid by, and they were the one thing the old standalone
+        # digest table said that this call did not.
+        "unique": [site.name for site in unique_cutters(record.seq, enzymes)],
         "ladder": {
             "name": marker.name,
             "bands": list(marker.bands),

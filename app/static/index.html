@@ -72,9 +72,10 @@
     <div class="menu">
       <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
       <ul class="menu-list" role="menu">
-        <li><button class="checkable" role="menuitemradio" data-tool="digest">Restriction digest</button></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="gel">Virtual gel</button></li>
-        <li><button id="open-dd" role="menuitem">Double digestion…</button></li>
+        <li><button id="open-dd" role="menuitem">Restriction digest…</button></li>
+        <!-- The same window. People look for the term, and it did used
+             to be a separate tool, so the name still opens it. -->
+        <li><button id="open-dd-alias" role="menuitem">Double digestion…</button></li>
         <li><button id="open-rc" role="menuitem">Restriction cloning…</button></li>
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="doubledigest">Double digest buffer</button></li>
@@ -283,14 +284,6 @@
          scrolled past rather than a panel you read; the Tools menu picks
          which one is in front of you. -->
     <div id="tool-panes">
-
-      <section class="tool-pane" data-tool="digest">
-        <div id="digest" class="digest"><p class="muted">Select enzymes on the left.</p></div>
-      </section>
-
-      <section class="tool-pane" data-tool="gel" hidden>
-        <div id="gel" class="gel"></div>
-      </section>
 
       <section class="tool-pane" data-tool="doubledigest" hidden>
         <p class="hint muted">Which single buffer runs two enzymes at once.
@@ -541,18 +534,14 @@
         <select id="ws-molecule"></select>
       </label>
       <label class="ws-field">
-        <span>First enzyme</span>
-        <input id="ws-enz1-search" type="search" placeholder="search…"
+        <span>Enzymes</span>
+        <input id="ws-enz-search" type="search" placeholder="search…"
                autocomplete="off">
-        <select id="ws-enz1" size="8"></select>
+        <select id="ws-enzymes" size="12" multiple></select>
+        <span id="ws-enz-chosen" class="rc-chosen empty">none chosen</span>
       </label>
-      <label class="ws-field">
-        <span>Second enzyme</span>
-        <input id="ws-enz2-search" type="search" placeholder="search…"
-               autocomplete="off">
-        <select id="ws-enz2" size="8"></select>
-      </label>
-      <p id="ws-hint" class="hint muted">Pick a plasmid and two enzymes.</p>
+      <p id="ws-hint" class="hint muted">Pick a plasmid and the enzymes
+        to cut it with. Buffer advice appears when you pick two.</p>
     </div>
 
     <div class="ws-main">

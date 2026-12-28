@@ -104,7 +104,7 @@ class TestTheStaticFiles(unittest.TestCase):
     def test_the_long_enzyme_lists_have_a_search_box(self):
         """652 names in a plain dropdown is a list you scroll past,
         not one you choose from."""
-        for box in ("ws-enz1-search", "ws-enz2-search",
+        for box in ("ws-enz-search",
                     "rc-venz-search", "rc-ienz-search"):
             with self.subTest(box=box):
                 self.assertIn(f'id="{box}"', HTML)

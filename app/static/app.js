@@ -333,18 +333,16 @@ async function openFile(file) {
 async function refreshAnalysis() {
   if (!state.record) return;
   try {
-    const [sites, digest] = await Promise.all([
-      getJSON(`/api/sites?${enzymeQuery()}`),
-      getJSON(`/api/digest?${enzymeQuery()}`),
-    ]);
+    // Only the sites now. The digest went with the table and the gel
+    // that used it, both of which are panels of the digest workspace
+    // and come from its own call.
+    const sites = await getJSON(`/api/sites?${enzymeQuery()}`);
 
     state.counts = {};
     for (const site of sites.sites) {
       state.counts[site.name] = (state.counts[site.name] || 0) + 1;
     }
     renderEnzymes();
-    renderDigest(digest, sites);
-    renderGel(digest);
     await renderView();
   } catch (err) {
     toast(err.message);
@@ -820,63 +818,6 @@ function renderSummary() {
       <dt>GC content</dt><dd>${(r.gc_fraction * 100).toFixed(1)}%</dd>
       <dt>Features</dt><dd>${r.features.length}</dd>
     </dl>${warning}`;
-}
-
-function renderDigest(digest, sites) {
-  const holder = $('digest');
-  if (!digest.enzymes.length) {
-    holder.innerHTML = '<p class="muted">No enzymes selected.</p>';
-    return;
-  }
-  if (digest.uncut) {
-    holder.innerHTML = `<p class="muted">Uncut — none of the ${digest.enzymes.length}
-      selected enzymes cuts this molecule.</p>`;
-    return;
-  }
-
-  const rows = digest.fragments.map((f) => `
-    <tr>
-      <td class="num">${bp(f.length)}</td>
-      <td>${f.left_enzyme || 'end'}</td>
-      <td>${f.right_enzyme || 'end'}</td>
-    </tr>`).join('');
-
-  const uniqueNames = sites.unique.map((s) => s.name);
-  holder.innerHTML = `
-    <table class="data">
-      <thead><tr><th class="num">bp</th><th>from</th><th>to</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-    <p class="muted" style="margin-top:8px">
-      ${digest.fragments.length} fragment${digest.fragments.length === 1 ? '' : 's'}.
-      ${uniqueNames.length ? `Unique cutters: ${uniqueNames.join(', ')}.` : ''}
-    </p>`;
-}
-
-function renderGel(digest) {
-  const holder = $('gel');
-  const bands = digest.bands || [];
-  if (!bands.length) {
-    holder.innerHTML = '<p class="gel-empty">No bands — nothing to run.</p>';
-    return;
-  }
-
-  // Migration is roughly linear in log(length), which is why a gel is read
-  // on a log scale. Map the band range onto the lane the same way.
-  const maxBand = Math.max(...bands, 1);
-  const minBand = Math.min(...bands, maxBand);
-  const hi = Math.log10(Math.max(maxBand, 2));
-  const lo = Math.log10(Math.max(minBand * 0.6, 1));
-
-  const lane = bands.map((length) => {
-    const t = (hi - Math.log10(Math.max(length, 1))) / Math.max(hi - lo, 0.0001);
-    const top = Math.min(Math.max(t, 0), 1) * 92 + 4;
-    return `<div class="gel-band" style="top:${top.toFixed(1)}%">
-              <span>${bp(length)}</span>
-            </div>`;
-  }).join('');
-
-  holder.innerHTML = `<div class="gel-lane">${lane}</div>`;
 }
 
 function renderFeatureList() {
@@ -1489,11 +1430,9 @@ async function closeRecord() {
   showStart();
   $('summary').innerHTML = '';
   $('feature-list').innerHTML = '';
-  $('digest').innerHTML = '<p class="muted">Select enzymes on the left.</p>';
   $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
   $('cloning-results').innerHTML = '<p class="muted">Nothing cut yet.</p>';
   $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
-  $('gel').innerHTML = '';
   $('primer-results').innerHTML = '';
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   renderEnzymes();
@@ -2361,8 +2300,6 @@ document.addEventListener('DOMContentLoaded', init);
 /* ── which tool is in front of you ──────────────────────────────── */
 
 const TOOL_TITLES = {
-  digest: 'Restriction digest',
-  gel: 'Virtual gel',
   doubledigest: 'Double digest buffer',
   primers: 'Primer design',
   pcr: 'PCR product',
@@ -2374,17 +2311,22 @@ const TOOL_TITLES = {
   clone: 'Clone check',
 };
 
-/* Tools that read the enzyme selection. The list goes with them into
-   the workspace -- the same list, not a second one, because two
-   pickers over one state is how they end up disagreeing.
+/* Tools that read the enzyme selection, and so need the list beside
+   them in the window -- the same list, moved, not a second one,
+   because two pickers over one state is how they end up disagreeing.
 
-   Declared here, beside the titles, and not down with the workspace
-   code that uses it: the page wires itself at script load and that
-   wiring marks the current tool, which runs before a const declared
-   further down has been initialised. */
-const TOOLS_NEEDING_ENZYMES = new Set(['digest', 'gel']);
+   Empty now. The digest table and the gel were the two, and both are
+   panels of the digest workspace, which has a picker of its own. The
+   machinery stays because naming a tool here is all the next one
+   that needs it would take.
 
-state.tool = 'digest';
+   Declared beside the titles, and not down with the workspace code
+   that uses it: the page wires itself at script load and that wiring
+   marks the current tool, which runs before a const declared further
+   down has been initialised. */
+const TOOLS_NEEDING_ENZYMES = new Set();
+
+state.tool = 'doubledigest';
 
 /* Which tool is current, without putting it on the screen. The page
    wires itself at load and has to mark the remembered tool then; it
@@ -3408,7 +3350,7 @@ wireDoubleDigest();
    make the map and the gel fight for the same column. */
 
 const WORKSPACES = {
-  dd: { pane: 'ws-dd', title: 'Double digestion' },
+  dd: { pane: 'ws-dd', title: 'Restriction digest' },
   rc: { pane: 'ws-rc', title: 'Restriction cloning' },
   tool: { pane: 'ws-tool', title: '' },
 };
@@ -3519,7 +3461,8 @@ async function refreshWorkspaceMolecules() {
 
   const enough = molecules.length > 0;
   $('ws-hint').textContent = enough
-    ? 'Pick a plasmid and two enzymes.'
+    ? 'Pick a plasmid and the enzymes to cut it with. '
+      + 'Buffer advice appears when you pick two.'
     : 'Nothing is open. Open or paste a sequence first.';
   $('rc-hint').textContent = molecules.length > 1
     ? 'Pick the enzymes that cut each one.'
@@ -3554,21 +3497,32 @@ function enzymeOptionsFor(select, filter) {
 }
 
 function fillWorkspaceEnzymes() {
-  for (const [list, box] of [['ws-enz1', 'ws-enz1-search'],
-                             ['ws-enz2', 'ws-enz2-search'],
+  for (const [list, box] of [['ws-enzymes', 'ws-enz-search'],
                              ['rc-venz', 'rc-venz-search'],
                              ['rc-ienz', 'rc-ienz-search']]) {
     const select = $(list);
     if (select) enzymeOptionsFor(select, $(box) ? $(box).value : '');
   }
-  const first = $('ws-enz1'), second = $('ws-enz2');
-  if (first && !first.value && [...first.options].some(o => o.value === 'EcoRI')) {
-    first.value = 'EcoRI';
+  // A first look at an empty picker says nothing about the plasmid.
+  // Two common cutters give it something to show, and they are the
+  // pair most people reach for first.
+  const list = $('ws-enzymes');
+  if (list && !list.selectedOptions.length) {
+    for (const option of list.options) {
+      if (option.value === 'EcoRI' || option.value === 'BamHI') {
+        option.selected = true;
+      }
+    }
   }
-  if (second && !second.value
-      && [...second.options].some(o => o.value === 'BamHI')) {
-    second.value = 'BamHI';
-  }
+  showChosenWorkbenchEnzymes();
+}
+
+function showChosenWorkbenchEnzymes() {
+  const box = $('ws-enz-chosen');
+  if (!box) return;
+  const names = selectedMulti('ws-enzymes');
+  box.textContent = names.length ? names.join(' + ') : 'none chosen';
+  box.classList.toggle('empty', !names.length);
 }
 
 /* ── the double digestion workspace ──────────────────────────────── */
@@ -3577,7 +3531,8 @@ let workbenchData = null;
 
 async function runWorkbench() {
   const key = $('ws-molecule').value;
-  const names = [$('ws-enz1').value, $('ws-enz2').value].filter(Boolean);
+  const names = selectedMulti('ws-enzymes');
+  showChosenWorkbenchEnzymes();
   if (!key || !names.length) return;
 
   let data;
@@ -3622,8 +3577,9 @@ function renderWorkbenchFragments(d) {
     const p = document.createElement('p');
     p.className = 'warn-line';
     p.textContent =
-      `${d.enzymes.join(' and ')} do not cut this molecule, so there is `
-      + 'nothing to run on a gel.';
+      `${d.enzymes.join(', ')} `
+      + `${d.enzymes.length === 1 ? 'does' : 'do'} not cut this molecule, `
+      + 'so there is nothing to run on a gel.';
     box.append(p);
     return;
   }
@@ -3671,6 +3627,20 @@ function renderWorkbenchFragments(d) {
     table.append(tr);
   }
   box.append(table);
+
+  /* How many pieces, and which enzymes cut exactly once. The unique
+     cutters are what you navigate a plasmid by, and they were the one
+     thing the standalone digest table said that this panel did not. */
+  const note = document.createElement('p');
+  note.className = 'muted small';
+  const n = d.fragments.length;
+  note.textContent =
+    `${n} fragment${n === 1 ? '' : 's'}.`
+    + (d.unique && d.unique.length
+       ? ` Unique cutter${d.unique.length === 1 ? '' : 's'}: `
+         + `${d.unique.join(', ')}.`
+       : ' None of these cuts exactly once.');
+  box.append(note);
 }
 
 function fillLadderPicker(d) {
@@ -3795,8 +3765,11 @@ function wireWorkspaces() {
   const back = $('ws-back');
   if (!back) return;
   back.addEventListener('click', closeWorkspace);
-  const dd = $('open-dd'), rc = $('open-rc');
-  if (dd) dd.addEventListener('click', () => openWorkspace('dd'));
+  for (const id of ['open-dd', 'open-dd-alias']) {
+    const button = $(id);
+    if (button) button.addEventListener('click', () => openWorkspace('dd'));
+  }
+  const rc = $('open-rc');
   if (rc) rc.addEventListener('click', () => openWorkspace('rc'));
 
   document.addEventListener('keydown', (event) => {
@@ -3806,18 +3779,23 @@ function wireWorkspaces() {
     }
   });
 
-  for (const id of ['ws-molecule', 'ws-enz1', 'ws-enz2']) {
+  for (const id of ['ws-molecule', 'ws-enzymes']) {
     const el = $(id);
     if (el) el.addEventListener('change', runWorkbench);
   }
-  for (const [box, list] of [['ws-enz1-search', 'ws-enz1'],
-                             ['ws-enz2-search', 'ws-enz2'],
+  for (const [box, list] of [['ws-enz-search', 'ws-enzymes'],
                              ['rc-venz-search', 'rc-venz'],
                              ['rc-ienz-search', 'rc-ienz']]) {
     const input = $(box);
     if (input) {
       input.addEventListener('input', () => {
+        // Rebuilding the options would drop a selection the filter
+        // hides, so a search for "hind" would quietly un-pick EcoRI.
+        const keep = new Set(selectedMulti(list));
         enzymeOptionsFor($(list), input.value);
+        for (const option of $(list).options) {
+          if (keep.has(option.value)) option.selected = true;
+        }
       });
     }
   }
