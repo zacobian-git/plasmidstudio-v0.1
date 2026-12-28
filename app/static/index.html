@@ -157,10 +157,16 @@
       <!-- Predictions, so they are off until asked for and live next to
            the view they change rather than in a menu. -->
       <div class="orf-toggle">
-        <button id="btn-show-orfs" class="chip toggle" type="button"
-                aria-pressed="false" disabled
-                title="Draw predicted reading frames in six lanes inside the backbone">
-          Show ORFs
+        <!-- role="switch" rather than a pressed button: this turns a
+             thing on and leaves it on, which is what a switch says and
+             a button does not. -->
+        <button id="btn-show-orfs" class="switch" type="button"
+                role="switch" aria-checked="false" disabled
+                title="Draw predicted reading frames inside the backbone">
+          <span class="switch-track" aria-hidden="true"
+            ><span class="switch-knob"></span
+          ></span>
+          <span class="switch-text">ORFs</span>
         </button>
         <!-- Finding nothing is an answer, and an empty map does not
              give it: it reads as a broken button. -->

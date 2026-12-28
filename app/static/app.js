@@ -558,7 +558,7 @@ function syncOrfToggle() {
   const pick = $('orf-confidence');
   if (!chip) return;
   chip.disabled = !state.record;
-  chip.setAttribute('aria-pressed', String(state.showOrfs));
+  chip.setAttribute('aria-checked', String(state.showOrfs));
   chip.classList.toggle('on', state.showOrfs);
   if (pick) {
     pick.hidden = !state.showOrfs || !state.record;

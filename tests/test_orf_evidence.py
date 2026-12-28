@@ -373,6 +373,43 @@ class TestWhatTheMapDraws(unittest.TestCase):
             "ACGT" * 1200 + SPACER + SHINE_DALGARNO + "A" * 7
             + orf_dna(300) + SPACER, circular=True)
 
+    def test_the_control_is_a_switch(self) -> None:
+        """A chip that stays lit says "this is selected"; a switch
+        says "this is on", which is what drawing the frames is -- a
+        layer you leave running while you work.
+
+        role="switch" with aria-checked rather than a pressed button,
+        so a screen reader says the same thing the slider does.
+        """
+        import pathlib as _p
+
+        static = _p.Path(__file__).resolve().parent.parent / "app" / "static"
+        html = (static / "index.html").read_text()
+        js = (static / "app.js").read_text()
+        css = (static / "style.css").read_text()
+
+        switch = html[html.index('id="btn-show-orfs"'):][:420]
+        self.assertIn('role="switch"', switch)
+        self.assertIn('aria-checked="false"', switch)
+        self.assertIn("switch-track", switch)
+        self.assertIn("switch-knob", switch)
+        self.assertNotIn("aria-pressed", switch)
+
+        self.assertIn("setAttribute('aria-checked', String(state.showOrfs))",
+                      js)
+        # The knob slides across; without this it is a chip again.
+        self.assertIn('.switch[aria-checked="true"] .switch-knob', css)
+        self.assertIn("translateX", css)
+
+    def test_the_slide_stops_for_anyone_who_turned_motion_off(self) -> None:
+        """They still get the state, just not the journey."""
+        import pathlib as _p
+
+        css = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
+               / "style.css").read_text()
+        block = css[css.index("prefers-reduced-motion"):][:260]
+        self.assertIn("transition: none", block)
+
     def test_the_toggle_is_off_by_default(self) -> None:
         plain = api.map_svg(self.record)
         self.assertNotIn('class="orf"', plain)
