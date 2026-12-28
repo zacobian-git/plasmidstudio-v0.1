@@ -293,6 +293,7 @@ def _fragment_summary(fragment, index: int) -> dict[str, Any]:
 def restriction_cloning_json(
     vector: Record, vector_names: list[str], vector_piece: int | None,
     insert: Record, insert_names: list[str], insert_piece: int | None,
+    insert_type: str = "", insert_label: str = "",
 ) -> dict[str, Any]:
     """Put a piece of one molecule into another, and say what will
     go wrong.
@@ -348,17 +349,9 @@ def restriction_cloning_json(
         ).strip()
         return out
 
-    # Largest by default: for a vector that is the backbone, and for
-    # an insert it is the usual intent. Both are overridable, because
-    # "largest" is a guess about what the user meant.
-    backbone_at = (vector_piece if vector_piece is not None
-                   else max(range(len(vector_cuts)),
-                            key=lambda i: len(vector_cuts[i])))
-    piece_at = (insert_piece if insert_piece is not None
-                else max(range(len(insert_cuts)),
-                         key=lambda i: len(insert_cuts[i])))
-    if not (0 <= backbone_at < len(vector_cuts)
-            and 0 <= piece_at < len(insert_cuts)):
+    backbone_at = _pick(vector_cuts, vector_piece)
+    piece_at = _pick(insert_cuts, insert_piece)
+    if backbone_at is None or piece_at is None:
         out["why"] = "That fragment is not in the digest."
         return out
 
@@ -412,6 +405,39 @@ def restriction_cloning_json(
         return out
 
     products = cloning.ligate([backbone, piece], circular=True)
+
+    # The construct, not just the sequence: a product map with no
+    # features on it tells you only how long the thing is.
+    built = None
+    if products:
+        from plasmid import construct
+        built = construct.build(
+            products[0],
+            {backbone.name: (vector, backbone), piece.name: (insert, piece)},
+            name=f"{vector.seq.name or 'vector'}-{insert.seq.name or 'insert'}",
+            insert_from=piece.name,
+            insert_type=insert_type or "misc_feature",
+            insert_label=insert_label,
+        )
+        out["product"] = {
+            "name": built.record.seq.name,
+            "length": len(built.record.seq),
+            "circular": built.record.seq.circular,
+            "grew_by": len(built.record.seq) - len(vector.seq),
+            "vector_length": len(vector.seq),
+            "features": [
+                {"type": f.type, "label": f.label,
+                 "start": f.start, "end": f.end, "strand": f.strand}
+                for f in built.record.features
+            ],
+            # Annotations a cut went through. The user put them there;
+            # dropping one without saying so would make the product
+            # map quietly wrong.
+            "broken": [{"from": where, "type": f.type, "label": f.label}
+                       for where, f in built.broken],
+            "placed": len(built.placements) == 2,
+        }
+
     out.update({
         "ready": True,
         "directional": forward != reverse,
@@ -435,6 +461,69 @@ def restriction_cloning_json(
         ),
     })
     return out
+
+
+def _pick(fragments, wanted: int | None) -> int | None:
+    """Which piece of a digest was meant.
+
+    Largest by default: for a vector that is the backbone, and for an
+    insert it is the usual intent. Both are overridable, because
+    "largest" is a guess about what the user meant, and a weak one for
+    an insert -- a piece excised from a carrier is usually the smaller
+    one.
+    """
+    if not fragments:
+        return None
+    if wanted is None:
+        return max(range(len(fragments)), key=lambda i: len(fragments[i]))
+    return wanted if 0 <= wanted < len(fragments) else None
+
+
+def cloning_product_svg(
+    vector: Record, vector_names: list[str], vector_piece: int | None,
+    insert: Record, insert_names: list[str], insert_piece: int | None,
+    insert_type: str = "", insert_label: str = "",
+) -> str:
+    """The product's own map.
+
+    Built from the same inputs as the JSON rather than from a cached
+    record, so the map and the numbers beside it cannot describe
+    different constructs.
+    """
+    from plasmid import cloning, construct
+
+    if not (vector_names and insert_names):
+        return ""
+    vector_cuts = cloning.restriction_fragments(vector.seq, _resolve(vector_names))
+    insert_cuts = cloning.restriction_fragments(insert.seq, _resolve(insert_names))
+    at_v, at_i = _pick(vector_cuts, vector_piece), _pick(insert_cuts, insert_piece)
+    if at_v is None or at_i is None:
+        return ""
+
+    backbone, piece = vector_cuts[at_v], insert_cuts[at_i]
+    products = cloning.ligate([backbone, piece], circular=True)
+    if not products:
+        return ""
+
+    built = construct.build(
+        products[0],
+        {backbone.name: (vector, backbone), piece.name: (insert, piece)},
+        name=f"{vector.seq.name or 'vector'}-{insert.seq.name or 'insert'}",
+        insert_from=piece.name,
+        insert_type=insert_type or "misc_feature",
+        insert_label=insert_label,
+    )
+    # No cuts: the product is a finished circle, not a digest. Drawing
+    # it broken where the enzymes used to cut would say the opposite
+    # of what happened -- those joints are the ligated ones.
+    return map_svg(built.record)
+
+
+def insert_types_json() -> list[dict[str, str]]:
+    """What a piece of DNA can be called, as GenBank feature keys, so
+    the product saves and reopens as an ordinary annotated plasmid."""
+    from plasmid.construct import INSERT_TYPES
+    return [{"key": k, "name": n} for k, n in INSERT_TYPES]
 
 
 def enzyme_catalogue() -> dict[str, Any]:
@@ -538,8 +627,15 @@ def map_svg(
     linear: bool = False,
     rotation: float = 0.0,
     selection: tuple[int, int] | None = None,
+    cut: bool = False,
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
+
+    With ``cut`` the backbone is drawn broken at every cut the named
+    enzymes make, so a digest reads as the pieces it produces. Note
+    that it uses every site, not only the unique cutters shown on an
+    ordinary map: an enzyme that cuts twice makes two pieces, and a
+    map of a digest that hid one of them would be wrong.
 
     A linear map has no rotation to apply, so the argument is ignored
     there rather than quietly producing a tilted axis.
@@ -549,12 +645,18 @@ def map_svg(
     is the view people navigate by.
     """
     enzymes = _resolve(names)
-    sites = unique_cutters(record.seq, enzymes)
+    if cut and enzymes:
+        from plasmid.digest import find_sites
+        sites = find_sites(record.seq, enzymes)
+    else:
+        sites = unique_cutters(record.seq, enzymes)
     if linear or not record.seq.circular:
         return LinearMap(linear_view(record)).render(
             sites=sites, selection=selection)
+    cuts = ([s.top_cut % len(record.seq) for s in sites]
+            if cut and enzymes else None)
     return CircularMap(record, rotation=rotation).render(
-        sites=sites, selection=selection)
+        sites=sites, selection=selection, cuts=cuts)
 
 
 # ---------------------------------------------------------------------------

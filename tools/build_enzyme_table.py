@@ -58,7 +58,6 @@ restriction and modification: enzymes, genes and genomes.
 from __future__ import annotations
 
 import argparse
-import datetime
 import pathlib
 import re
 import sys
@@ -393,8 +392,12 @@ def main() -> int:
     out = [
         '"""Enzyme table generated from a REBASE download -- DO NOT EDIT.',
         "",
-        f"Built by tools/build_enzyme_table.py from {version}",
-        f"on {datetime.date.today().isoformat()}.",
+        f"Built by tools/build_enzyme_table.py from {version}.",
+        # Deliberately no build date. The output is a function of the
+        # REBASE files and this tool, and a timestamp would make it
+        # differ from its own sources every day -- which broke the
+        # test that regenerates it and diffs, one day after it was
+        # written. Git records when the file changed.
         "",
         "This file is checked in so the program works without a download,",
         "but it is still generated: edit the tool, not this. Regenerate with",

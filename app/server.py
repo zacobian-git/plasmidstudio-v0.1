@@ -343,6 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                     linear=query.get("linear", ["0"])[0] == "1",
                     rotation=float(query.get("rotation", ["0"])[0]),
                     selection=_selection_from(query),
+                    cut=query.get("cut", ["0"])[0] == "1",
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
             if route == "/api/trace.svg":
@@ -438,7 +439,31 @@ class Handler(BaseHTTPRequestHandler):
                     piece("vpiece"),
                     molecule("insert"), query.get("ienz", []),
                     piece("ipiece"),
+                    insert_type=query.get("itype", [""])[0],
+                    insert_label=query.get("ilabel", [""])[0],
                 ))
+
+            if route == "/api/cloningmap":
+                def piece2(name):
+                    raw = query.get(name, [""])[0]
+                    return int(raw) if raw.lstrip("-").isdigit() else None
+
+                def mol2(name):
+                    raw = query.get(name, [""])[0]
+                    return (SESSION.get(int(raw)) if raw.isdigit()
+                            else SESSION.require())
+
+                svg = api.cloning_product_svg(
+                    mol2("vector"), query.get("venz", []), piece2("vpiece"),
+                    mol2("insert"), query.get("ienz", []), piece2("ipiece"),
+                    insert_type=query.get("itype", [""])[0],
+                    insert_label=query.get("ilabel", [""])[0],
+                )
+                return self._send(HTTPStatus.OK, svg.encode("utf-8"),
+                                  "image/svg+xml")
+
+            if route == "/api/inserttypes":
+                return self._json({"types": api.insert_types_json()})
 
             if route == "/api/molecules":
                 return self._json({"molecules": SESSION.listing()})

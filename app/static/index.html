@@ -598,6 +598,16 @@
                autocomplete="off">
         <select id="rc-ienz" size="6" multiple></select>
         <span id="rc-ienz-chosen" class="rc-chosen empty">none chosen</span>
+
+      <label class="ws-field">
+        <span>What is the insert?</span>
+        <select id="rc-itype"></select>
+      </label>
+      <label class="ws-field">
+        <span>Name it</span>
+        <input id="rc-ilabel" type="text" placeholder="e.g. GFP"
+               autocomplete="off">
+      </label>
       </label>
       <p id="rc-hint" class="hint muted">Open at least two molecules to
         clone one into the other.</p>
@@ -624,12 +634,19 @@
       <section class="ws-panel">
         <h2>Product</h2>
         <div id="rc-product"></div>
+        <div id="rc-product-features"></div>
       </section>
     </div>
     <aside class="ws-side">
       <section class="ws-panel">
-        <h2>Map</h2>
+        <h2>Vector, cut</h2>
         <div id="rc-map" class="ws-map"></div>
+      </section>
+
+      <section class="ws-panel">
+        <h2>Product</h2>
+        <div id="rc-pmap" class="ws-map"></div>
+        <p id="rc-pmap-note" class="muted small"></p>
       </section>
     </aside>
   </div>

@@ -1322,3 +1322,14 @@ body.in-workspace { overflow: hidden; }
 
 .rc-chosen { font-size: 12px; font-family: var(--mono); color: var(--accent); }
 .rc-chosen.empty { color: var(--muted); font-family: var(--sans); }
+
+.rc-feats { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12.5px; }
+.rc-feats li {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  gap: 8px;
+  padding: 3px 0;
+  align-items: baseline;
+}
+.rc-ftype { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.rc-fat { font-family: var(--mono); font-size: 11px; color: var(--muted); }

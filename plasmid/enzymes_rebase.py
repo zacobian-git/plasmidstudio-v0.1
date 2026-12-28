@@ -1,7 +1,6 @@
 """Enzyme table generated from a REBASE download -- DO NOT EDIT.
 
-Built by tools/build_enzyme_table.py from REBASE 612 (Nov 30 2026)
-on 2026-12-27.
+Built by tools/build_enzyme_table.py from REBASE 612 (Nov 30 2026).
 
 This file is checked in so the program works without a download,
 but it is still generated: edit the tool, not this. Regenerate with

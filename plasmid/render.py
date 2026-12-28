@@ -547,12 +547,74 @@ class CircularMap:
 
     # -- rendering ------------------------------------------------------
 
+    def _backbone(self, cuts: list[int] | None) -> list[str]:
+        """The circle, drawn as arcs with a gap at every cut.
+
+        A digest is easier to read as a broken ring than as an intact
+        one with markers on it: the pieces you would run on a gel are
+        the arcs, and where one ends the next begins. An intact circle
+        with cut marks shows where the enzyme binds, which is not the
+        same question.
+
+        The gap is angular and fixed, so on a molecule with many cuts
+        close together the pieces stay visibly separate rather than
+        the gaps scaling away to nothing.
+        """
+        st = self.st
+        r = st.backbone_radius
+        whole = (f'<circle class="backbone" cx="0" cy="0" r="{r:.1f}" '
+                 f'fill="none" stroke="{BACKBONE}" stroke-width="1.6"/>')
+        if not cuts:
+            return [whole]
+
+        at = sorted({c % self.n for c in cuts})
+
+        # The gap at a cut is sized from the arcs it separates, not
+        # from a count. A fixed gap swallows a short fragment whole;
+        # a gap that only scales with the number of cuts still does
+        # when the cuts are unevenly spaced, which they usually are.
+        def arc_angle(i: int) -> float:
+            extent = (at[(i + 1) % len(at)] - at[i]) % self.n or self.n
+            return TAU * extent / self.n
+
+        if len(at) == 1:
+            # One cut opens the ring without dividing it: a single arc
+            # that starts and ends just either side of the cut.
+            a0 = self.theta(at[0]) + 0.055
+            a1 = self.theta(at[0]) - 0.055
+            p0, p1 = self.polar(a0, r), self.polar(a1, r)
+            return [f'<path class="backbone cut" fill="none" '
+                    f'stroke="{BACKBONE}" stroke-width="1.6" stroke-linecap="round" '
+                    f'd="M {p0[0]:.2f} {p0[1]:.2f} A {r:.2f} {r:.2f} 0 1 1 '
+                    f'{p1[0]:.2f} {p1[1]:.2f}"/>']
+
+        # Half-width of the gap at each cut: small enough not to eat
+        # either of the two pieces meeting there.
+        half = [min(0.055, 0.16 * min(arc_angle(i - 1), arc_angle(i)))
+                for i in range(len(at))]
+
+        arcs = []
+        for i, start in enumerate(at):
+            end = at[(i + 1) % len(at)]
+            extent = (end - start) % self.n or self.n
+            a0 = self.theta(start) + half[i]
+            a1 = self.theta(end) - half[(i + 1) % len(at)]
+            large = 1 if extent > self.n / 2 else 0
+            p0, p1 = self.polar(a0, r), self.polar(a1, r)
+            arcs.append(
+                f'<path class="backbone cut" data-piece="{i}" fill="none" '
+                f'stroke="{BACKBONE}" stroke-width="1.6" stroke-linecap="round" '
+                f'd="M {p0[0]:.2f} {p0[1]:.2f} A {r:.2f} {r:.2f} 0 {large} 1 '
+                f'{p1[0]:.2f} {p1[1]:.2f}"/>')
+        return arcs
+
     def render(
         self,
         sites: list[Site] | None = None,
         show_ticks: bool = True,
         tick_count: int = 12,
         selection: tuple[int, int] | None = None,
+        cuts: list[int] | None = None,
     ) -> str:
         """``selection`` is a half-open span in the molecule's own
         coordinates, ``start > end`` meaning it crosses the origin --
@@ -568,10 +630,7 @@ class CircularMap:
         defs: list[str] = []
 
         # -- backbone ---------------------------------------------------
-        body.append(
-            f'<circle cx="0" cy="0" r="{st.backbone_radius:.1f}" fill="none" '
-            f'stroke="{BACKBONE}" stroke-width="1.6"/>'
-        )
+        body.extend(self._backbone(cuts))
 
         # -- selection, over the backbone and under everything else -----
         body.append(self._selection_arc(selection))

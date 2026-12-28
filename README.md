@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-735 tests.
+760 tests.
 
 The enzyme table has been checked against REBASE: all 71 entries agree.
 
@@ -455,8 +455,27 @@ before the ligation rather than after the sequencing.
 *Do the ends match at all?* If not, it says which ends each side
 offers instead of showing an empty list.
 
-It does not yet carry the vector's features into the product, or draw
-the product's own map.
+When you choose the insert you say what it is — CDS, promoter,
+terminator, origin and the rest, as GenBank feature keys — and the
+product is built as a real annotated plasmid: the vector's own
+features carried across and shifted, the insert labelled as what you
+said it is, its own map beside the vector's, and the size change
+spelled out rather than left to be worked out from two numbers.
+
+A feature the enzyme cut through does not survive, and the view says
+which ones. The user put those annotations there; dropping one
+silently would make the product map quietly wrong. A feature sitting
+on a fragment that was not taken is a different thing and is not
+reported — that would be a warning on every digest.
+
+**A digest is drawn as the pieces it makes.** The map of a cut
+molecule is a broken ring, not an intact one with markers on it:
+where an enzyme binds and what fragments you get are different
+questions, and the gel beside it answers the second. The gap at each
+cut is sized from the two arcs it separates, so a short fragment
+between two close sites is still visible rather than swallowed. The
+product of a ligation is drawn whole — those joints are the ones that
+were just sealed.
 
 **A double digestion workspace** — Tools, Double digestion. A
 full-screen view with its own plasmid: pick one of the molecules you

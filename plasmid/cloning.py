@@ -88,6 +88,12 @@ class Fragment:
     right: End = field(default_factory=End)
     name: str = ""
     features: list[Feature] = field(default_factory=list)
+    #: Where this piece came from in the molecule it was cut out of,
+    #: as a half-open span in that molecule's own coordinates, with
+    #: start > end meaning it crosses the origin. Without it a
+    #: fragment is just bases, and the annotations on the DNA it was
+    #: cut from cannot be carried into whatever it is ligated into.
+    origin: tuple[int, int] | None = None
 
     def __len__(self) -> int:
         return len(self.seq)
@@ -102,6 +108,7 @@ class Fragment:
             left=self.right.flipped(),
             right=self.left.flipped(),
             name=self.name,
+            origin=self.origin,
         )
 
 
@@ -184,6 +191,7 @@ def restriction_fragments(
                     left=_end_at(mol, by_cut[cut]),
                     right=_end_at(mol, by_cut[nxt]),
                     name=f"{base}_{i + 1}",
+                    origin=(cut, nxt if len(cuts) > 1 else cut),
                 )
             )
     else:
@@ -195,7 +203,8 @@ def restriction_fragments(
             left = End() if start == 0 else _end_at(mol, by_cut[start])
             right = End() if stop == n else _end_at(mol, by_cut[stop])
             fragments.append(
-                Fragment(mol.bases[start:stop], left, right, f"{base}_{i + 1}")
+                Fragment(mol.bases[start:stop], left, right,
+                         f"{base}_{i + 1}", origin=(start, stop))
             )
     return fragments
 

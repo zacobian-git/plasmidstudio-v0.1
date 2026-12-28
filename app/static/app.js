@@ -3533,7 +3533,7 @@ async function runWorkbench() {
 }
 
 async function drawWorkbenchMap(key, names, selection) {
-  const parts = [`/api/map?key=${encodeURIComponent(key)}`];
+  const parts = [`/api/map?key=${encodeURIComponent(key)}&cut=1`];
   for (const n of names) parts.push(`&enzymes=${encodeURIComponent(n)}`);
   if (selection) {
     parts.push(`&sel_start=${selection[0]}&sel_end=${selection[1]}`);
@@ -3783,6 +3783,9 @@ async function runCloning() {
   for (const n of ienz) parts.push(`&ienz=${encodeURIComponent(n)}`);
   if (cloningChoice.vector !== null) parts.push(`&vpiece=${cloningChoice.vector}`);
   if (cloningChoice.insert !== null) parts.push(`&ipiece=${cloningChoice.insert}`);
+  const itype = $('rc-itype').value, ilabel = $('rc-ilabel').value.trim();
+  if (itype) parts.push(`&itype=${encodeURIComponent(itype)}`);
+  if (ilabel) parts.push(`&ilabel=${encodeURIComponent(ilabel)}`);
 
   let d;
   try {
@@ -3796,6 +3799,7 @@ async function runCloning() {
   renderCloningPieces('rc-ifrags', d.insert, 'insert', d.chosen);
   renderCloningResult(d);
   await drawCloningMap(vector, venz);
+  await drawProductMap(parts.join('').replace('/api/cloning?', '/api/cloningmap?'), d);
 }
 
 /* The chosen fragment is a guess about intent, so it is shown as a
@@ -3854,6 +3858,8 @@ function renderCloningResult(d) {
     compat.append(p);
   }
 
+  renderProductFeatures(d);
+
   if (d.ends) {
     const dl = document.createElement('dl');
     dl.className = 'fd-meta';
@@ -3908,7 +3914,7 @@ function renderCloningResult(d) {
 }
 
 async function drawCloningMap(key, names) {
-  const parts = [`/api/map?key=${encodeURIComponent(key)}`];
+  const parts = [`/api/map?key=${encodeURIComponent(key)}&cut=1`];
   for (const n of names) parts.push(`&enzymes=${encodeURIComponent(n)}`);
   try {
     const res = await fetch(parts.join(''));
@@ -3933,7 +3939,110 @@ function showChosenEnzymes() {
   }
 }
 
+async function drawProductMap(url, d) {
+  const box = $('rc-pmap'), note = $('rc-pmap-note');
+  if (!d.ready) {
+    box.innerHTML = '';
+    note.textContent = 'No product yet.';
+    return;
+  }
+  try {
+    const res = await fetch(url);
+    box.innerHTML = await res.text();
+  } catch (err) {
+    box.textContent = String(err.message || err);
+    return;
+  }
+  const p = d.product;
+  if (!p) { note.textContent = ''; return; }
+  /* The size change is the thing people check first, so it is said
+     rather than left to be worked out from two numbers. */
+  const sign = p.grew_by >= 0 ? '+' : '−';
+  note.textContent =
+    `${p.length.toLocaleString()} bp — ${sign}${Math.abs(p.grew_by).toLocaleString()} bp`
+    + ` on the ${p.vector_length.toLocaleString()} bp vector.`;
+}
+
+function renderProductFeatures(d) {
+  const box = $('rc-product-features');
+  box.innerHTML = '';
+  const p = d.product;
+  if (!p) return;
+
+  if (!p.placed) {
+    /* The ligation worked but the fragments could not be located in
+       the product sequence, so features were not carried. Better to
+       say so than to show a map that looks complete and is not. */
+    const warn = document.createElement('p');
+    warn.className = 'warn-line';
+    warn.textContent =
+      'The product sequence is right, but the pieces could not be '
+      + 'located in it, so no annotations were carried over.';
+    box.append(warn);
+  }
+
+  if (p.features.length) {
+    const h = document.createElement('h3');
+    h.className = 'rc-sub';
+    h.textContent = `${p.features.length} features carried over`;
+    const list = document.createElement('ul');
+    list.className = 'rc-feats';
+    for (const f of p.features) {
+      const li = document.createElement('li');
+      const kind = document.createElement('span');
+      kind.className = 'rc-ftype';
+      kind.textContent = f.type;
+      const name = document.createElement('span');
+      name.textContent = f.label || '(unnamed)';
+      const where = document.createElement('span');
+      where.className = 'rc-fat';
+      where.textContent =
+        `${(f.start + 1).toLocaleString()}–${f.end.toLocaleString()}`
+        + (f.strand < 0 ? ' ←' : '');
+      li.append(kind, name, where);
+      list.append(li);
+    }
+    box.append(h, list);
+  }
+
+  /* An annotation the enzyme cut through is gone from the product.
+     The user put it there, so losing one silently would make the map
+     quietly wrong. */
+  if (p.broken.length) {
+    const warn = document.createElement('p');
+    warn.className = 'warn-line';
+    warn.textContent =
+      'A cut went through '
+      + p.broken.map(b => `${b.label || b.type} (${b.from})`).join(', ')
+      + `, so ${p.broken.length === 1 ? 'it is' : 'they are'} not on the product.`;
+    box.append(warn);
+  }
+}
+
+async function fillInsertTypes() {
+  const sel = $('rc-itype');
+  if (!sel || sel.options.length) return;
+  try {
+    const d = await getJSON('/api/inserttypes');
+    for (const t of d.types) {
+      const o = document.createElement('option');
+      o.value = t.key;
+      o.textContent = `${t.name} (${t.key})`;
+      sel.append(o);
+    }
+    sel.value = 'CDS';
+  } catch (err) {
+    /* The picker is a convenience; without it the product still
+       builds, with the default type. */
+  }
+}
+
 function wireCloning() {
+  fillInsertTypes();
+  for (const id of ['rc-itype', 'rc-ilabel']) {
+    const el = $(id);
+    if (el) el.addEventListener('change', runCloning);
+  }
   for (const id of ['rc-vector', 'rc-insert', 'rc-venz', 'rc-ienz']) {
     const el = $(id);
     if (!el) continue;
