@@ -172,7 +172,10 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
                                self.html))
         items = set(re.findall(r'role="menuitemradio" data-tool="(\w+)"',
                                self.html))
-        self.assertEqual(panes, items)
+        # The primer panes reach the user as tabs of one Tools
+        # window rather than as three entries of their own.
+        gathered = set(re.findall(r'data-pd="(\w+)"', self.html))
+        self.assertEqual(panes, items | gathered)
         titles = set(re.findall(r"^\s+(\w+): '", self.js, re.M))
         self.assertTrue(panes <= titles | set(),
                         f"no title for {panes - titles}")

@@ -88,10 +88,6 @@
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="doubledigest">Double digest buffer</button></li>
         <li class="sep" role="separator"></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="primers">Primer design</button></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="pcr">PCR product</button></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="mutagenesis">Mutagenesis primers</button></li>
-        <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="cloning">Cut &amp; ligate</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="assembly">Golden Gate &amp; Gibson</button></li>
         <li class="sep" role="separator"></li>
@@ -106,10 +102,11 @@
     <div class="menu">
       <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
       <ul class="menu-list" role="menu">
-        <li class="menu-note">Nothing here yet. Tools that work on
-          sequence in general — searching, aligning and the like — will
-          live here. Everything that works on the molecule you have open
-          is in the <strong>Action</strong> menu.</li>
+        <li><button id="open-pd" role="menuitem">Primer design…</button></li>
+        <li class="menu-note">Tools that work on sequence in general —
+          searching, aligning and the like — will live here too.
+          Everything that works on the molecule you have open is in the
+          <strong>Action</strong> menu.</li>
       </ul>
     </div>
 
@@ -955,7 +952,7 @@ so your file says so too.</p>
 circular map they ride rings just outside the features: a primer is a
 reagent, not a part of the molecule. One too short to see is drawn longer
 than it is, about its true position.</p>
-<p><strong>Action → Primer design</strong> designs pairs over a region and
+<p><strong>Tools → Primer design</strong> designs pairs over a region and
 reports, for each, the length, Tm, GC, 3' clamp, self-dimer and hairpin
 scores, and anywhere else on the molecule the pair could prime.
 <strong>Add to map</strong> puts a pair on the molecule as two
@@ -963,7 +960,7 @@ scores, and anywhere else on the molecule the pair could prime.
 <p><strong>Action → PCR product</strong> takes two oligos and predicts
 every product they can make on the open molecule, not only the one you
 meant — more than one band is the thing worth knowing.
-<strong>Mutagenesis primers</strong> designs the oligos for one change and
+Its <strong>Mutagenesis</strong> tab designs the oligos for one change and
 shows the plasmid they are meant to produce.</p>
       </section>
       <section class="help-topic" id="help-edit">
@@ -1144,6 +1141,36 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
      nine decisions before answering anything, and the one that
      matters most -- which piece of the digest you actually want --
      gets made last, by a default. -->
+<div id="ws-primers" class="ws-body pd-body" hidden>
+  <div class="pd-side">
+    <label class="ws-field">
+      <span>Molecule</span>
+      <select id="pd-molecule"></select>
+    </label>
+    <nav id="pd-tabs" class="pd-tabs" role="tablist">
+      <button type="button" role="tab" data-pd="primers" aria-selected="true">
+        <b>Design a pair</b>
+        <span>Over a region you name</span>
+      </button>
+      <button type="button" role="tab" data-pd="pcr" aria-selected="false">
+        <b>Check a pair</b>
+        <span>Every product it can make</span>
+      </button>
+      <button type="button" role="tab" data-pd="mutagenesis"
+              aria-selected="false">
+        <b>Mutagenesis</b>
+        <span>Oligos for one change</span>
+      </button>
+    </nav>
+    <p id="pd-note" class="hint muted"></p>
+  </div>
+  <div class="pd-main">
+    <h2 id="pd-heading" class="pd-heading"></h2>
+    <p id="pd-blurb" class="muted small"></p>
+    <div id="pd-host"></div>
+  </div>
+</div>
+
 <div id="ws-rc" class="ws-body rc-wizard" hidden>
   <ol id="rc-steps" class="rc-steps">
     <li data-step="1"><b>1</b><span>Cut the vector</span></li>

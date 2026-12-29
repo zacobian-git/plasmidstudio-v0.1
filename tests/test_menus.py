@@ -35,23 +35,35 @@ class TestTheMenuBar(unittest.TestCase):
             titles,
             ["File", "Edit", "View", "Action", "Tools", "Help", "About"])
 
-    def test_every_tool_opens_from_the_action_menu(self):
-        """A pane whose way in moved out of a menu is a pane nobody finds."""
+    def test_every_tool_pane_can_be_reached(self):
+        """A pane whose way in moved out of a menu is a pane nobody
+        finds. Most are an Action entry of their own; the three
+        primer panes are tabs of one Tools window instead, because
+        they are three questions about the same thing."""
         panes = set(re.findall(
             r'<section class="tool-pane" data-tool="(\w+)"', HTML))
         action = set(re.findall(r'data-tool="(\w+)"', menu("Action")))
-        self.assertEqual(panes, action)
+        gathered = set(re.findall(r'data-pd="(\w+)"', HTML))
+        self.assertEqual(panes, action | gathered)
         # And the windows that are not panes.
         for item in ("open-dd", "open-dd-alias", "open-rc"):
             self.assertIn(item, menu("Action"))
 
-    def test_the_tools_menu_is_empty_and_says_why(self):
-        """Empty for now: BLAST, alignment and the like go here. An empty
-        menu that explains itself is a promise; a silent one is a bug."""
+    def test_a_gathered_pane_is_not_also_an_action_entry(self):
+        """Two routes to one tool is the duplication the menus were
+        tidied to end."""
+        action = set(re.findall(r'data-tool="(\w+)"', menu("Action")))
+        gathered = set(re.findall(r'data-pd="(\w+)"', HTML))
+        self.assertEqual(action & gathered, set())
+
+    def test_the_tools_menu_holds_primer_design_and_says_what_else_comes(self):
+        """BLAST, alignment and the like go here too. A menu that
+        explains what is still missing is a promise; a silent one is
+        a bug."""
         tools = menu("Tools")
-        self.assertNotIn("<button", tools)
+        self.assertIn('id="open-pd"', tools)
         self.assertIn("menu-note", tools)
-        self.assertIn("Action", tools)       # it points at where things went
+        self.assertIn("Action", tools)       # it still points at the rest
 
     def test_the_help_menu_offers_the_guide_the_keys_and_the_version(self):
         help_menu = menu("Help")

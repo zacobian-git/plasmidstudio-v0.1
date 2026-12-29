@@ -4688,7 +4688,11 @@ function wireNewUi() {
     });
   }
 
-  for (const item of document.querySelectorAll('[data-tool]')) {
+  /* Menu items only. The tool panes carry data-tool too, and a
+     listener on those made every click inside a pane re-open the
+     pane's own window -- harmless while a pane only ever lived in
+     that window, and a way out of any other that shows one. */
+  for (const item of document.querySelectorAll('button[data-tool]')) {
     item.addEventListener('click', () => showTool(item.dataset.tool));
   }
   $('tool-menu-hint').addEventListener('click', () => {
@@ -5348,6 +5352,7 @@ wireDoubleDigest();
 const WORKSPACES = {
   dd: { pane: 'ws-dd', title: 'Restriction digest' },
   rc: { pane: 'ws-rc', title: 'Restriction cloning' },
+  pd: { pane: 'ws-primers', title: 'Primer design' },
   tool: { pane: 'ws-tool', title: '' },
   help: { pane: 'ws-help', title: 'How to use PlasmidStudio' },
 };
@@ -5371,9 +5376,121 @@ function openWorkspace(which) {
 
 function closeWorkspace() {
   if (openWorkspaceName === 'tool') returnToolHome();
+  if (openWorkspaceName === 'pd') {
+    const host = $('pd-host'), shelf = $('tool-panes');
+    if (host && shelf) {
+      for (const pane of [...host.children]) {
+        pane.hidden = true;
+        shelf.append(pane);
+      }
+    }
+  }
   openWorkspaceName = '';
   $('workspace').hidden = true;
   document.body.classList.remove('in-workspace');
+}
+
+/* ── primer design, all of it in one place ────────────────────────
+
+   Designing a pair, checking what a pair will actually amplify, and
+   designing the oligos for a point change are three questions about
+   one thing, and they were three separate entries opening three
+   separate windows. A person who has just designed a pair wants to
+   check it next; sending them back to a menu to do that makes the
+   two look unrelated.
+
+   The three panes are moved here rather than rebuilt. Rebuilding
+   them would mean two copies of every field and every renderer, and
+   the copies would drift. */
+
+const PD_PANES = {
+  primers: {
+    heading: 'Design a pair over a region',
+    blurb: 'Give the span you want to amplify. Pairs are ranked, with '
+      + 'the melting temperatures and anything that would make them '
+      + 'misbehave.',
+  },
+  pcr: {
+    heading: 'Check a pair against the molecule',
+    blurb: 'Every product this pair can make on the open molecule, not '
+      + 'only the one you meant. A second product is the usual reason '
+      + 'a PCR looks wrong on the gel.',
+  },
+  mutagenesis: {
+    heading: 'Oligos for one change',
+    blurb: 'A substitution, an insertion or a deletion, as the pair of '
+      + 'oligos that makes it.',
+  },
+};
+
+let pdOpen = 'primers';
+
+function pdShow(which) {
+  if (!PD_PANES[which]) return;
+  pdOpen = which;
+  const host = $('pd-host');
+  if (!host) return;
+  // Whatever is here goes home first, so a pane is never in two
+  // places and never left hidden in the wrong parent.
+  const shelf = $('tool-panes');
+  for (const pane of [...host.children]) {
+    pane.hidden = true;
+    if (shelf) shelf.append(pane);
+  }
+  const pane = document.querySelector(`.tool-pane[data-tool="${which}"]`);
+  if (pane) { pane.hidden = false; host.append(pane); }
+
+  for (const tab of document.querySelectorAll('#pd-tabs [data-pd]')) {
+    tab.setAttribute('aria-selected',
+                     String(tab.dataset.pd === which));
+  }
+  $('pd-heading').textContent = PD_PANES[which].heading;
+  $('pd-blurb').textContent = PD_PANES[which].blurb;
+  pdNote();
+}
+
+/* The primer tools all read the molecule the rest of the page has
+   open, so choosing one here has to switch it rather than pretend
+   this window keeps its own. */
+async function pdPick(key) {
+  if (!key) return;
+  try {
+    await openInTab(() => getJSON(`/api/switch?key=${encodeURIComponent(key)}`));
+  } catch (err) {
+    /* The note below says what is open; a toast as well is noise. */
+  }
+  pdNote();
+}
+
+function pdNote() {
+  const note = $('pd-note');
+  if (!note) return;
+  if (!state.record) {
+    note.textContent = 'Nothing is open. Open or paste a sequence first.';
+    return;
+  }
+  note.textContent = `Working on ${state.record.name} — `
+    + `${state.record.length.toLocaleString()} bp.`;
+  const sel = $('pd-molecule');
+  if (sel && state.key !== undefined
+      && [...sel.options].some(o => o.value === String(state.key))) {
+    sel.value = String(state.key);
+  }
+}
+
+function wirePrimerDesign() {
+  const open = $('open-pd');
+  if (open) {
+    open.addEventListener('click', () => {
+      openWorkspace('pd');
+      pdShow(pdOpen);
+    });
+  }
+  for (const tab of document.querySelectorAll('#pd-tabs [data-pd]')) {
+    tab.addEventListener('click', () => pdShow(tab.dataset.pd));
+  }
+  const sel = $('pd-molecule');
+  if (sel) sel.addEventListener('change', () => pdPick(sel.value));
 }
 
 /* ── the guide ───────────────────────────────────────────────────── */
@@ -5508,6 +5625,7 @@ async function refreshWorkspaceMolecules() {
   };
 
   fill('ws-molecule');
+  fill('pd-molecule');
   fill('rc-vector', 0);
   /* Vector and insert default to different molecules, because
      cloning something into itself is not the common case. */
@@ -5528,6 +5646,7 @@ async function refreshWorkspaceMolecules() {
   // The wizard starts at its first step rather than running the
   // whole cloning at once: nothing has been chosen yet.
   if (openWorkspaceName === 'rc') rcGoto(RC.step);
+  if (openWorkspaceName === 'pd') pdNote();
 }
 
 /* The enzyme lists are long -- 652 -- so each has a search box over
@@ -7401,3 +7520,4 @@ function wireCloning() {
 }
 
 wireCloning();
+wirePrimerDesign();

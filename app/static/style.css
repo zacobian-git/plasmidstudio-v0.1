@@ -2430,3 +2430,31 @@ body.in-workspace { overflow: hidden; }
 .rc-protocol .rc-caveat {
   margin: 8px 0 0; font-size: 11px; color: #6b7c88; font-style: italic;
 }
+
+
+/* ── primer design ───────────────────────────────────────────────
+ * Three questions about one thing, so one window with the choice
+ * down the side rather than three entries in a menu.
+ */
+.pd-body { grid-template-columns: 250px minmax(0, 1fr); }
+.pd-side { display: flex; flex-direction: column; gap: 14px; }
+.pd-tabs { display: grid; gap: 6px; }
+.pd-tabs button {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px;
+  background: #fff; font: inherit; color: inherit;
+}
+.pd-tabs button:hover { border-color: #9fb6c4; }
+.pd-tabs button b { display: block; font-size: 13px; }
+.pd-tabs button span {
+  display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px;
+}
+.pd-tabs button[aria-selected="true"] {
+  border-color: #1b7fa8; background: #f4fafd;
+}
+.pd-tabs button[aria-selected="true"] b { color: #11364a; }
+.pd-main { min-width: 0; }
+.pd-heading { margin: 0 0 2px; font-size: 16px; }
+.pd-main > .muted.small { margin: 0 0 14px; max-width: 62ch; }
+/* The moved panes sat in a narrow sidebar and still carry its width. */
+#pd-host .tool-pane { padding: 0; max-width: none; }

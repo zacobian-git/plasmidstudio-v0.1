@@ -23,11 +23,20 @@ class TestTheSharedShell(unittest.TestCase):
     def test_there_are_tools_to_test(self):
         self.assertGreater(len(TOOLS), 5)
 
-    def test_every_tool_has_a_menu_item(self):
+    GATHERED = {"primers", "pcr", "mutagenesis"}
+
+    def test_every_tool_has_a_way_in(self):
+        """An Action entry of its own, or a tab of the one window
+        that gathers the primer tools: designing a pair, checking a
+        pair and mutagenesis are three questions about one thing."""
         for tool in TOOLS:
             with self.subTest(tool=tool):
-                self.assertIn(f'<button class="checkable" role="menuitemradio" '
-                              f'data-tool="{tool}"', HTML)
+                if tool in self.GATHERED:
+                    self.assertIn(f'data-pd="{tool}"', HTML)
+                else:
+                    self.assertIn(
+                        f'<button class="checkable" role="menuitemradio" '
+                        f'data-tool="{tool}"', HTML)
 
     def test_the_shell_has_a_place_to_put_a_tool(self):
         self.assertIn('id="ws-tool"', HTML)
