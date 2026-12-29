@@ -35,6 +35,7 @@ from plasmid.enzymes import (
 from plasmid import __version__
 from plasmid import ladders
 from plasmid import neb
+from plasmid import primers
 from plasmid.features import FEATURE_STYLES
 from plasmid.render import CircularMap, LinearMap, STYLE_COLORS, feature_colors
 
@@ -1610,6 +1611,121 @@ def _primer_json(primer, conditions, tm_override: float | None = None) -> dict[s
     }
 
 
+def _conditions_from(query: dict[str, list[str]]) -> primers.Conditions:
+    """Reaction conditions as the page sends them.
+
+    Tm is a function of these, not a property of the sequence, so a
+    window that quotes one and will not let you change them is
+    quoting a number for somebody else's PCR. Out-of-range values
+    fall back to the default rather than raising: a half-typed
+    number in a spin box should not blank the whole panel.
+    """
+    def num(name: str, default: float, scale: float,
+            lo: float, hi: float) -> float:
+        raw = query.get(name, [""])[0]
+        try:
+            value = float(raw) * scale
+        except ValueError:
+            return default
+        return value if lo <= value <= hi else default
+
+    return primers.Conditions(
+        primer_molar=num("primer_nm", 0.5e-6, 1e-9, 1e-9, 1e-4),
+        sodium_molar=num("na_mm", 0.05, 1e-3, 1e-4, 2.0),
+        magnesium_molar=num("mg_mm", 0.0015, 1e-3, 0.0, 0.1),
+        dntp_molar=num("dntp_mm", 0.0002, 1e-3, 0.0, 0.1),
+    )
+
+
+def inspect_primer_json(record: Record, oligo: str,
+                        conditions: primers.Conditions | None = None,
+                        ) -> dict[str, Any]:
+    """One oligo, read end to end: what it is and where it lands.
+
+    The window could design a pair and run a pair, and could say
+    nothing at all about an oligo somebody already has -- which is
+    most of them, because primers arrive in emails and order
+    confirmations rather than being designed fresh each time.
+
+    Binding sites are part of the answer, not a separate question.
+    An oligo's Tm tells you whether it anneals; whether it anneals
+    in three places on your plasmid tells you whether the PCR will
+    work, and those are the same decision.
+    """
+    cond = conditions or primers.DEFAULT_CONDITIONS
+    clean = "".join(oligo.split()).upper()
+    if not clean:
+        return {"ok": False, "why": "Nothing to look at yet."}
+    bad = sorted(set(clean) - set("ACGTRYMKSWBDHVN"))
+    if bad:
+        return {"ok": False,
+                "why": f"{', '.join(bad)} is not a base. Paste DNA."}
+    if len(clean) < 8:
+        return {"ok": False,
+                "why": f"{len(clean)} bases is too short to say anything "
+                       f"useful about."}
+
+    primer = primers.Primer(seq=clean)
+    out = _primer_json(primer, cond)
+    out["ok"] = True
+    out["conditions"] = str(cond)
+
+    sites = primers.find_binding_sites(record.seq, clean)
+
+    def annealing_tm(b) -> float | None:
+        """The Tm of the part that pairs, when a tail hangs off.
+
+        A tailed cloning primer's whole-oligo Tm is not the one that
+        sets the first annealing step: the tail has nothing to pair
+        with until the second cycle. Quoting only the whole-oligo
+        number next to a sentence saying as much is two answers to
+        one question.
+        """
+        if not b.tail:
+            return None
+        value = primers.tm(clean[b.tail:], cond)
+        return None if value != value else round(value, 1)
+
+    out["sites"] = [{
+        "from": b.start + 1, "to": b.end,
+        "strand": "forward" if b.strand == 1 else "reverse",
+        "mismatches": b.mismatches, "tail": b.tail, "annealed": b.annealed,
+        "three_prime": b.three_prime + 1,
+        "perfect": b.mismatches == 0 and b.tail == 0,
+        "annealing_tm": annealing_tm(b),
+    } for b in sites]
+    out["on"] = record.seq.name or "this molecule"
+
+    perfect = [b for b in sites if b.mismatches == 0 and b.tail == 0]
+    if not sites:
+        out["verdict"] = (f"No site on {out['on']}. As a cloning primer "
+                          f"that is expected; as a sequencing or screening "
+                          f"primer it is the whole problem.")
+    elif len(sites) == 1:
+        only = sites[0]
+        if perfect:
+            out["verdict"] = "One site, exact. That is what you want."
+        elif only.mismatches == 0:
+            # A tail is not a fault: it is how the restriction site or
+            # the overhang gets onto the product in the first place.
+            out["verdict"] = (
+                f"One site. The 3' {only.annealed} bases anneal exactly "
+                f"and the 5' {only.tail} hang off -- an ordinary cloning "
+                f"primer. Only the annealed part sets the Tm of the "
+                f"first cycle.")
+        else:
+            out["verdict"] = (
+                f"One site, with {only.mismatches} mismatch"
+                f"{'es' if only.mismatches > 1 else ''} inside the "
+                f"annealing region. It will prime, but the template is "
+                f"not quite what the oligo was made for.")
+    else:
+        out["verdict"] = (f"{len(sites)} sites on {out['on']}. More than one "
+                          f"is the usual reason a PCR gives a band nobody "
+                          f"ordered.")
+    return out
+
+
 def design_json(
     record: Record,
     start: int,
@@ -1617,13 +1733,15 @@ def design_json(
     forward_tail: str = "",
     reverse_tail: str = "",
     limit: int = 5,
+    conditions: "primers.Conditions | None" = None,
 ) -> dict[str, Any]:
     from plasmid import primers as primer_module
 
-    conditions = primer_module.DEFAULT_CONDITIONS
+    conditions = conditions or primer_module.DEFAULT_CONDITIONS
     pairs = primer_module.design_primers(
         record.seq, start, end,
         forward_tail=forward_tail, reverse_tail=reverse_tail, limit=limit,
+        conditions=conditions,
     )
     return {
         "conditions": str(conditions),
@@ -1643,8 +1761,11 @@ def design_json(
     }
 
 
-def pcr_json(record: Record, forward: str, reverse: str) -> dict[str, Any]:
+def pcr_json(record: Record, forward: str, reverse: str,
+             conditions: "primers.Conditions | None" = None) -> dict[str, Any]:
     from plasmid import primers as primer_module
+
+    conditions = conditions or primer_module.DEFAULT_CONDITIONS
 
     products = primer_module.pcr(record.seq, forward, reverse)
     return {

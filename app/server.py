@@ -499,12 +499,20 @@ class Handler(BaseHTTPRequestHandler):
                     query.get("forward_tail", [""])[0],
                     query.get("reverse_tail", [""])[0],
                     int(query.get("limit", ["5"])[0]),
+                    api._conditions_from(query),
+                ))
+            if route == "/api/primers/inspect":
+                return self._json(api.inspect_primer_json(
+                    SESSION.require(),
+                    query.get("seq", [""])[0],
+                    api._conditions_from(query),
                 ))
             if route == "/api/pcr":
                 return self._json(api.pcr_json(
                     SESSION.require(),
                     query.get("forward", [""])[0],
                     query.get("reverse", [""])[0],
+                    api._conditions_from(query),
                 ))
             if route == "/api/mutagenesis":
                 start = int(query.get("start", ["0"])[0])

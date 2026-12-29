@@ -418,9 +418,16 @@
         <div id="primer-results"></div>
       </section>
 
+      <section class="tool-pane" data-tool="inspect" hidden>
+        <div class="tool-form stacked">
+          <input id="oligo-seq" class="edit-bases" spellcheck="false"
+                 placeholder="paste an oligo, 5'&rarr;3'">
+          <button id="btn-oligo" class="btn ghost small" disabled>Look at it</button>
+        </div>
+        <div id="oligo-results"><p class="muted">Nothing pasted yet.</p></div>
+      </section>
+
       <section class="tool-pane" data-tool="pcr" hidden>
-        <p class="hint muted">Predicts every product this pair can make on
-          the open molecule, not only the one you meant.</p>
         <div class="tool-form stacked">
           <input id="pcr-forward" class="edit-bases" spellcheck="false"
                  placeholder="forward primer, 5'&rarr;3'">
@@ -1152,6 +1159,10 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
         <b>Design a pair</b>
         <span>Over a region you name</span>
       </button>
+      <button type="button" role="tab" data-pd="inspect" aria-selected="false">
+        <b>Inspect an oligo</b>
+        <span>One primer you already have</span>
+      </button>
       <button type="button" role="tab" data-pd="pcr" aria-selected="false">
         <b>Check a pair</b>
         <span>Every product it can make</span>
@@ -1163,6 +1174,29 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       </button>
     </nav>
     <p id="pd-note" class="hint muted"></p>
+
+    <details id="pd-conditions" class="pd-conditions">
+      <summary>Reaction conditions</summary>
+      <p class="hint muted">Tm is a function of these. A window that
+        quotes one and will not let you change them is quoting a
+        number for somebody else&rsquo;s PCR.</p>
+      <div class="pd-cond-grid">
+        <label><span class="k">Primer</span>
+          <input id="cond-primer" type="number" min="1" max="100000"
+                 step="10" value="500"><span class="u">nM</span></label>
+        <label><span class="k">Na&#8314;</span>
+          <input id="cond-na" type="number" min="1" max="2000"
+                 step="5" value="50"><span class="u">mM</span></label>
+        <label><span class="k">Mg&#178;&#8314;</span>
+          <input id="cond-mg" type="number" min="0" max="100"
+                 step="0.5" value="1.5"><span class="u">mM</span></label>
+        <label><span class="k">dNTP</span>
+          <input id="cond-dntp" type="number" min="0" max="100"
+                 step="0.05" value="0.2"><span class="u">mM</span></label>
+      </div>
+      <p id="cond-equiv" class="small muted"></p>
+      <button id="cond-reset" class="btn ghost small">Back to Taq defaults</button>
+    </details>
   </div>
   <div class="pd-main">
     <h2 id="pd-heading" class="pd-heading"></h2>

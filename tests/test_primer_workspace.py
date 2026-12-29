@@ -106,6 +106,83 @@ class TestItSaysWhatItIsWorkingOn(unittest.TestCase):
         self.assertIn("Nothing is open.", JS)
 
 
+class TestTheConditionsPanel(unittest.TestCase):
+    """Tm is a function of the reaction. The window quoted one as a
+    footnote and gave no way to change it."""
+
+    def test_the_four_that_matter_are_offered(self):
+        for box in ("cond-primer", "cond-na", "cond-mg", "cond-dntp"):
+            self.assertIn(f'id="{box}"', HTML)
+
+    def test_it_is_folded_away_by_default(self):
+        """Most runs are an ordinary Taq PCR and the defaults are
+        right; four spin boxes permanently open are four chances to
+        mistype a number nobody meant to change."""
+        self.assertIn('<details id="pd-conditions"', HTML)
+
+    def test_they_ride_along_on_every_call_that_quotes_a_tm(self):
+        self.assertIn("function conditionsQuery(", JS)
+        self.assertEqual(JS.count("conditionsQuery()"), 4)   # 3 calls + 1 def
+
+    def test_the_panel_shows_its_own_arithmetic(self):
+        """Magnesium stabilises a duplex far more than sodium, and
+        dNTPs chelate it, so the free magnesium is what counts."""
+        self.assertIn("function showEquivalent(", JS)
+        self.assertIn("120 * Math.sqrt(free)", JS)
+
+    def test_there_is_a_way_back(self):
+        self.assertIn('id="cond-reset"', HTML)
+        self.assertIn("function resetConditions(", JS)
+
+    def test_resetting_does_not_submit_the_details(self):
+        self.assertIn("event.preventDefault();", JS)
+
+
+class TestInspectingAnOligo(unittest.TestCase):
+
+    def test_it_is_one_of_the_tabs(self):
+        self.assertIn('data-pd="inspect"', HTML)
+        self.assertIn('data-tool="inspect"', HTML)
+
+    def test_it_has_somewhere_to_paste_and_something_to_press(self):
+        self.assertIn('id="oligo-seq"', HTML)
+        self.assertIn('id="btn-oligo"', HTML)
+
+    def test_enter_works_as_well_as_the_button(self):
+        self.assertIn("event.key === 'Enter'", JS)
+
+    def test_the_properties_are_laid_out_as_a_strip(self):
+        self.assertIn(".oligo-props", CSS)
+        self.assertIn(".oligo-sites", CSS)
+
+    def test_an_exact_site_reads_differently_from_a_loose_one(self):
+        self.assertIn(".oligo-sites .exact", CSS)
+        self.assertIn(".oligo-sites .loose", CSS)
+
+
+class TestTheScreenDoesNotContradictItself(unittest.TestCase):
+
+    def test_a_tail_puts_both_tms_up_labelled(self):
+        """Quoting the whole-oligo Tm beside a sentence saying only
+        the annealed part counts is two answers to one question."""
+        self.assertIn("'Tm, whole oligo' : 'Tm'", JS)
+        self.assertIn("Tm, annealing part", JS)
+
+
+class TestTheWindowDoesNotSayThingsTwice(unittest.TestCase):
+    """The window writes each tab's blurb, so a pane repeating it
+    below is the same sentence twice on one screen."""
+
+    def test_the_moved_panes_dropped_their_own(self):
+        self.assertNotIn("Predicts every product this pair can make", HTML)
+        self.assertIn("Every product it can make", HTML)   # the tab still says it
+
+    def test_the_main_column_is_a_reading_width(self):
+        """Six properties stretched across a wide screen are six
+        labels nobody can pair with a value."""
+        self.assertIn("max-width: 940px", CSS)
+
+
 class TestTheHelpWasUpdated(unittest.TestCase):
 
     def test_it_points_at_the_new_place(self):

@@ -3622,7 +3622,8 @@ async function designPrimers() {
   holder.innerHTML = '<p class="muted">Designing…</p>';
   try {
     const data = await getJSON(
-      `/api/primers/design?start=${start}&end=${end}&limit=4`);
+      `/api/primers/design?start=${start}&end=${end}&limit=4`
+      + `&${conditionsQuery()}`);
     state.primerDesign = { start, end, limit: 4, data };
     renderPrimers(data);
   } catch (err) {
@@ -4092,6 +4093,7 @@ const TOOL_TITLES = {
   doubledigest: 'Double digest buffer',
   primers: 'Primer design',
   pcr: 'PCR product',
+  inspect: 'Inspect an oligo',
   mutagenesis: 'Mutagenesis primers',
   cloning: 'Cut & ligate',
   assembly: 'Golden Gate & Gibson',
@@ -4494,7 +4496,8 @@ async function runPcr() {
   try {
     const data = await getJSON(
       `/api/pcr?forward=${encodeURIComponent(forward)}`
-      + `&reverse=${encodeURIComponent(reverse)}`);
+      + `&reverse=${encodeURIComponent(reverse)}`
+      + `&${conditionsQuery()}`);
     renderPcr(data);
   } catch (err) {
     box.innerHTML = '';
@@ -5410,6 +5413,12 @@ const PD_PANES = {
       + 'the melting temperatures and anything that would make them '
       + 'misbehave.',
   },
+  inspect: {
+    heading: 'Inspect an oligo you already have',
+    blurb: 'Most primers arrive in an email or an order confirmation '
+      + 'rather than being designed fresh. What it is, and where it '
+      + 'lands on the molecule you have open.',
+  },
   pcr: {
     heading: 'Check a pair against the molecule',
     blurb: 'Every product this pair can make on the open molecule, not '
@@ -5424,6 +5433,112 @@ const PD_PANES = {
 };
 
 let pdOpen = 'primers';
+
+/* Tm is a function of the reaction, not a property of the sequence.
+   The window quoted one and gave no way to change it, which is a
+   number for somebody else's PCR. These ride along on every call
+   that reports one. */
+const COND_DEFAULTS = { primer: 500, na: 50, mg: 1.5, dntp: 0.2 };
+
+function conditionsQuery() {
+  const n = (id, fallback) => {
+    const el = $(id);
+    const value = el ? Number(el.value) : NaN;
+    return Number.isFinite(value) ? value : fallback;
+  };
+  return `primer_nm=${n('cond-primer', 500)}`
+       + `&na_mm=${n('cond-na', 50)}`
+       + `&mg_mm=${n('cond-mg', 1.5)}`
+       + `&dntp_mm=${n('cond-dntp', 0.2)}`;
+}
+
+/* The divalent correction, mirrored from Conditions.monovalent_equivalent
+   so the panel can show its own arithmetic without a round trip.
+   Magnesium stabilises a duplex far more than sodium, and dNTPs
+   chelate it, so the free magnesium is what counts. */
+function showEquivalent() {
+  const line = $('cond-equiv');
+  if (!line) return;
+  const na = Number($('cond-na').value) || 0;
+  const free = Math.max((Number($('cond-mg').value) || 0)
+                        - (Number($('cond-dntp').value) || 0), 0);
+  const eq = na + (free > 0 ? 120 * Math.sqrt(free) : 0);
+  line.textContent = `= ${eq.toFixed(0)} mM monovalent equivalent`;
+}
+
+function resetConditions() {
+  $('cond-primer').value = COND_DEFAULTS.primer;
+  $('cond-na').value = COND_DEFAULTS.na;
+  $('cond-mg').value = COND_DEFAULTS.mg;
+  $('cond-dntp').value = COND_DEFAULTS.dntp;
+  showEquivalent();
+}
+
+/* ── one oligo, read end to end ──────────────────────────────────
+
+   The window could design a pair and run a pair, and could say
+   nothing about an oligo somebody already has. Binding sites are
+   part of the answer rather than a separate question: whether it
+   anneals and whether it anneals in three places are the same
+   decision. */
+async function inspectOligo() {
+  const holder = $('oligo-results');
+  const oligo = ($('oligo-seq').value || '').trim();
+  holder.innerHTML = '<p class="muted">Looking…</p>';
+  try {
+    const d = await getJSON(`/api/primers/inspect?seq=`
+      + `${encodeURIComponent(oligo)}&${conditionsQuery()}`);
+    if (!d.ok) {
+      holder.innerHTML = `<p class="muted">${escapeHtml(d.why)}</p>`;
+      return;
+    }
+    const num = (v, unit = '') =>
+      v === null || v === undefined ? '&mdash;' : `${v}${unit}`;
+    /* With a tail, the whole-oligo Tm is not the one that sets the
+       first annealing step -- the tail has nothing to pair with
+       until the second cycle. Both belong on screen, labelled. */
+    const tailed = d.sites.find(b => b.annealing_tm !== null
+                                  && b.annealing_tm !== undefined);
+    const rows = [
+      ['Length', `${d.length} nt`],
+      [tailed ? 'Tm, whole oligo' : 'Tm', num(d.tm, ' &deg;C')],
+      ...(tailed ? [['Tm, annealing part',
+                     num(tailed.annealing_tm, ' &deg;C')]] : []),
+      ['GC', `${Math.round(d.gc * 100)}%`],
+      ["3' clamp", `${d.gc_clamp}/5 G or C`],
+      ['Self-dimer', `${d.self_dimer} bp`],
+      ['Hairpin', `${d.hairpin} bp`],
+    ].map(([k, v]) => `<div class="prop"><dt>${k}</dt><dd>${v}</dd></div>`);
+
+    const warned = (d.warnings || []).map(
+      w => `<li>${escapeHtml(w)}</li>`).join('');
+
+    const sites = d.sites.length ? `
+      <table class="oligo-sites">
+        <thead><tr><th>Position</th><th>Strand</th><th>Match</th></tr></thead>
+        <tbody>${d.sites.map(b => `
+          <tr class="${b.perfect ? 'exact' : 'loose'}">
+            <td>${b.from.toLocaleString()}&ndash;${b.to.toLocaleString()}</td>
+            <td>${b.strand}</td>
+            <td>${b.perfect ? 'exact'
+                : [b.mismatches ? `${b.mismatches} mismatch`
+                    + (b.mismatches > 1 ? 'es' : '') : '',
+                   b.tail ? `${b.tail} nt 5' tail` : '']
+                  .filter(Boolean).join(', ')}</td>
+          </tr>`).join('')}</tbody>
+      </table>` : '';
+
+    holder.innerHTML = `
+      <p class="oligo-bases mono">${escapeHtml(d.seq)}</p>
+      <dl class="oligo-props">${rows.join('')}</dl>
+      ${warned ? `<ul class="oligo-warn">${warned}</ul>` : ''}
+      <p class="oligo-verdict">${escapeHtml(d.verdict)}</p>
+      ${sites}
+      <p class="small muted">${escapeHtml(d.conditions)}</p>`;
+  } catch (err) {
+    holder.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
 
 function pdShow(which) {
   if (!PD_PANES[which]) return;
@@ -5491,6 +5606,31 @@ function wirePrimerDesign() {
   }
   const sel = $('pd-molecule');
   if (sel) sel.addEventListener('change', () => pdPick(sel.value));
+
+  const oligo = $('btn-oligo');
+  if (oligo) oligo.addEventListener('click', inspectOligo);
+  const field = $('oligo-seq');
+  if (field) {
+    field.addEventListener('input', () => {
+      oligo.disabled = !field.value.trim();
+    });
+    field.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && field.value.trim()) inspectOligo();
+    });
+  }
+
+  for (const id of ['cond-primer', 'cond-na', 'cond-mg', 'cond-dntp']) {
+    const box = $(id);
+    if (box) box.addEventListener('input', showEquivalent);
+  }
+  const reset = $('cond-reset');
+  if (reset) {
+    reset.addEventListener('click', event => {
+      event.preventDefault();          // it sits inside a <details>
+      resetConditions();
+    });
+  }
+  showEquivalent();
 }
 
 /* ── the guide ───────────────────────────────────────────────────── */

@@ -375,27 +375,55 @@ def _count_mismatches(a: str, b: str) -> int:
 
 
 def _extend(
-    probe: str, mol: DnaSeq, anchor_at: int, anchor: int, budget: int
+    probe: str, mol: DnaSeq, origin: int, step: int, anchor: int, budget: int
 ) -> tuple[int, int]:
     """Extend an anchored match 5'-wards along ``probe``.
 
     ``probe`` is written so that ``probe[:anchor]`` is the exactly-matching
-    3' anchor aligned at template position ``anchor_at``, and later bases
-    run towards the oligo's 5' end on increasing template coordinates.
+    3' anchor.  Base ``k`` of the probe sits at template position
+    ``origin + step * (k - anchor)``, so a 3' anchor on either strand is
+    walked by the same routine: ``step`` is +1 where the oligo's 5' end
+    lies at higher coordinates and -1 where it lies at lower ones.
     Returns ``(annealed, mismatches)``.
+
+    Both strands come through here.  The forward branch used to carry its
+    own copy of this loop -- the same arithmetic written twice, which is
+    how the two came to disagree once one of them was corrected.
     """
     n = len(mol)
     annealed = anchor
     mismatches = 0
+    # The 5' boundary goes where extending still pays, not as far as the
+    # mismatch budget can reach.  Each matching base earns one, each
+    # mismatch costs one, and the footprint ends at the best score.
+    #
+    # Taking every base the budget allowed instead meant a run that was
+    # mostly mismatch could still be swallowed, as long as a base at the
+    # far end happened to match.  A BamHI-tailed cloning primer -- the
+    # commonest oligo there is -- then read as a 23 base annealing region
+    # with 4 mismatches rather than an exact 18 with a 6 base tail: the
+    # very confusion this function's tail/mismatch split exists to
+    # prevent, and several degrees of error in the Tm of the part that
+    # actually anneals.
+    best = 0
+    score = 0
+    seen = 0
     for k in range(anchor, len(probe)):
-        position = (anchor_at + k) % n
-        if not mol.circular and (anchor_at + k) >= n:
+        where = origin + step * (k - anchor)
+        if not mol.circular and not 0 <= where < n:
             break
+        position = where % n
         if probe[k] != mol.bases[position]:
-            if mismatches + 1 > budget:
+            if seen + 1 > budget:
                 break
-            mismatches += 1
-        annealed = k + 1
+            seen += 1
+            score -= 1
+            continue
+        score += 1
+        if score > best:
+            best = score
+            annealed = k + 1
+            mismatches = seen
     return annealed, mismatches
 
 
@@ -432,18 +460,8 @@ def find_binding_sites(
             # end lies at lower coordinates, so walk the reversed sequence
             # from the anchor's last base backwards.  Equivalent: align the
             # reversed oligo against the reversed template.
-            annealed = anchor
-            mismatches = 0
-            for k in range(anchor, len(oligo)):
-                offset = position - (k - anchor) - 1
-                if not mol.circular and offset < 0:
-                    break
-                base = mol.bases[offset % n]
-                if reversed_oligo[k] != base:
-                    if mismatches + 1 > max_mismatches:
-                        break
-                    mismatches += 1
-                annealed = k + 1
+            annealed, mismatches = _extend(
+                reversed_oligo, mol, position - 1, -1, anchor, max_mismatches)
             lead = annealed - anchor
             start = (position - lead) % n
             end = (position + anchor) % n if mol.circular else position + anchor
@@ -455,8 +473,8 @@ def find_binding_sites(
             # `position`, and its 3' end is the low-coordinate side.
             # rc_oligo already runs 3'-anchor-first along increasing
             # coordinates, so extension needs no reordering.
-            annealed, mismatches = _extend(rc_oligo, mol, position, anchor,
-                                           max_mismatches)
+            annealed, mismatches = _extend(
+                rc_oligo, mol, position + anchor, 1, anchor, max_mismatches)
             end = (position + annealed) % n if mol.circular else position + annealed
             results.append(Binding(primer, position % n, end, -1, mismatches,
                                    len(oligo) - annealed, annealed))
