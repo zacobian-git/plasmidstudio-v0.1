@@ -59,6 +59,10 @@
         <li><button id="mi-view-sequence" class="checkable" role="menuitemradio"
                     data-view="sequence">Sequence<kbd>Ctrl 3</kbd></button></li>
         <li class="sep" role="separator"></li>
+        <li><button id="mi-zoom-in">Zoom in<kbd>+</kbd></button></li>
+        <li><button id="mi-zoom-out">Zoom out<kbd>−</kbd></button></li>
+        <li><button id="mi-zoom-fit">Whole map<kbd>0</kbd></button></li>
+        <li class="sep" role="separator"></li>
         <li><button id="mi-rotate-left" data-turn="-90">Turn left 90&deg;</button></li>
         <li><button id="mi-rotate-right" data-turn="90">Turn right 90&deg;</button></li>
         <li><button id="mi-rotate-reset">Upright again</button></li>
@@ -70,8 +74,11 @@
       </ul>
     </div>
 
+    <!-- What you do to the molecule that is open. These used to be the
+         Tools menu; Tools is now kept for tools that work on sequence
+         in general rather than on this one. -->
     <div class="menu">
-      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Action</button>
       <ul class="menu-list" role="menu">
         <li><button id="open-dd" role="menuitem">Restriction digest…</button></li>
         <!-- The same window. People look for the term, and it did used
@@ -91,6 +98,28 @@
         <li><button class="checkable" role="menuitemradio" data-tool="orfs">Open reading frames</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="edit">Edit sequence</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="clone">Clone check</button></li>
+      </ul>
+    </div>
+
+    <!-- Deliberately empty. An empty menu that says why is a promise;
+         no menu at all is a question. -->
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
+      <ul class="menu-list" role="menu">
+        <li class="menu-note">Nothing here yet. Tools that work on
+          sequence in general — searching, aligning and the like — will
+          live here. Everything that works on the molecule you have open
+          is in the <strong>Action</strong> menu.</li>
+      </ul>
+    </div>
+
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Help</button>
+      <ul class="menu-list" role="menu">
+        <li><button id="mi-help-guide" role="menuitem">How to use PlasmidStudio…</button></li>
+        <li><button id="mi-help-keys" role="menuitem">Keyboard shortcuts…</button></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="mi-help-about" role="menuitem">About PlasmidStudio…</button></li>
       </ul>
     </div>
 
@@ -178,10 +207,21 @@
           <option value="low">Everything found</option>
         </select>
       </div>
+      <div class="zoom-tools" role="group" aria-label="Zoom">
+        <button id="btn-zoom-out" class="zoom-btn" type="button" disabled
+                title="Zoom out (−, or Ctrl + wheel)" aria-label="Zoom out">−</button>
+        <button id="btn-zoom-fit" class="zoom-level" type="button" disabled
+                title="Show the whole map (0)">100%</button>
+        <button id="btn-zoom-in" class="zoom-btn" type="button" disabled
+                title="Zoom in (+, or Ctrl + wheel)" aria-label="Zoom in">+</button>
+      </div>
       <span id="record-title" class="muted"></span>
     </div>
 
     <div id="map-holder" class="map-holder" hidden></div>
+    <!-- A real scrollbar for the zoomed linear map, whose drawing only
+         ever covers the stretch on screen. -->
+    <div id="map-scroll" class="map-scroll" hidden><div></div></div>
 
     <!-- Shown whenever nothing is open. Two ways in, stated as two
          choices rather than as a sentence about a menu nobody opened. -->
@@ -215,6 +255,18 @@
             <span class="sc-sub">FASTA, or just the bases</span>
           </button>
         </div>
+        <!-- What was open last time. Hidden until there is something
+             to show, because an empty "Recent" heading is a promise
+             the program has not kept yet. -->
+        <section id="recent-block" class="recent-block" hidden>
+          <div class="recent-head">
+            <h3>Recent</h3>
+            <button id="recent-clear" class="linkish" type="button">Clear</button>
+          </div>
+          <ul id="recent-list" class="recent-list"></ul>
+          <p class="recent-foot muted">Kept on this machine, in this
+            program's own folder.</p>
+        </section>
         <p class="start-foot">
           New here? <button id="start-demo" class="linkish">Load the demo plasmid</button>
         </p>
@@ -643,6 +695,320 @@
     <div id="ws-tool-main" class="ws-main"></div>
   </div>
 
+
+  <!-- The guide. One topic per section, listed down the side; the list
+       follows you as you scroll, so "where am I" is answered without
+       having to look for it. -->
+  <div id="ws-help" class="ws-body ws-help" hidden>
+    <nav class="ws-controls help-nav" aria-label="Help topics">
+      <ul id="help-nav">
+        <li><button type="button" class="help-link" data-topic="help-start">Opening a sequence</button></li>
+        <li><button type="button" class="help-link" data-topic="help-recent">Recent constructs</button></li>
+        <li><button type="button" class="help-link" data-topic="help-views">The three views</button></li>
+        <li><button type="button" class="help-link" data-topic="help-zoom">Zooming and moving around</button></li>
+        <li><button type="button" class="help-link" data-topic="help-pointing">Pointing at things</button></li>
+        <li><button type="button" class="help-link" data-topic="help-select">Selecting part of the molecule</button></li>
+        <li><button type="button" class="help-link" data-topic="help-features">Features and annotation</button></li>
+        <li><button type="button" class="help-link" data-topic="help-enzymes">Enzymes and cut sites</button></li>
+        <li><button type="button" class="help-link" data-topic="help-methylation">Methylation and where your DNA came from</button></li>
+        <li><button type="button" class="help-link" data-topic="help-orfs">Predicted reading frames</button></li>
+        <li><button type="button" class="help-link" data-topic="help-primers">Primers and PCR</button></li>
+        <li><button type="button" class="help-link" data-topic="help-edit">Editing the sequence</button></li>
+        <li><button type="button" class="help-link" data-topic="help-cloning">Cloning, assembly and checking clones</button></li>
+        <li><button type="button" class="help-link" data-topic="help-export">Saving and exporting</button></li>
+        <li><button type="button" class="help-link" data-topic="help-keys">Keyboard shortcuts</button></li>
+        <li><button type="button" class="help-link" data-topic="help-privacy">Where your sequence goes</button></li>
+      </ul>
+    </nav>
+    <div id="help-main" class="ws-main help-main" tabindex="-1">
+      <section class="help-topic" id="help-start">
+        <h2>Opening a sequence</h2>
+<p>Three ways in, all on the start screen or the <strong>File</strong> menu.</p>
+<ul>
+  <li><strong>Open a file.</strong> GenBank (<code>.gb</code>, <code>.gbk</code>),
+    FASTA (<code>.fa</code>, <code>.fasta</code>) and SnapGene
+    (<code>.dna</code>) are all read. The format is decided by what is
+    inside the file, not by its name, so a GenBank record saved as
+    <code>.txt</code> opens anyway.</li>
+  <li><strong>Paste a sequence.</strong> Bare bases carry no topology, so
+    you are asked whether the molecule is circular or linear. Nothing is
+    guessed: a linear fragment drawn as a plasmid is a wrong answer that
+    looks right.</li>
+  <li><strong>Open the demo</strong> if you only want to see what the
+    program does. Its sequence is generated filler shaped like an
+    expression vector — realistic layout, invented bases. Do not design
+    primers against it.</li>
+</ul>
+<p>Each molecule opens in its own tab along the top, with its own undo
+history and its own view. Switching tabs brings back the view you left:
+the same tab, the same angle, the same selection. The ticked enzymes are
+shared on purpose — running one digest across several plasmids is most of
+the reason to have them open together.</p>
+      </section>
+      <section class="help-topic" id="help-recent">
+        <h2>Recent constructs</h2>
+<p>The start screen lists the last ten constructs you opened, newest
+first, with the size, the topology and when you had it open. Click one to
+open it again; the <strong>×</strong> on a row forgets that one, and
+<strong>Clear</strong> forgets the lot.</p>
+<p>The list is a small SQLite file in this program's own folder, and it
+holds a copy of each construct rather than a link to the file it came
+from. Two reasons. A browser hands a page a file's bytes and its name and
+withholds the path on purpose, so there is often no path to keep; and a
+list that breaks when a folder is tidied is worse than no list. It also
+means a pasted sequence, which never had a file at all, sits in the list
+beside the ones that did.</p>
+<p>Those copies are on this machine and go nowhere. Clearing the list
+deletes them.</p>
+      </section>
+      <section class="help-topic" id="help-views">
+        <h2>The three views</h2>
+<p>The tabs above the map — or <kbd>Ctrl 1</kbd>, <kbd>Ctrl 2</kbd>,
+<kbd>Ctrl 3</kbd>.</p>
+<ul>
+  <li><strong>Circular</strong> draws the plasmid as a ring: position 1 at
+    twelve o'clock, coordinates increasing clockwise, features as arrows
+    pointing the way they are transcribed. Overlapping features go on
+    concentric rings, so nothing is painted over.</li>
+  <li><strong>Linear</strong> draws the same molecule as an axis. A
+    circular molecule is opened at the origin; a feature crossing that
+    point is clipped and marked, rather than dropped or drawn wrongly.</li>
+  <li><strong>Sequence</strong> is the bases themselves, numbered and
+    annotated, where you can select and type.</li>
+</ul>
+<p>Moving between circular and linear unrolls the molecule for about half
+a second. That animation is decoration — a backbone and one band per
+feature — and never the authoritative picture.</p>
+<p>Drag the circular map to turn it, or roll the wheel over it. The names
+are laid out again at the new angle rather than spun with the picture, so
+they stay horizontal and clear of each other. Turning the map changes
+nothing about the molecule: no coordinate, no origin, no number. To
+really renumber, use <strong>Edit → Set origin</strong>.</p>
+      </section>
+      <section class="help-topic" id="help-zoom">
+        <h2>Zooming and moving around</h2>
+<p>The <strong>−</strong> and <strong>+</strong> buttons above the map, the
+number between them (click it to go back to the whole map),
+<kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd>, Ctrl + wheel, or the
+<strong>View</strong> menu. Drag a zoomed map to move around it.</p>
+<p>The two maps zoom differently because you look into them for different
+things.</p>
+<ul>
+  <li>The <strong>circular map</strong> is one picture, so it is magnified,
+    up to twelve times. Zooming aims at your selection if it is in sight,
+    and otherwise at the nearest part of the ring. While it is zoomed,
+    dragging moves it; the wheel still turns it.</li>
+  <li>The <strong>linear map</strong> is an axis, so each step shows half
+    as many bases on the same canvas. Names keep their size and spread out
+    rather than being magnified. There is a scrollbar underneath, and the
+    wheel runs along the sequence.</li>
+</ul>
+<p>Keep going on the linear map and it spells out both strands, base by
+base, with the ruler counting real positions. That is the zoom at which
+pointing at things becomes useful — see below.</p>
+      </section>
+      <section class="help-topic" id="help-pointing">
+        <h2>Pointing at things</h2>
+<p>Hover anything on either map, or reach it with the keyboard, and three
+things turn red at once: the shape, its name, and the leader line joining
+them. On a map with thirty names fanning out, which name belongs to which
+arc is otherwise something you trace with a finger.</p>
+<p>A shape keeps its own colour and gains a red boundary, so you can still
+tell what it is while you point at it.</p>
+<p>Zoomed in far enough to read the bases, pointing also lights the bases
+the thing covers, on both strands. For an enzyme it draws the cut as a
+stepped red line, which is where you read the overhang off:
+<code>A&#8963;GATC&#8964;T</code> for BglII. A site blocked by methylation
+lights its bases but draws no cut, because it does not cut.</p>
+      </section>
+      <section class="help-topic" id="help-select">
+        <h2>Selecting part of the molecule</h2>
+<p>One selection, shared by every view and every form. Click a feature on
+the map or in the list to select its span; drag across the bases in the
+Sequence view; or type the numbers into a tool's <em>from</em> and
+<em>to</em> boxes.</p>
+<p>The selection is drawn on the map as well as in the sequence, so the two
+cannot disagree about what is selected. A selection with no width is a
+caret — a position — and is drawn as a tick rather than as nothing.</p>
+<p>On a circular molecule a selection may cross the origin, and is drawn
+crossing it. <strong>Edit → Copy</strong> takes the selected bases, or
+their reverse complement, to the clipboard.</p>
+      </section>
+      <section class="help-topic" id="help-features">
+        <h2>Features and annotation</h2>
+<p>Features are coloured by what they are: coding sequences, regulatory
+elements, origins, primers, tags, RNA. A feature wide enough to hold its
+own name has it set along the arc; one too narrow is given a name outside
+with a leader, rather than letting the text spill over its neighbours.</p>
+<p>Double-click a feature — on the map or in the list — for its details:
+its span, its sequence, and its translation if it is a CDS. A translation
+the file supplied is shown as supplied; it is not silently recomputed,
+because a disagreement between the two is worth seeing.</p>
+<p><strong>Action → Auto-annotate</strong> labels what it recognises:
+common promoters, origins, resistance markers, tags and sequencing primer
+sites. It is a lookup against known sequence, not a prediction, and it
+tells you what it added.</p>
+      </section>
+      <section class="help-topic" id="help-enzymes">
+        <h2>Enzymes and cut sites</h2>
+<p>The panel on the left is the enzyme table — 652 enzymes, checked
+against REBASE. Tick an enzyme and its sites appear on the map, in the
+sequence, and in every tool that reads the selection. The buttons above
+the list tick the common set, the unique cutters, or the enzymes unique in
+every open molecule; <strong>Only ones you can buy</strong> hides the ones
+no supplier sells.</p>
+<p>The map labels single cutters outside the ring, each on its own row, in
+the order the sites come round — so no two names touch and no leader
+crosses another. Double-click a name for the enzyme: its site, its
+overhang, its buffers, and every place it cuts here.</p>
+<p><strong>Action → Restriction digest</strong> opens the full window. It
+starts with nothing chosen. Pick an enzyme for a single digest; the
+<strong>Double digest</strong> switch between the two pickers turns the
+second one on. Whichever enzyme is chosen in one the other will not offer,
+so the same enzyme cannot be picked twice and read as a double. It then
+shows the fragments the digest really produces, a gel of them with a marker
+chosen for their sizes, and which single buffer to cut in.</p>
+<p>Each picker is a dropdown you can type into: click it for the whole list,
+type to narrow it to what you are after, then click a name or press
+<kbd>Enter</kbd>. Arrow keys move through the matches and <kbd>Esc</kbd>
+closes them. Pick <strong>— none —</strong> to clear one.</p>
+<p>A single enzyme that cuts more than once is said so plainly: how many
+times it cut, into how many pieces, and at what sizes. On the gel,
+fragments within 2% of each other run as one heavier band, labelled with
+how many are in it, because that is what you would see.</p>
+<p>The map in that window draws the digest as its pieces, each pulled a
+little away from the centre, so a cut molecule looks cut. A feature the
+enzyme ran through is torn along the cut and travels with both pieces.
+Click a row in the fragment table to pick that piece out on the map and
+light its band on the gel.</p>
+<p>The <strong>Buffer</strong> panel answers whichever question you asked.
+With one enzyme: the buffer it is supplied with, the temperature to
+incubate at, and whether it can be heat killed. With two: which single
+buffer runs both, with every buffer's activity for each and a warning
+where either would misbehave.</p>
+      </section>
+      <section class="help-topic" id="help-methylation">
+        <h2>Methylation and where your DNA came from</h2>
+<p>Above the enzyme list is the <strong>DNA source</strong>. It is not
+cosmetic: it decides which recognition sites are methylated, and a
+methylated site is not a cut. It changes the map, the unique-cutter list
+and the gel together.</p>
+<p>The default is <em>E. coli</em> dam+ dcm+, which covers DH5-alpha,
+TOP10, XL1-Blue, JM109 and most other cloning strains. Assume it unless
+you know otherwise.</p>
+<p>A site that matches the sequence but cannot be cut is still drawn —
+hiding it would leave you wondering why a site you can see in the sequence
+is missing — but struck through, with a dashed leader. Click the struck
+name and it tells you which system blocks it.</p>
+      </section>
+      <section class="help-topic" id="help-orfs">
+        <h2>Predicted reading frames</h2>
+<p>The <strong>ORFs</strong> switch above the map draws the predicted
+reading frames on a thin ring inside the backbone. They are off until you
+ask for them, and drawn apart from the feature colours, because an ORF is
+an inference and anything that looks like an annotation gets read as
+one.</p>
+<p>The picker beside the switch sets how much evidence an ORF needs:
+strong evidence only (a ribosome binding site or an in-frame annotation
+behind it), some evidence, or everything found. Hover an arrow for a card
+giving its length, strand, frame, start and stop codons, and what the
+confidence rests on.</p>
+<p><strong>Action → Open reading frames</strong> lists them, and can keep
+the ones you choose as CDS features. What it adds is noted as predicted,
+so your file says so too.</p>
+      </section>
+      <section class="help-topic" id="help-primers">
+        <h2>Primers and PCR</h2>
+<p>Primers are drawn as straight blue arrows pointing 5' to 3'. On the
+circular map they ride rings just outside the features: a primer is a
+reagent, not a part of the molecule. One too short to see is drawn longer
+than it is, about its true position.</p>
+<p><strong>Action → Primer design</strong> designs pairs over a region and
+reports, for each, the length, Tm, GC, 3' clamp, self-dimer and hairpin
+scores, and anywhere else on the molecule the pair could prime.
+<strong>Add to map</strong> puts a pair on the molecule as two
+<code>primer_bind</code> features.</p>
+<p><strong>Action → PCR product</strong> takes two oligos and predicts
+every product they can make on the open molecule, not only the one you
+meant — more than one band is the thing worth knowing.
+<strong>Mutagenesis primers</strong> designs the oligos for one change and
+shows the plasmid they are meant to produce.</p>
+      </section>
+      <section class="help-topic" id="help-edit">
+        <h2>Editing the sequence</h2>
+<p>In the Sequence view, click to place a caret and type: bases go in where
+you are. Backspace deletes. A typed run becomes one edit and one undo
+step, and nothing appears on screen until the server has accepted it.</p>
+<p><strong>Action → Edit sequence</strong> does the same by the numbers —
+insert, delete or replace a named span. Every edit reports what it did to
+the features it passed through: a feature cut in half, or removed
+entirely, is told to you rather than quietly dropped.</p>
+<p><kbd>Ctrl Z</kbd> undoes, per molecule. <strong>Edit → Set origin</strong>
+renumbers a circular molecule from a new position; <strong>Reverse
+complement</strong> flips it. Both are real changes to the molecule, unlike
+turning the map, which only changes the view.</p>
+      </section>
+      <section class="help-topic" id="help-cloning">
+        <h2>Cloning, assembly and checking clones</h2>
+<p><strong>Action → Cut &amp; ligate</strong> cuts a vector and an insert,
+shows the fragments, and builds the products — including which way round
+the insert went. An insert in the wrong orientation ligates perfectly,
+gives the right product length and draws the right map; it is simply not
+transcribed, so it is answered rather than left to be noticed.</p>
+<p><strong>Golden Gate &amp; Gibson</strong> assembles parts by their
+overhangs or their overlaps and reports what it could and could not
+join.</p>
+<p><strong>Clone check</strong> takes your Sanger traces (<code>.ab1</code>)
+and aligns them to the molecule you expect, listing the differences with
+the chromatogram behind each one, so you can see whether a reported change
+is real or a noisy peak.</p>
+      </section>
+      <section class="help-topic" id="help-export">
+        <h2>Saving and exporting</h2>
+<p><strong>File → Export GenBank</strong> writes the whole record —
+sequence, features, notes — and counts as saving it. <strong>Export
+FASTA</strong> writes the bases and drops every annotation, so it leaves
+the molecule as unsaved as it was.</p>
+<p>The map itself is SVG. Right-click it to save the picture at whatever
+size you need: it goes into a thesis or a poster without blurring.</p>
+      </section>
+      <section class="help-topic" id="help-keys">
+        <h2>Keyboard shortcuts</h2>
+<table class="help-keys">
+  <tbody>
+  <tr><td><kbd>Ctrl O</kbd></td><td>Open a file</td></tr>
+  <tr><td><kbd>Ctrl S</kbd></td><td>Export GenBank</td></tr>
+  <tr><td><kbd>Ctrl Z</kbd></td><td>Undo the last edit</td></tr>
+  <tr><td><kbd>Ctrl 1</kbd></td><td>Circular map</td></tr>
+  <tr><td><kbd>Ctrl 2</kbd></td><td>Linear map</td></tr>
+  <tr><td><kbd>Ctrl 3</kbd></td><td>Sequence</td></tr>
+  <tr><td><kbd>+</kbd></td><td>Zoom in</td></tr>
+  <tr><td><kbd>−</kbd></td><td>Zoom out</td></tr>
+  <tr><td><kbd>0</kbd></td><td>Show the whole map</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Close a menu, a window or a dialog</td></tr>
+  <tr><td>A C G T …</td><td>In the Sequence view, type bases at the caret</td></tr>
+  </tbody>
+</table>
+<p>With the mouse: drag the circular map to turn it, Ctrl + wheel to zoom,
+drag a zoomed map to move it, double-click a feature or an enzyme name for
+its details.</p>
+      </section>
+      <section class="help-topic" id="help-privacy">
+        <h2>Where your sequence goes</h2>
+<p>Nowhere. The program is a local server bound to <code>127.0.0.1</code>
+and a browser page talking to it; the sequence you open never leaves this
+machine. Nothing is uploaded, and there is no account.</p>
+<p>What the browser does keep, in its own storage, is how you were looking
+at things — the view, the zoom, the ticked enzymes. The sequence is not
+kept there. Molecules live in the server's memory, which is why a browser
+reload does not lose them and why quitting the program does.</p>
+<p>The enzyme table is checked against REBASE when the program starts. That
+check is the only thing that goes online, it sends nothing about your
+sequence, and <code>--rebase-offline</code> turns it off.</p>
+      </section>
+    </div>
+  </div>
+
   <!-- Double digestion -->
   <div id="ws-dd" class="ws-body" hidden>
     <div class="ws-controls">
@@ -650,15 +1016,63 @@
         <span>Plasmid</span>
         <select id="ws-molecule"></select>
       </label>
-      <label class="ws-field">
-        <span>Enzymes</span>
-        <input id="ws-enz-search" type="search" placeholder="search…"
-               autocomplete="off">
-        <select id="ws-enzymes" size="12" multiple></select>
-        <span id="ws-enz-chosen" class="rc-chosen empty">none chosen</span>
-      </label>
-      <p id="ws-hint" class="hint muted">Pick a plasmid and the enzymes
-        to cut it with. Buffer advice appears when you pick two.</p>
+      <!-- Two, because a digest is one enzyme or two: that is the
+           question this window answers. Whatever is picked in one is
+           not offered by the other, so the same enzyme cannot be
+           chosen twice and read as a double digest. Leave the second
+           on "none" for a single digest. -->
+      <!-- One control, not a box above a dropdown: searching a
+           dropdown that is shut looks like searching nothing, because
+           every match lands out of sight. Here the matches drop down
+           under what you type, and the <select> behind it is what the
+           rest of the window reads. -->
+      <div class="ws-field">
+        <span id="ws-enz1-label">First enzyme</span>
+        <div class="combo">
+          <input id="ws-enz1-search" class="combo-input" type="text"
+                 role="combobox" aria-expanded="false"
+                 aria-autocomplete="list" aria-controls="ws-enz1-list"
+                 aria-labelledby="ws-enz1-label"
+                 placeholder="none — type to search" autocomplete="off">
+          <ul id="ws-enz1-list" class="combo-list" role="listbox"
+              aria-labelledby="ws-enz1-label" hidden></ul>
+          <select id="ws-enz1" hidden tabindex="-1"
+                  aria-hidden="true"></select>
+        </div>
+      </div>
+      <!-- Between the two pickers, where the question it answers is:
+           is there a second enzyme at all. role="switch" because this
+           turns a thing on and leaves it on. Off is a single digest,
+           and off is where it starts. -->
+      <div class="ws-mode">
+        <button id="ws-double" class="switch" type="button"
+                role="switch" aria-checked="false"
+                title="Cut with a second enzyme in the same reaction">
+          <span class="switch-track" aria-hidden="true"
+            ><span class="switch-knob"></span
+          ></span>
+          <span class="switch-text">Double digest</span>
+        </button>
+      </div>
+      <div id="ws-enz2-field" class="ws-field is-off">
+        <span id="ws-enz2-label">Second enzyme</span>
+        <div class="combo">
+          <input id="ws-enz2-search" class="combo-input" type="text"
+                 role="combobox" aria-expanded="false"
+                 aria-autocomplete="list" aria-controls="ws-enz2-list"
+                 aria-labelledby="ws-enz2-label"
+                 placeholder="none — type to search" autocomplete="off"
+                 disabled>
+          <ul id="ws-enz2-list" class="combo-list" role="listbox"
+              aria-labelledby="ws-enz2-label" hidden></ul>
+          <select id="ws-enz2" hidden disabled tabindex="-1"
+                  aria-hidden="true"></select>
+        </div>
+      </div>
+      <span id="ws-enz-chosen" class="rc-chosen empty">none chosen</span>
+      <p id="ws-hint" class="hint muted">Pick a plasmid and an enzyme.
+        Turn on Double digest for a second one. Buffer advice follows
+        either way.</p>
     </div>
 
     <div class="ws-main">

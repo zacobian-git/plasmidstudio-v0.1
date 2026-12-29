@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -18,6 +20,11 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Before app.server is imported, and before any route runs: opening a
+# fixture must not land in the recent list of whoever ran the tests.
+os.environ.setdefault(
+    "PLASMIDSTUDIO_DATA_DIR",
+    str(Path(tempfile.gettempdir()) / "plasmidstudio-tests"))
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "demo"))
 

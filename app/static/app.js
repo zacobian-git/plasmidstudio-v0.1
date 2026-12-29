@@ -21,6 +21,8 @@ const state = {
   selectedFeature: null,
   panels: { left: true, right: true },
   rotation: 0,          // degrees; a property of the view, not the molecule
+  zoom: 1,              // magnification of the circular map
+  window: null,         // stretch the linear map shows; null is all of it
   mapMetrics: null,     // last circular map's geometry, for the unroll
   canUndo: false,       // the server holds the history; this mirrors it
   buyableOnly: false,   // hide the enzymes no supplier sells
@@ -329,6 +331,7 @@ function adoptRecord(record) {
   $('primer-end').max = record.length;
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   $('primer-results').innerHTML = '';
+  state.primerDesign = null;
   // ORFs belong to the molecule that was open, not to this one.
   $('orf-results').innerHTML = '<p class="muted">Not searched yet.</p>';
   state.orfQuery = null;
@@ -389,6 +392,8 @@ function leaveTab() {
   tabViews.set(state.key, {
     view: state.view,
     rotation: state.rotation,
+    zoom: state.zoom,
+    window: state.window,
     selection: state.selection,
     selectedFeature: state.selectedFeature,
     editLog: [...editLog],
@@ -399,12 +404,14 @@ function leaveTab() {
 /** Put a molecule the server has just handed over in front. */
 function enterTab(record, fallback = {}) {
   const was = tabViews.get(record.key)
-    || { view: state.view, rotation: 0, selection: null,
+    || { view: state.view, rotation: 0, zoom: 1, window: null, selection: null,
       selectedFeature: null, editLog: [], scroll: 0, ...fallback };
   state.key = record.key;             // from here, replies for others are late
   state.canUndo = record.can_undo;
   state.view = was.view;
   state.rotation = was.rotation;
+  state.zoom = was.zoom;
+  state.window = was.window;
   state.selection = was.selection;
   state.scrollTo = was.scroll;
   editLog.splice(0, editLog.length, ...was.editLog);
@@ -1202,19 +1209,31 @@ async function renderView() {
   const orfs = state.showOrfs
     ? `&orfs=1&orf_conf=${encodeURIComponent(state.orfConfidence)}` : '';
   const response = await fetch(scoped(
-    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}${orfs}`));
+    `/api/map?linear=${linear}&rotation=${rotation}&${enzymeQuery()}${sel}${orfs}`
+    + (showsLine() ? windowQuery() : '')));
   const svg = await response.text();
   if (ticket !== viewTicket) return;
   // One circle replacing another must not blink: the name in the middle
   // is meant to look as if it never moved.
   const replacing = mapHolder.querySelector('svg[data-backbone]');
+  // Nor must one stretch of the linear map replacing another.
+  const sliding = mapHolder.querySelector('svg[data-first]');
+  const { scrollLeft, scrollTop } = mapHolder;
   mapHolder.innerHTML = svg;
   noteEmptyOrfs(mapHolder);
   const drawn = mapHolder.firstElementChild;
-  if (drawn && drawn.dataset.backbone) steadyFrame(drawn);
+  syncZoom();
+  if (drawn && drawn.dataset.backbone) {
+    steadyFrame(drawn);
+    sizeCircle(drawn);
+  }
+  if (replacing || sliding) {
+    mapHolder.scrollLeft = scrollLeft;
+    mapHolder.scrollTop = scrollTop;
+  }
   if (drawn && replacing && drawn.dataset.backbone) {
     spinTo(state.rotation);  // turned further while this was on its way
-  } else if (drawn) {
+  } else if (drawn && !(sliding && drawn.dataset.first)) {
     drawn.classList.add('settling');
     requestAnimationFrame(() => drawn.classList.remove('settling'));
   }
@@ -2158,7 +2177,7 @@ function spinTo(degrees) {
 function wireWheelRotation() {
   let settle = null;
   $('map-holder').addEventListener('wheel', (event) => {
-    // Ctrl+wheel is the browser's own zoom, and stays that.
+    // Ctrl+wheel zooms: see wireZoom.
     if (event.ctrlKey || !event.deltaY || state.view !== 'circular') return;
     if (!event.currentTarget.querySelector('svg[data-backbone]')) return;
     event.preventDefault();
@@ -2183,7 +2202,8 @@ function wireRotation() {
   holder.addEventListener('pointerdown', (event) => {
     if (state.view !== 'circular' || !state.record) return;
     if (event.button !== 0) return;
-    const svg = holder.querySelector('svg');
+    if (state.zoom > 1) return;     // dragging a zoomed map moves it instead
+    const svg = holder.querySelector('svg[data-backbone]');
     if (!svg) return;
     const box = svg.getBoundingClientRect();
     const cx = box.left + box.width / 2;
@@ -2231,6 +2251,390 @@ function setRotation(degrees) {
   saveUiState();
   syncMenuState();
   if (state.view === 'circular') renderView();
+}
+
+/* ── zooming ──────────────────────────────────────────────────── */
+
+/* The two maps zoom differently because they are looked into for different
+ * things. The circle is one picture, so it is magnified and scrolled. The
+ * linear map is an axis, so zooming asks the renderer for a shorter
+ * stretch of it on the same canvas: names keep their size and spread out,
+ * and at the far end the bases themselves are written along the axis.
+ *
+ * state.zoom is the circle's magnification; state.window is the stretch
+ * the linear map shows, {first, span} in bases, or null for all of it. */
+
+const CIRCLE_ZOOM_MAX = 12;
+const CIRCLE_ZOOM_STEP = 1.4;
+const LINEAR_ZOOM_STEP = 2;
+const BASE_PX = 16;                 // width of one base, zoomed right in
+const LINEAR_MARGIN = 48;           // the renderer's, either side of the axis
+const PAN_THRESHOLD = 4;            // pixels before a press counts as a drag
+
+/** Whether the map is a line: a linear molecule is, in either view. */
+const showsLine = () => state.record !== null && (state.view === 'linear'
+  || (state.view === 'circular' && !state.record.circular));
+
+/** Space for a drawing inside the holder, whether or not it is scrolling. */
+function mapRoom() {
+  const holder = $('map-holder');
+  const pad = getComputedStyle(holder);
+  return {
+    w: holder.offsetWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight),
+    h: holder.offsetHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom),
+  };
+}
+
+const linearWidth = () => {
+  const holder = $('map-holder');
+  // A tall map brings a vertical scrollbar, which takes some of the width.
+  return Math.max(300, Math.floor(
+    mapRoom().w - (holder.offsetWidth - holder.clientWidth)));
+};
+
+/** The fewest bases the linear map will show: enough to read each one. */
+const closestSpan = () => Math.min(state.record.length,
+  Math.max(10, (linearWidth() - 2 * LINEAR_MARGIN) / BASE_PX));
+
+/** A window that fits the molecule; null once it holds all of it. */
+function clampWindow(win) {
+  if (!win) return null;
+  const n = state.record.length;
+  const span = Math.max(closestSpan(), win.span);
+  if (span >= n) return null;
+  return { span, first: Math.max(0, Math.min(win.first, n - span)) };
+}
+
+function windowQuery() {
+  state.window = clampWindow(state.window);
+  if (!state.window) return '';
+  const { first, span } = state.window;
+  return `&win_first=${first.toFixed(3)}&win_span=${span.toFixed(3)}`
+    + `&win_width=${linearWidth()}`;
+}
+
+function syncZoom() {
+  const holder = $('map-holder');
+  const open = state.record !== null;
+  const linear = showsLine();
+  const usable = open && state.view !== 'sequence';
+  const windowed = usable && linear && state.window !== null;
+  const zoomed = usable && !linear && state.zoom > 1;
+  holder.classList.toggle('windowed', windowed);
+  holder.classList.toggle('zoomed', zoomed);
+  const closest = usable && (linear
+    ? (state.window ? state.window.span : state.record.length)
+      <= closestSpan() + 0.01
+    : state.zoom >= CIRCLE_ZOOM_MAX);
+  $('btn-zoom-fit').textContent = windowed
+    ? `${bp(Math.round(state.window.span))} bp`
+    : `${Math.round((zoomed ? state.zoom : 1) * 100)}%`;
+  for (const [name, on] of [
+    ['in', usable && !closest],
+    ['out', windowed || zoomed],
+    ['fit', windowed || zoomed],
+  ]) {
+    $(`btn-zoom-${name}`).disabled = !on;
+    $(`mi-zoom-${name}`).disabled = !on;
+  }
+  syncMapScroll(windowed);
+}
+
+/* -- the circle ------------------------------------------------- */
+
+/** Size the drawn circle for the current zoom. */
+function sizeCircle(svg) {
+  if (state.zoom <= 1) {
+    svg.style.width = svg.style.height = '';
+    return;
+  }
+  const { width, height } = svg.viewBox.baseVal;
+  const room = mapRoom();
+  const fit = Math.min(1, room.w / width, room.h / height) * state.zoom;
+  svg.style.width = `${width * fit}px`;
+  svg.style.height = `${height * fit}px`;
+}
+
+/** What a button zooms on: the selection if it is in sight, or else the
+ *  nearest part of the ring, because the middle of the circle is empty. */
+function circleFocus(svg) {
+  const holder = $('map-holder').getBoundingClientRect();
+  const box = svg.getBoundingClientRect();
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const r = Number(svg.dataset.backbone) * box.width / svg.viewBox.baseVal.width;
+  const at = (theta) => ({ x: cx + r * Math.sin(theta), y: cy - r * Math.cos(theta) });
+  if (state.selection) {
+    const n = state.record.length;
+    const middle = state.selection.start + selectionLength() / 2;
+    const p = at(2 * Math.PI * middle / n + state.rotation * Math.PI / 180);
+    if (p.x >= holder.left && p.x <= holder.right
+        && p.y >= holder.top && p.y <= holder.bottom) return p;
+  }
+  const dx = holder.left + holder.width / 2 - cx;
+  const dy = holder.top + holder.height / 2 - cy;
+  return at(Math.hypot(dx, dy) < r / 10 ? 0 : Math.atan2(dx, -dy));
+}
+
+/** Magnify, holding the point of the map under ``focus`` where it is. */
+function zoomCircle(zoom, focus) {
+  const holder = $('map-holder');
+  const svg = holder.querySelector('svg[data-backbone]');
+  if (!svg) return;
+  const at = focus || circleFocus(svg);
+  const was = svg.getBoundingClientRect();
+  const fx = (at.x - was.left) / was.width;
+  const fy = (at.y - was.top) / was.height;
+  state.zoom = Math.max(1, Math.min(CIRCLE_ZOOM_MAX, zoom));
+  if (state.zoom < 1.02) state.zoom = 1;
+  syncZoom();
+  sizeCircle(svg);
+  const now = svg.getBoundingClientRect();
+  holder.scrollLeft += now.left + fx * now.width - at.x;
+  holder.scrollTop += now.top + fy * now.height - at.y;
+}
+
+/* -- the line --------------------------------------------------- */
+
+function zoomLinear(factor, focus) {
+  const svg = $('map-holder').querySelector('svg[data-first]');
+  if (!svg) return;
+  const n = state.record.length;
+  const { first, span } = state.window || { first: 0, span: n };
+  let base = first + span / 2;
+  if (focus) {
+    // Measured off the drawing, which may be a redraw behind the window.
+    const box = svg.getBoundingClientRect();
+    const edge = LINEAR_MARGIN * box.width / svg.viewBox.baseVal.width;
+    const across = (focus.x - box.left - edge) / (box.width - 2 * edge);
+    base = first + Math.max(0, Math.min(1, across)) * span;
+  } else if (state.selection) {
+    const middle = state.selection.start + selectionLength() / 2;
+    if (middle >= first && middle <= first + span) base = middle;
+  }
+  const next = Math.max(closestSpan(), span / factor);
+  state.window = clampWindow(
+    { span: next, first: base - (base - first) * next / span });
+  syncZoom();
+  redrawLinear();
+}
+
+function panLinear(first) {
+  if (!state.window) return;
+  state.window = clampWindow({ ...state.window, first });
+  syncMapScroll(true);
+  redrawLinear();
+}
+
+/* One redraw at a time, always followed by another if the window has moved
+ * meanwhile. Asking on every event would have each reply overtaken by the
+ * next request, and nothing drawn until the hand stopped. */
+let linearBusy = false;
+let linearStale = false;
+
+async function redrawLinear() {
+  hideOrfCard();
+  linearStale = true;
+  if (linearBusy) return;
+  linearBusy = true;
+  try {
+    while (linearStale && showsLine()) {
+      linearStale = false;
+      await renderView();
+    }
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    linearBusy = false;
+  }
+}
+
+let scrollSet = 0;                  // where the page itself put the scrollbar
+
+function syncMapScroll(windowed) {
+  const bar = $('map-scroll');
+  bar.hidden = !windowed;
+  if (!windowed) return;
+  const n = state.record.length;
+  const { first, span } = state.window;
+  // Browsers cap how wide an element can be; a genome would pass it.
+  const inner = Math.min(8e6, bar.clientWidth * n / span);
+  bar.firstElementChild.style.width = `${inner}px`;
+  bar.scrollLeft = first / (n - span) * (inner - bar.clientWidth);
+  scrollSet = bar.scrollLeft;
+}
+
+/* -- both ------------------------------------------------------- */
+
+function zoomBy(direction, focus, fraction = 1) {
+  if (!state.record || state.view === 'sequence') return;
+  hideOrfCard();
+  if (showsLine()) {
+    zoomLinear(LINEAR_ZOOM_STEP ** (direction * fraction), focus);
+  } else {
+    zoomCircle(state.zoom * CIRCLE_ZOOM_STEP ** (direction * fraction), focus);
+  }
+}
+
+function zoomToFit() {
+  if (!state.record || state.view === 'sequence') return;
+  if (showsLine()) {
+    state.window = null;
+    syncZoom();
+    redrawLinear();
+  } else {
+    zoomCircle(1);
+  }
+}
+
+/* Pointing at anything on a map lights everything that is that thing: the
+ * shape, its name, the leader between them, and -- where the bases are
+ * spelled out -- the bases it covers. The renderer gives all of them one
+ * key, so this only has to find them; nothing here works out what covers
+ * what, which is how a highlight comes to disagree with its map. */
+function wireHighlight() {
+  const holder = $('map-holder');
+  const light = (event) => {
+    const on = event.type === 'mouseover' || event.type === 'focusin';
+    const part = on && event.target.closest('[data-hl]');
+    const key = part ? part.dataset.hl : null;
+    for (const lit of holder.querySelectorAll('.lit')) lit.classList.remove('lit');
+    if (!key) return;
+    for (const el of holder.querySelectorAll(
+      `[data-hl="${CSS.escape(key)}"], [data-hl-of="${CSS.escape(key)}"]`)) {
+      el.classList.add('lit');
+    }
+  };
+  for (const type of ['mouseover', 'mouseout', 'focusin', 'focusout']) {
+    holder.addEventListener(type, light);
+  }
+}
+
+function wireZoom() {
+  const holder = $('map-holder');
+  for (const prefix of ['btn', 'mi']) {
+    $(`${prefix}-zoom-in`).addEventListener('click', () => zoomBy(1));
+    $(`${prefix}-zoom-out`).addEventListener('click', () => zoomBy(-1));
+    $(`${prefix}-zoom-fit`).addEventListener('click', zoomToFit);
+  }
+
+  holder.addEventListener('wheel', (event) => {
+    if (!state.record || holder.hidden) return;
+    const unit = [1, 33, 100][event.deltaMode] || 1;
+    if (event.ctrlKey || event.metaKey) {
+      // Over a map this zooms the map, not the page. A trackpad pinch
+      // arrives the same way, as many small steps.
+      event.preventDefault();
+      const notches = Math.max(-1, Math.min(1, event.deltaY * unit / 100));
+      if (notches) {
+        zoomBy(-Math.sign(notches), { x: event.clientX, y: event.clientY },
+          Math.abs(notches));
+      }
+      return;
+    }
+    if (!showsLine() || !state.window) return;
+    // A map too tall for its holder keeps the wheel for going down it.
+    const tall = holder.scrollHeight > holder.clientHeight + 1;
+    const by = event.deltaX
+      || (event.shiftKey || !tall ? event.deltaY : 0);
+    if (!by) return;
+    event.preventDefault();
+    panLinear(state.window.first
+      + by * unit * state.window.span / (linearWidth() - 2 * LINEAR_MARGIN));
+  }, { passive: false });
+
+  // Dragging a zoomed map moves it. The circle still turns under the wheel.
+  let drag = null;
+  holder.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !state.record) return;
+    // The holder's own scrollbars.
+    const box = holder.getBoundingClientRect();
+    if (event.clientX - box.left > holder.clientWidth
+        || event.clientY - box.top > holder.clientHeight) return;
+    if (!holder.matches('.zoomed, .windowed')) return;
+    drag = {
+      x: event.clientX, y: event.clientY, moved: false,
+      left: holder.scrollLeft, top: holder.scrollTop,
+      first: state.window ? state.window.first : 0,
+    };
+  });
+  holder.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    if (!(event.buttons & 1)) { stop(event); return; }  // released elsewhere
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < PAN_THRESHOLD) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      holder.setPointerCapture(event.pointerId);
+      holder.classList.add('panning');
+    }
+    holder.scrollTop = drag.top - dy;
+    if (showsLine()) {
+      if (!state.window) return;
+      panLinear(drag.first
+        - dx * state.window.span / (linearWidth() - 2 * LINEAR_MARGIN));
+    } else {
+      holder.scrollLeft = drag.left - dx;
+    }
+  });
+  const stop = (event) => {
+    if (!drag) return;
+    const { moved } = drag;
+    drag = null;
+    holder.classList.remove('panning');
+    if (!moved) return;
+    if (holder.hasPointerCapture(event.pointerId)) {
+      holder.releasePointerCapture(event.pointerId);
+    }
+    // The click that ends a drag is not a click on what is under it.
+    const swallow = (e) => e.stopPropagation();
+    holder.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => holder.removeEventListener('click', swallow, true), 0);
+  };
+  holder.addEventListener('pointerup', stop);
+  holder.addEventListener('pointercancel', stop);
+
+  const bar = $('map-scroll');
+  bar.addEventListener('scroll', () => {
+    if (!state.window || !state.record || Math.abs(bar.scrollLeft - scrollSet) < 1) return;
+    scrollSet = bar.scrollLeft;
+    const travel = bar.scrollWidth - bar.clientWidth;
+    state.window = clampWindow({
+      ...state.window,
+      first: bar.scrollLeft / travel * (state.record.length - state.window.span),
+    });
+    redrawLinear();
+  });
+
+  // Both zooms are sized to the holder, so a new size needs a new drawing.
+  let width = 0;
+  let settle = null;
+  new ResizeObserver(() => {
+    if (holder.hidden || holder.offsetWidth === width) return;
+    width = holder.offsetWidth;
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      if (!state.record || holder.hidden) return;
+      const circle = holder.querySelector('svg[data-backbone]');
+      if (showsLine() && state.window) redrawLinear();
+      else if (circle) sizeCircle(circle);
+      syncZoom();
+    }, 150);
+  }).observe(holder);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || holder.hidden) return;
+    if (document.querySelector('dialog[open]')
+        || event.target.closest('input, select, textarea, [contenteditable]')) return;
+    const action = {
+      '+': () => zoomBy(1), '=': () => zoomBy(1),
+      '-': () => zoomBy(-1), 0: zoomToFit,
+    }[event.key];
+    if (!action) return;
+    event.preventDefault();
+    action();
+  });
 }
 
 /* ── unrolling the plasmid ────────────────────────────────────── */
@@ -2431,6 +2835,7 @@ function syncMenuState() {
   // The ORF chip lives on the map bar rather than in a menu, but it
   // becomes usable at the same moment everything else does.
   syncOrfToggle();
+  syncZoom();
   const picked = state.selectedFeature !== null;
   const enable = {
     'btn-export': open, 'btn-export-fasta': open, 'btn-orfs': open,
@@ -2600,6 +3005,8 @@ function showNothingOpen() {
   state.selection = null;
   state.selectedFeature = null;
   state.canUndo = false;
+  state.zoom = 1;
+  state.window = null;
   state.counts = {};
   tabViews.clear();
   viewTicket++;                       // a map still on its way is not wanted
@@ -3107,6 +3514,7 @@ async function designPrimers() {
   try {
     const data = await getJSON(
       `/api/primers/design?start=${start}&end=${end}&limit=4`);
+    state.primerDesign = { start, end, limit: 4, data };
     renderPrimers(data);
   } catch (err) {
     holder.innerHTML = '';
@@ -3144,15 +3552,43 @@ function renderPrimers(data) {
       '<p class="muted">No pair met the constraints. Try a wider region.</p>';
     return;
   }
-  holder.innerHTML = data.pairs.map((pair) => `
+  holder.innerHTML = data.pairs.map((pair, index) => `
     <div class="primer-pair">
       ${primerRow(pair.forward, 'F')}
       ${primerRow(pair.reverse, 'R')}
       <div class="meta">product ${bp(pair.product_length)} bp ·
         ΔTm ${pair.tm_difference.toFixed(1)} C</div>
       ${specificityBlock(pair.specificity)}
+      <button class="btn ghost small" data-keep-primers="${index}"
+              title="Draw this pair on the map, as primer features">Add to map</button>
     </div>`).join('')
     + `<p class="muted">${data.conditions}</p>`;
+  for (const button of holder.querySelectorAll('[data-keep-primers]')) {
+    button.addEventListener('click', () =>
+      queueEdit(() => keepPrimers(Number(button.dataset.keepPrimers))));
+  }
+}
+
+async function keepPrimers(index) {
+  const design = state.primerDesign;
+  if (!design) return;
+  const { start, end, limit, data } = design;
+  try {
+    const answer = await postJSON('/api/primers/keep', { start, end, limit, index });
+    if (!answer.added.length) {
+      toast('That pair is already on the map.');
+      return;
+    }
+    adoptRecord(answer.record);
+    // Adopting the record clears this panel; the other pairs are still good.
+    state.primerDesign = design;
+    $('primer-start').value = start + 1;
+    $('primer-end').value = end;
+    renderPrimers(data);
+    toast(`${answer.added.join(' and ')} added to the map.`);
+  } catch (err) {
+    toast(err.message);
+  }
 }
 
 /* ── clone check ──────────────────────────────────────────────── */
@@ -3469,6 +3905,8 @@ function init() {
   wireShortcuts();
   wireRotation();
   wireWheelRotation();
+  wireZoom();
+  wireHighlight();
   applyPanels();
   boot();
 }
@@ -3612,7 +4050,128 @@ function showStart() {
   $('map-holder').hidden = true;
   $('sequence-holder').hidden = true;
   $('trace-holder').hidden = true;
+  // Fetched each time rather than once: the list is about what has
+  // been opened, and that changes while the program is running.
+  loadRecent();
 }
+
+/* ── the recent list ──────────────────────────────────────────────
+ *
+ * The last ten constructs opened, kept by the server in a small
+ * SQLite file. A start screen whose only offer is "open a file" asks
+ * you to go and find, in a folder, the thing you had open an hour
+ * ago.
+ */
+
+/** "4 minutes ago" -- which is the only part of a timestamp that is
+ *  being asked about here. */
+function sinceWhen(seconds) {
+  const gap = Math.max(0, Date.now() / 1000 - seconds);
+  if (gap < 60) return 'just now';
+  for (const [limit, per, unit] of [
+    [3600, 60, 'minute'],
+    [86400, 3600, 'hour'],
+    [604800, 86400, 'day'],
+  ]) {
+    if (gap >= limit) continue;
+    const n = Math.floor(gap / per);
+    return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+  }
+  // Past a week the day itself is more use than "23 days ago".
+  return new Date(seconds * 1000).toLocaleDateString();
+}
+
+async function loadRecent() {
+  const block = $('recent-block');
+  const list = $('recent-list');
+  if (!block || !list) return;
+  let entries = [];
+  try {
+    entries = (await getJSON('/api/recent')).recent || [];
+  } catch {
+    // A recent list is a convenience. Failing to fetch it is not worth
+    // a message over the one thing the screen is actually for.
+    block.hidden = true;
+    return;
+  }
+  drawRecent(entries);
+}
+
+function drawRecent(entries) {
+  const block = $('recent-block');
+  const list = $('recent-list');
+  list.innerHTML = '';
+  block.hidden = !entries.length;
+  if (!entries.length) return;
+
+  for (const entry of entries) {
+    const row = document.createElement('li');
+    row.className = 'recent-row';
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'recent-open';
+    open.dataset.id = String(entry.id);
+
+    const name = document.createElement('span');
+    name.className = 'recent-name';
+    name.textContent = entry.name;
+    // The path when the opening knew one, which a file picked in a
+    // browser never does -- it does not tell the page where it was.
+    if (entry.path) name.title = entry.path;
+
+    const about = document.createElement('span');
+    about.className = 'recent-about';
+    about.textContent =
+      `${entry.length.toLocaleString()} bp `
+      + `${entry.circular ? 'circular' : 'linear'}`
+      + (entry.features
+         ? ` · ${entry.features} feature${entry.features === 1 ? '' : 's'}`
+         : '')
+      + ` · ${sinceWhen(entry.opened_at)}`;
+
+    open.append(name, about);
+    open.addEventListener('click', () => openRecent(entry.id));
+    row.append(open);
+
+    const drop = document.createElement('button');
+    drop.type = 'button';
+    drop.className = 'recent-drop';
+    drop.title = `Forget ${entry.name}`;
+    drop.setAttribute('aria-label', `Forget ${entry.name}`);
+    drop.textContent = '×';
+    drop.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      try {
+        drawRecent((await postJSON('/api/recent/forget',
+                                   { id: entry.id })).recent || []);
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+    row.append(drop);
+    list.append(row);
+  }
+}
+
+function openRecent(id) {
+  return openInTab(() => postJSON('/api/recent/open', { id }));
+}
+
+function wireRecent() {
+  const clear = $('recent-clear');
+  if (!clear) return;
+  clear.addEventListener('click', async () => {
+    try {
+      drawRecent((await postJSON('/api/recent/forget',
+                                 { all: true })).recent || []);
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+wireRecent();
 
 function hideStart() {
   setEmptyState(false);
@@ -4618,6 +5177,7 @@ const WORKSPACES = {
   dd: { pane: 'ws-dd', title: 'Restriction digest' },
   rc: { pane: 'ws-rc', title: 'Restriction cloning' },
   tool: { pane: 'ws-tool', title: '' },
+  help: { pane: 'ws-help', title: 'How to use PlasmidStudio' },
 };
 
 
@@ -4643,6 +5203,63 @@ function closeWorkspace() {
   $('workspace').hidden = true;
   document.body.classList.remove('in-workspace');
 }
+
+/* ── the guide ───────────────────────────────────────────────────── */
+
+/* Written into the page rather than fetched: it is part of the program,
+   it has to match the version you are running, and a help page that can
+   fail to load is a help page you cannot trust. */
+
+function openHelp(topic) {
+  openWorkspace('help');
+  // The subtitle belongs to the tool windows, which name the molecule.
+  $('ws-sub').textContent = '';
+  const wanted = topic ? $(topic) : null;
+  const main = $('help-main');
+  // Measured against the box on screen rather than through offsetTop,
+  // which answers in whatever ancestor happens to be positioned.
+  main.scrollTop = wanted
+    ? main.scrollTop + wanted.getBoundingClientRect().top
+      - main.getBoundingClientRect().top
+    : 0;
+  markHelpTopic(wanted ? topic : $('help-nav').firstElementChild
+    ?.firstElementChild?.dataset.topic);
+  // So the arrow keys scroll the guide rather than whatever was behind it.
+  main.focus({ preventScroll: true });
+}
+
+function markHelpTopic(topic) {
+  for (const link of document.querySelectorAll('#help-nav .help-link')) {
+    link.classList.toggle('on', link.dataset.topic === topic);
+  }
+}
+
+function wireHelp() {
+  const nav = $('help-nav');
+  if (!nav) return;
+  nav.addEventListener('click', (event) => {
+    const link = event.target.closest('.help-link');
+    if (link) openHelp(link.dataset.topic);
+  });
+  $('mi-help-guide').addEventListener('click', () => openHelp());
+  $('mi-help-keys').addEventListener('click', () => openHelp('help-keys'));
+  $('mi-help-about').addEventListener('click', showAbout);
+
+  /* The list follows the reading, not only the clicking: whichever topic
+     is nearest the top of the page is the one marked. */
+  const main = $('help-main');
+  const topics = [...document.querySelectorAll('.help-topic')];
+  main.addEventListener('scroll', () => {
+    const top = main.getBoundingClientRect().top + 8;
+    let here = topics[0];
+    for (const section of topics) {
+      if (section.getBoundingClientRect().top <= top) here = section;
+    }
+    if (here) markHelpTopic(here.id);
+  }, { passive: true });
+}
+
+wireHelp();
 
 /* ── the other tools, in the same full-screen shell ──────────────── */
 
@@ -4726,8 +5343,8 @@ async function refreshWorkspaceMolecules() {
 
   const enough = molecules.length > 0;
   $('ws-hint').textContent = enough
-    ? 'Pick a plasmid and the enzymes to cut it with. '
-      + 'Buffer advice appears when you pick two.'
+    ? 'Pick a plasmid and an enzyme. Turn on Double digest for a '
+      + 'second one. Buffer advice follows either way.'
     : 'Nothing is open. Open or paste a sequence first.';
   $('rc-hint').textContent = molecules.length > 1
     ? 'Pick the enzymes that cut each one.'
@@ -4742,16 +5359,31 @@ async function refreshWorkspaceMolecules() {
 /* The enzyme lists are long -- 652 -- so each has a search box over
    it. A dropdown of 652 names is a list you scroll past, not one you
    choose from. */
-function enzymeOptionsFor(select, filter) {
+function enzymeOptionsFor(select, filter, { blank = false, taken = '' } = {}) {
   const want = (filter || '').trim().toLowerCase();
   const had = select.value;
   select.innerHTML = '';
   let shown = 0;
+  if (blank) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '— none —';
+    select.append(none);
+  }
   for (const e of state.enzymes) {
-    if (want && !e.name.toLowerCase().includes(want)) continue;
+    // What is chosen here stays on the list whatever the search says,
+    // or typing in the box would quietly un-pick it.
+    if (want && !e.name.toLowerCase().includes(want) && e.name !== had) continue;
     const opt = document.createElement('option');
     opt.value = opt.textContent = e.name;
     if (!e.available) opt.classList.add('unsold');
+    // Already chosen in the other dropdown. Shown rather than dropped:
+    // "greyed out because you have it" is an answer, and a name that
+    // vanishes from a list is a question.
+    if (taken && e.name === taken) {
+      opt.disabled = true;
+      opt.textContent = `${e.name} — in the other`;
+    }
     select.append(opt);
     shown += 1;
   }
@@ -4762,31 +5394,256 @@ function enzymeOptionsFor(select, filter) {
 }
 
 function fillWorkspaceEnzymes() {
-  for (const [list, box] of [['ws-enzymes', 'ws-enz-search'],
-                             ['rc-venz', 'rc-venz-search'],
+  for (const [list, box] of [['rc-venz', 'rc-venz-search'],
                              ['rc-ienz', 'rc-ienz-search']]) {
     const select = $(list);
     if (select) enzymeOptionsFor(select, $(box) ? $(box).value : '');
   }
-  // A first look at an empty picker says nothing about the plasmid.
-  // Two common cutters give it something to show, and they are the
-  // pair most people reach for first.
-  const list = $('ws-enzymes');
-  if (list && !list.selectedOptions.length) {
-    for (const option of list.options) {
-      if (option.value === 'EcoRI' || option.value === 'BamHI') {
-        option.selected = true;
-      }
-    }
+  // Nothing is chosen to begin with. A digest that runs itself on two
+  // enzymes you did not pick is a result you have to check before you
+  // can trust, and the first thing it teaches is to ignore it.
+  syncWorkbenchPickers();
+}
+
+/* Off is one enzyme, on is two. The switch sits between the pickers
+   because that is the question it answers: whether there is a second
+   enzyme at all. */
+let workbenchDouble = false;
+
+function setWorkbenchDouble(on) {
+  workbenchDouble = !!on;
+  const button = $('ws-double');
+  const field = $('ws-enz2-field');
+  const second = $('ws-enz2');
+  const search = $('ws-enz2-search');
+  if (button) button.setAttribute('aria-checked', workbenchDouble
+    ? 'true' : 'false');
+  if (field) field.classList.toggle('is-off', !workbenchDouble);
+  for (const el of [second, search]) {
+    if (el) el.disabled = !workbenchDouble;
   }
+  if (!workbenchDouble) closeCombo('ws-enz2');
+  // Switched off, the second enzyme is let go rather than remembered:
+  // a digest that quietly keeps a second enzyme it is not showing is
+  // a gel you cannot account for.
+  if (!workbenchDouble && second) second.value = '';
+  if (search && !workbenchDouble) search.value = '';
+}
+
+/* The two dropdowns, rebuilt against each other: whatever one holds,
+   the other will not offer. Without that the same enzyme can be chosen
+   twice, which looks like a double digest and is a single one. */
+function syncWorkbenchPickers() {
+  const first = $('ws-enz1');
+  const second = $('ws-enz2');
+  if (!first || !second) return;
+  // Unfiltered: the whole catalogue lives in the select, and the
+  // search narrows the list that drops down, not the select behind
+  // it. Filtering both meant a name could be chosen and then hidden.
+  enzymeOptionsFor(first, '', { blank: true, taken: second.value });
+  enzymeOptionsFor(second, '', { blank: true, taken: first.value });
+  for (const id of ['ws-enz1', 'ws-enz2']) showComboValue(id);
   showChosenWorkbenchEnzymes();
+}
+
+/* ── the enzyme comboboxes ────────────────────────────────────────
+ *
+ * A search box above a shut dropdown searches nothing you can see:
+ * the matches are inside the dropdown, which is closed, so typing
+ * looks broken. This is the same control with the list brought out
+ * where the typing is. The <select> stays, hidden, because it is
+ * what the digest, the tests and every other part of this window
+ * read -- the combobox only drives it.
+ */
+const COMBO_SHOWN = 80;
+
+function comboParts(selectId) {
+  return {
+    select: $(selectId),
+    input: $(`${selectId}-search`),
+    list: $(`${selectId}-list`),
+  };
+}
+
+/** Put the chosen name in the box, which is where a dropdown shows it. */
+function showComboValue(selectId) {
+  const { select, input } = comboParts(selectId);
+  if (!select || !input || input.dataset.typing === 'yes') return;
+  input.value = select.value;
+}
+
+function comboOptions(selectId, text) {
+  const { select } = comboParts(selectId);
+  const want = (text || '').trim().toLowerCase();
+  const all = [...select.options].filter((o) => o.value !== '');
+  const hits = want
+    ? all.filter((o) => o.value.toLowerCase().includes(want))
+    : all;
+  /* Searching "eco" means EcoRI, not Eco1836I. The enzyme whose
+     name is what you typed comes first, then the ones that start
+     with it shortest-first -- a short name that begins with your
+     letters is almost always the one meant -- then the rest. */
+  if (want) {
+    const rank = (name) => {
+      const lower = name.toLowerCase();
+      if (lower === want) return 0;
+      return lower.startsWith(want) ? 1 : 2;
+    };
+    hits.sort((a, b) =>
+      rank(a.value) - rank(b.value)
+      || a.value.length - b.value.length
+      || a.value.localeCompare(b.value));
+  }
+  return hits;
+}
+
+function openCombo(selectId, text) {
+  const { select, input, list } = comboParts(selectId);
+  if (!select || input.disabled) return;
+  const hits = comboOptions(selectId, text);
+  list.innerHTML = '';
+
+  // Always a way back to nothing, which for the second enzyme is how
+  // a double digest becomes a single one.
+  const none = document.createElement('li');
+  none.className = 'combo-option combo-none';
+  none.setAttribute('role', 'option');
+  none.dataset.value = '';
+  none.textContent = '— none —';
+  list.append(none);
+
+  for (const option of hits.slice(0, COMBO_SHOWN)) {
+    const item = document.createElement('li');
+    item.className = 'combo-option';
+    item.setAttribute('role', 'option');
+    item.dataset.value = option.value;
+    if (option.disabled) {
+      // Taken by the other picker. Shown, because a name that
+      // vanishes from a list is a question.
+      item.classList.add('is-taken');
+      item.setAttribute('aria-disabled', 'true');
+    }
+    if (option.classList.contains('unsold')) item.classList.add('unsold');
+    item.textContent = option.textContent;
+    list.append(item);
+  }
+
+  if (!hits.length) {
+    const empty = document.createElement('li');
+    empty.className = 'combo-empty';
+    empty.textContent = `No enzyme matches “${(text || '').trim()}”.`;
+    list.append(empty);
+  } else if (hits.length > COMBO_SHOWN) {
+    const more = document.createElement('li');
+    more.className = 'combo-empty';
+    more.textContent =
+      `${(hits.length - COMBO_SHOWN).toLocaleString()} more — keep typing.`;
+    list.append(more);
+  }
+
+  list.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  markComboActive(selectId, list.querySelector(
+    '.combo-option:not(.is-taken):not(.combo-none)') || none);
+}
+
+function closeCombo(selectId) {
+  const { input, list } = comboParts(selectId);
+  if (!list) return;
+  list.hidden = true;
+  list.innerHTML = '';
+  input.setAttribute('aria-expanded', 'false');
+  input.removeAttribute('aria-activedescendant');
+  delete input.dataset.typing;
+  showComboValue(selectId);
+}
+
+function markComboActive(selectId, item) {
+  const { input, list } = comboParts(selectId);
+  for (const other of list.querySelectorAll('.is-active')) {
+    other.classList.remove('is-active');
+  }
+  if (!item) {
+    input.removeAttribute('aria-activedescendant');
+    return;
+  }
+  item.classList.add('is-active');
+  if (!item.id) item.id = `${selectId}-opt-${[...list.children].indexOf(item)}`;
+  input.setAttribute('aria-activedescendant', item.id);
+  item.scrollIntoView({ block: 'nearest' });
+}
+
+function pickCombo(selectId, value) {
+  const { select, input } = comboParts(selectId);
+  const option = [...select.options].find((o) => o.value === value);
+  if (value && (!option || option.disabled)) return;
+  select.value = value;
+  delete input.dataset.typing;
+  closeCombo(selectId);
+  input.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function wireCombo(selectId) {
+  const { input, list } = comboParts(selectId);
+  if (!input || !list) return;
+
+  input.addEventListener('input', () => {
+    input.dataset.typing = 'yes';
+    openCombo(selectId, input.value);
+  });
+  input.addEventListener('focus', () => {
+    // The whole list on focus, which is what clicking a dropdown
+    // does; typing narrows it from there.
+    openCombo(selectId, '');
+    input.select();
+  });
+  input.addEventListener('blur', () => {
+    // Late, so a click on the list lands before the list goes.
+    setTimeout(() => closeCombo(selectId), 120);
+  });
+  input.addEventListener('keydown', (event) => {
+    const items = [...list.querySelectorAll('.combo-option:not(.is-taken)')];
+    const at = items.indexOf(list.querySelector('.is-active'));
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.hidden) { openCombo(selectId, input.value); return; }
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next = Math.min(Math.max(at + step, 0), items.length - 1);
+      markComboActive(selectId, items[next]);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const active = list.querySelector('.is-active');
+      if (active) pickCombo(selectId, active.dataset.value);
+    } else if (event.key === 'Escape') {
+      if (!list.hidden) { event.stopPropagation(); closeCombo(selectId); }
+    }
+  });
+  list.addEventListener('mousedown', (event) => {
+    // mousedown, not click: blur would have closed the list first.
+    const item = event.target.closest('.combo-option');
+    if (!item || item.classList.contains('is-taken')) return;
+    event.preventDefault();
+    pickCombo(selectId, item.dataset.value);
+  });
+}
+
+/** The enzymes to digest with: one of them, both, or neither. */
+function workbenchEnzymes() {
+  return [$('ws-enz1'), workbenchDouble ? $('ws-enz2') : null]
+    .map((sel) => (sel ? sel.value : ''))
+    .filter(Boolean);
 }
 
 function showChosenWorkbenchEnzymes() {
   const box = $('ws-enz-chosen');
   if (!box) return;
-  const names = selectedMulti('ws-enzymes');
-  box.textContent = names.length ? names.join(' + ') : 'none chosen';
+  const names = workbenchEnzymes();
+  box.textContent = names.length === 2
+    ? `${names.join(' + ')} — double digest`
+    : (names.length
+       ? `${names[0]} — single digest`
+       : (workbenchDouble ? 'pick two enzymes' : 'pick an enzyme'));
   box.classList.toggle('empty', !names.length);
 }
 
@@ -4796,9 +5653,46 @@ let workbenchData = null;
 
 async function runWorkbench() {
   const key = $('ws-molecule').value;
-  const names = selectedMulti('ws-enzymes');
-  showChosenWorkbenchEnzymes();
-  if (!key || !names.length) return;
+  const names = workbenchEnzymes();
+  syncWorkbenchPickers();
+  if (!key) return;
+  /* Nothing chosen yet. The molecule is still worth drawing -- it is
+     the thing you are about to cut -- but a fragment table, a gel and
+     a buffer verdict for no enzymes would all be answers to a
+     question nobody asked. */
+  if (!names.length) {
+    workbenchData = null;
+    const molecule = $('ws-molecule').selectedOptions[0];
+    if (molecule) $('ws-sub').textContent = molecule.textContent;
+    await drawWorkbenchMap(key, [], null);
+    const asked = workbenchDouble
+      ? 'Pick two enzymes to digest with.'
+      : 'Pick an enzyme to digest with, or turn on Double digest for two.';
+    for (const [id, text] of [
+      ['ws-fragments', asked],
+      ['ws-gel', 'Nothing to run yet.'],
+      ['ws-ladder-why', ''],
+      ['ws-conditions', 'Pick an enzyme to see which buffer to cut it in.'],
+    ]) {
+      const box = $(id);
+      if (!box) continue;
+      box.innerHTML = '';
+      if (!text) continue;
+      const p = document.createElement('p');
+      p.className = 'muted small';
+      p.textContent = text;
+      box.append(p);
+    }
+    // An empty marker dropdown is a control that looks broken. It
+    // comes back with the digest it belongs to.
+    const row = document.querySelector('.ws-ladder');
+    if (row) row.hidden = true;
+    const ladder = $('ws-ladder');
+    if (ladder) ladder.innerHTML = '';
+    return;
+  }
+  const row = document.querySelector('.ws-ladder');
+  if (row) row.hidden = false;
 
   let data;
   try {
@@ -4878,10 +5772,43 @@ function renderWorkbenchFragments(d) {
     return;
   }
 
+  /* What the digest came to, before fifteen rows of it: the numbers
+     you would read off a gel photograph and write in a notebook. */
+  const total = d.fragments.reduce((sum, f) => sum + f.length, 0);
+  const lengths = d.fragments.map((f) => f.length);
+  const summary = document.createElement('p');
+  summary.className = 'ws-digest-summary';
+  const bits = [
+    [`${d.cuts != null ? d.cuts : d.fragments.length}`,
+      d.cuts === 1 ? 'cut' : 'cuts'],
+    [`${d.fragments.length}`,
+      d.fragments.length === 1 ? 'fragment' : 'fragments'],
+  ];
+  if (d.fragments.length > 1) {
+    bits.push(
+      [`${Math.max(...lengths).toLocaleString()} bp`, 'largest'],
+      [`${Math.min(...lengths).toLocaleString()} bp`, 'smallest']);
+  }
+  if (d.gel.length !== d.fragments.length) {
+    // Only when it differs: "17 fragments, 17 bands" is a line that
+    // says nothing, and hides the one time it matters.
+    bits.push([`${d.gel.length}`, 'bands the gel resolves']);
+  }
+  bits.push([`${total.toLocaleString()} bp`, 'in all']);
+  for (const [value, label] of bits) {
+    const span = document.createElement('span');
+    span.innerHTML = '';
+    const b = document.createElement('b');
+    b.textContent = value;
+    span.append(b, ` ${label}`);
+    summary.append(span);
+  }
+  box.append(summary);
+
   const table = document.createElement('table');
   table.className = 'dd-table ws-frags';
   const head = document.createElement('tr');
-  for (const h of ['Size', 'From', 'To', 'Cut by', '']) {
+  for (const h of ['Size', 'Share', 'From', 'To', 'Cut by', '']) {
     const th = document.createElement('th');
     th.textContent = h;
     head.append(th);
@@ -4894,8 +5821,24 @@ function renderWorkbenchFragments(d) {
   for (const f of ordered) {
     const tr = document.createElement('tr');
     tr.className = 'frag-row';
+    const size = document.createElement('td');
+    size.textContent = `${f.length.toLocaleString()} bp`;
+    tr.append(size);
+
+    /* How much of the molecule this piece is, drawn rather than
+       described: on a gel the long band is the backbone and the
+       short ones are what came out of it, and a column of numbers
+       makes the reader work that out. */
+    const share = document.createElement('td');
+    share.className = 'frag-share';
+    const bar = document.createElement('span');
+    bar.className = 'frag-bar';
+    bar.style.width = `${Math.max(2, Math.round(84 * f.length / total))}px`;
+    bar.title = `${(100 * f.length / total).toFixed(1)}% of the molecule`;
+    share.append(bar);
+    tr.append(share);
+
     const cells = [
-      `${f.length.toLocaleString()} bp`,
       (f.start + 1).toLocaleString(),
       f.end.toLocaleString(),
       `${f.left_enzyme || '—'} / ${f.right_enzyme || '—'}`,
@@ -4934,6 +5877,21 @@ function renderWorkbenchFragments(d) {
       + `this plasmid once, so it is linearised: one piece of `
       + `${d.fragments[0].length.toLocaleString()} bp, not circular any more.`;
     box.append(line);
+  } else if (d.enzymes.length === 1) {
+    /* A single enzyme cutting more than once is the case this window
+       used to answer badly: on a circle the number of cuts and the
+       number of pieces are the same, so "4 fragments" never said that
+       one enzyme had cut four times. */
+    const line = document.createElement('p');
+    line.className = 'dd-verdict';
+    const sizes = [...d.bands].map((b) => `${b.toLocaleString()} bp`);
+    line.textContent =
+      `Single digest: ${d.enzymes[0]} cuts this `
+      + `${d.molecule.circular ? 'plasmid' : 'molecule'} ${countWord(d.cuts)}, `
+      + `giving ${d.fragments.length} fragments — `
+      + `${sizes.slice(0, 8).join(', ')}`
+      + (sizes.length > 8 ? `, and ${sizes.length - 8} more.` : '.');
+    box.append(line);
   }
 
   /* What methylation did to this digest. The fragments above already
@@ -4946,16 +5904,26 @@ function renderWorkbenchFragments(d) {
     box.append(holder);
   }
 
+  /* Only for a digest with two enzymes. With one, the verdict above
+     has already said how many times it cut and into how many pieces,
+     and "none of these cuts exactly once" reads as a second finding
+     about some other set of enzymes. */
+  if (d.enzymes.length === 1) return;
+
   const note = document.createElement('p');
   note.className = 'muted small';
-  const n = d.fragments.length;
-  note.textContent =
-    `${n} fragment${n === 1 ? '' : 's'}.`
-    + (d.unique && d.unique.length
-       ? ` Unique cutter${d.unique.length === 1 ? '' : 's'}: `
-         + `${d.unique.join(', ')}.`
-       : ' None of these cuts exactly once.');
+  // The count is in the summary above; this line is only here for
+  // the thing the summary cannot say -- which of the two navigates
+  // the plasmid, and which of them cuts it to pieces.
+  note.textContent = d.unique && d.unique.length
+    ? `Unique cutter${d.unique.length === 1 ? '' : 's'}: `
+      + `${d.unique.join(', ')}.`
+    : 'Neither of these cuts exactly once.';
   box.append(note);
+}
+
+function countWord(n) {
+  return n === 1 ? 'once' : (n === 2 ? 'twice' : `${n} times`);
 }
 
 function fillLadderPicker(d) {
@@ -4994,12 +5962,14 @@ function renderWorkbenchGel(d, ladderName) {
   /* Room on the left for the rung labels ("10,000" is six
      characters) and on the right for the fragment sizes. Sized for
      the widest each can be, not for the first example that fitted. */
-  const TOP = 26, BOTTOM = 290, W = 300;
-  const MARKER_X = 44, DIGEST_X = 148, LANE_W = 74;
+  /* Sized for the widest the labels can be -- "10,000" on the left,
+     "5,269 bp x2" on the right -- and tall enough that a seventeen
+     fragment digest spreads out instead of being nudged apart. */
+  const TOP = 30, BOTTOM = 380, W = 330;
+  const MARKER_X = 52, DIGEST_X = 166, LANE_W = 84;
 
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} 310`);
   svg.setAttribute('class', 'wsg');
 
   const lane = (x, w, label) => {
@@ -5017,47 +5987,95 @@ function renderWorkbenchGel(d, ladderName) {
     svg.append(text);
   };
 
-  lane(MARKER_X, LANE_W, 'marker');
-  lane(DIGEST_X, LANE_W, 'digest');
+  // Named, not just "marker": which ladder is the first thing asked
+  // of a gel photograph. Shortened to what fits the lane.
+  lane(MARKER_X, LANE_W, ladder.name
+    .replace(/ DNA Ladder$/, '')
+    .replace(/^Lambda DNA-(\w+) Digest$/, 'λ/$1'));
+  // Named, so a printed gel says which digest it is a picture of.
+  lane(DIGEST_X, LANE_W, d.enzymes.join(' + ') || 'digest');
 
-  const band = (x, w, size, cls, label) => {
+  /* A digest with many fragments crowds the small end of the gel,
+     where two bands can be three pixels apart. The bands stay where
+     they belong -- that is the picture -- and the sizes beside them
+     are pushed down just enough to be read, with a hairline back to
+     the band each one names. */
+  let lastLabel = -Infinity;
+  const band = (x, w, size, cls, label, lengths) => {
     const y = gelPosition(size, low, high, TOP, BOTTOM);
     const rect = document.createElementNS(ns, 'rect');
     rect.setAttribute('x', x + 4); rect.setAttribute('y', y - 1.6);
     rect.setAttribute('width', w - 8); rect.setAttribute('height', 3.2);
     rect.setAttribute('class', cls);
-    if (label) rect.setAttribute('data-size', String(size));
+    // Every fragment length in this band, not the band's own size:
+    // a co-migrating pair is drawn at their mean, which is neither
+    // of the lengths a fragment row would ask for.
+    if (label) rect.setAttribute('data-sizes', (lengths || [size]).join(' '));
     svg.append(rect);
     if (label) {
+      const at = Math.max(y, lastLabel + 9.5);
+      lastLabel = at;
+      if (at - y > 1) {
+        const tie = document.createElementNS(ns, 'path');
+        tie.setAttribute('d',
+          `M ${x + w - 3} ${y} L ${x + w + 2} ${at}`);
+        tie.setAttribute('class', 'wsg-tie');
+        svg.append(tie);
+      }
       const text = document.createElementNS(ns, 'text');
       text.setAttribute('x', x + w + 6);
-      text.setAttribute('y', y + 3.5);
+      text.setAttribute('y', at + 3.5);
       text.setAttribute('class', 'wsg-size');
       text.textContent = label;
       svg.append(text);
     }
   };
 
+  let lastRung = -Infinity;
   for (const size of ladder.bands) {
     band(MARKER_X, LANE_W, size, 'wsg-band marker', null);
+    const y = gelPosition(size, low, high, TOP, BOTTOM);
+    // A 50 bp ladder has rungs a pixel apart at the top. Same rule as
+    // the fragment sizes: the rung stays, its number moves.
+    const at = Math.max(y, lastRung + 9.5);
+    lastRung = at;
+    if (at - y > 1) {
+      const tie = document.createElementNS(ns, 'path');
+      tie.setAttribute('d', `M ${MARKER_X + 3} ${y} L ${MARKER_X - 2} ${at}`);
+      tie.setAttribute('class', 'wsg-tie');
+      svg.append(tie);
+    }
     const text = document.createElementNS(ns, 'text');
     text.setAttribute('x', MARKER_X - 6);
-    text.setAttribute('y', gelPosition(size, low, high, TOP, BOTTOM) + 3.5);
+    text.setAttribute('y', at + 3.5);
     text.setAttribute('class', 'wsg-rung');
     text.setAttribute('text-anchor', 'end');
     text.textContent = size.toLocaleString();
     svg.append(text);
   }
-  for (const size of d.bands) {
-    band(DIGEST_X, LANE_W, size, 'wsg-band sample',
-         `${size.toLocaleString()} bp`);
+  /* One band per thing the gel can tell apart, not one per fragment:
+     two fragments of the same size run together as one brighter band,
+     and drawing two on top of each other claims a resolution no gel
+     has. The count is written beside it, because "2,100 bp x2" is
+     the difference between a four-band and a five-fragment digest. */
+  for (const { size, fragments, lengths } of d.gel) {
+    band(DIGEST_X, LANE_W, size,
+      `wsg-band sample${fragments > 1 ? ' double' : ''}`,
+      `${size.toLocaleString()} bp${fragments > 1 ? ` ×${fragments}` : ''}`,
+      lengths);
   }
+  // Tall enough for whatever the nudging pushed below the gel, so a
+  // crowded digest is not a picture with its smallest sizes cut off.
+  svg.setAttribute('viewBox',
+    `0 0 ${W} ${Math.max(BOTTOM + 22,
+                         Math.ceil(Math.max(lastLabel, lastRung)) + 18)}`);
   box.append(svg);
 }
 
 function highlightGelBand(size) {
   for (const rect of document.querySelectorAll('#ws-gel .wsg-band.sample')) {
-    rect.classList.toggle('lit', rect.dataset.size === String(size));
+    rect.classList.toggle('lit',
+      (rect.dataset.sizes || '').split(' ').includes(String(size)));
   }
 }
 
@@ -5067,11 +6085,108 @@ function renderWorkbenchConditions(d) {
   if (!d.conditions) {
     const p = document.createElement('p');
     p.className = 'muted small';
-    p.textContent = 'Pick two enzymes to see which buffer runs both.';
+    p.textContent = d.enzymes.length
+      ? 'Buffer advice is for one enzyme or two. With '
+        + `${d.enzymes.length} there is no single recommendation to give.`
+      : 'Pick an enzyme to see which buffer to cut it in.';
     box.append(p);
     return;
   }
+  if (d.conditions.kind === 'single') {
+    renderSingleDigestConditions(d.conditions, box);
+    return;
+  }
   renderDoubleDigest(d.conditions, box);
+}
+
+/* A single digest has a buffer question too, and it is not the same
+   question: not "which one runs both" but "which one is this enzyme
+   supplied with, and what do I incubate it at". */
+function renderSingleDigestConditions(d, box) {
+  if (!d.answerable) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = d.why;
+    box.append(p);
+    return;
+  }
+
+  const verdict = document.createElement('p');
+  verdict.className = 'dd-verdict ok';
+  verdict.textContent = d.verdict;
+  box.append(verdict);
+
+  if (d.own_buffer) {
+    /* The line people skip when they reach for CutSmart out of
+       habit: this enzyme's buffer is its own, not one of the four. */
+    const own = document.createElement('p');
+    own.className = 'muted small';
+    own.textContent =
+      `${d.supplied} is ${d.enzyme}'s own buffer, not one of the four `
+      + 'standard ones below. Those are what it manages elsewhere — read '
+      + 'them before adding a second enzyme.';
+    box.append(own);
+  }
+
+  if (d.temperature.note) {
+    const t = document.createElement('p');
+    t.className = 'warn-line';
+    t.textContent = d.temperature.note;
+    box.append(t);
+  }
+
+  const table = document.createElement('table');
+  table.className = 'dd-table';
+  const head = document.createElement('tr');
+  for (const label of ['Buffer', d.enzyme, '']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    head.append(th);
+  }
+  table.append(head);
+
+  for (const o of d.options) {
+    const tr = document.createElement('tr');
+    if (o.supplied || o.usable) tr.className = 'works';
+    for (const text of [o.buffer, o.label]) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.append(td);
+    }
+    const last = document.createElement('td');
+    if (o.supplied) {
+      last.className = 'dd-ok';
+      last.textContent = 'supplied in this';
+    } else if (o.warning) {
+      last.className = 'dd-warn';
+      last.textContent = o.warning;
+    } else if (o.usable) {
+      last.className = 'dd-ok';
+      last.textContent = 'works';
+    }
+    tr.append(last);
+    table.append(tr);
+  }
+  box.append(table);
+
+  const how = document.createElement('p');
+  how.className = 'muted small';
+  how.textContent =
+    `Incubate at ${d.temperature.incubation}. Heat inactivation — `
+    + `${d.heat_inactivation}.`;
+  box.append(how);
+
+  for (const note of d.notes) {
+    const p = document.createElement('p');
+    p.className = 'muted small';
+    p.textContent = note;
+    box.append(p);
+  }
+
+  const who = document.createElement('p');
+  who.className = 'muted small';
+  who.textContent = `${d.supplier}. ${d.approximate}`;
+  box.append(who);
 }
 
 /* ── wiring ──────────────────────────────────────────────────────── */
@@ -5094,12 +6209,20 @@ function wireWorkspaces() {
     }
   });
 
-  for (const id of ['ws-molecule', 'ws-enzymes']) {
+  for (const id of ['ws-molecule', 'ws-enz1', 'ws-enz2']) {
     const el = $(id);
     if (el) el.addEventListener('change', runWorkbench);
   }
-  for (const [box, list] of [['ws-enz-search', 'ws-enzymes'],
-                             ['rc-venz-search', 'rc-venz'],
+  for (const id of ['ws-enz1', 'ws-enz2']) wireCombo(id);
+  const double = $('ws-double');
+  if (double) {
+    double.addEventListener('click', () => {
+      setWorkbenchDouble(!workbenchDouble);
+      runWorkbench();
+    });
+  }
+  setWorkbenchDouble(false);
+  for (const [box, list] of [['rc-venz-search', 'rc-venz'],
                              ['rc-ienz-search', 'rc-ienz']]) {
     const input = $(box);
     if (input) {

@@ -41,6 +41,7 @@ from dataclasses import dataclass
 
 from .digest import Site, unique_cutters
 from .features import Feature, Record
+from .seq import reverse_complement
 
 # A muted, print-safe palette.  Distinct in hue and in lightness, so the map
 # survives greyscale printing and the common forms of colour blindness.
@@ -48,7 +49,7 @@ STYLE_COLORS: dict[str, str] = {
     "cds": "#4a7fb5",
     "regulatory": "#d98f3c",
     "origin": "#6aa84f",
-    "primer": "#8e7cc3",
+    "primer": "#1f6fd6",
     "rna": "#3c9aa0",
     "tag": "#c05a5a",
     "misc": "#9aa0a6",
@@ -60,6 +61,10 @@ BACKBONE = "#333333"
 # the map -- the view people navigate by -- is the one that is
 # silent.
 SELECTION = "#2f6f4f"
+#: Behind the bases of whatever is pointed at on a zoomed linear map, and
+#: the line an enzyme cuts along. Neither is a colour the map uses already.
+GLOW = "#ffd54a"
+CUT = "#c0392b"
 TICK = "#9aa0a6"
 LEADER = "#aeb3b8"
 #: Stands in for a feature colour too close to white to see.
@@ -131,6 +136,17 @@ class MapStyle:
     orf_lane_gap: float = 3.0
     #: Clear space between the innermost feature edge and the ring.
     orf_inset: float = 10.0
+    #: Primers are straight arrows. Twenty bases of a plasmid is a speck, so
+    #: an arrow is never drawn shorter than this, about its true middle.
+    primer_min_length: float = 18.0
+    primer_shaft: float = 3.0
+    primer_head: float = 9.0
+    #: Between rings of primers on the circular map.
+    primer_pitch: float = 12.0
+    #: The linear map spells out the bases once each has this many pixels:
+    #: any less and neighbouring letters touch.
+    min_base_width: float = 7.0
+    base_font_size: float = 12.0
 
 
 def _esc(text: str) -> str:
@@ -226,6 +242,11 @@ class _Label:
     #: "needs-methylation" each get their own treatment, because a name
     #: printed plainly is a promise that the enzyme will cut there.
     methylation: str = ""
+    #: What this label names, as :func:`_key` spells it. The shape, this
+    #: name and the leader between them all carry it, so the page can
+    #: light the three together without working out which names which.
+    #: Last, and defaulted, because callers build these positionally.
+    key: str = ""
     # -- filled in by the layout pass ---------------------------------
     angle: float = 0.0      # of the leader's tip, clockwise from the top
     side: int = 1
@@ -238,6 +259,11 @@ class _Label:
     x1: float = 0.0
     y0: float = 0.0
     y1: float = 0.0
+
+
+def _key(kind: str, index: int) -> str:
+    """Name one thing on the map: f1 a feature, s1 a site, o1 an ORF."""
+    return f"{kind}{index}"
 
 
 def _spread(wanted: list[float], pitch: float) -> list[float]:
@@ -303,6 +329,24 @@ def _orf_label(orf, ev) -> str:
     return (f"{orf.aa_length} aa, "
             f"{'forward' if orf.strand == 1 else 'reverse'} frame "
             f"{orf.frame + 1}, {confidence} confidence")
+
+
+def _primer_arrow(length: float, strand: int, st: MapStyle) -> list[tuple[float, float]]:
+    """Outline of a straight arrow centred on (0, 0), pointing 5' to 3'.
+
+    One of no known strand gets no head, rather than a direction made up.
+    """
+    half, shaft, wing = length / 2, st.primer_shaft / 2, st.primer_head / 2
+    if strand == 0:
+        return [(-half, -shaft), (half, -shaft), (half, shaft), (-half, shaft)]
+    neck = half - min(st.primer_head, length / 2)
+    points = [(-half, -shaft), (neck, -shaft), (neck, -wing), (half, 0.0),
+              (neck, wing), (neck, shaft), (-half, shaft)]
+    return [(px * strand, py) for px, py in points]
+
+
+def _polygon(points) -> str:
+    return "M " + " L ".join(f"{px:.2f} {py:.2f}" for px, py in points) + " Z"
 
 
 def assign_tracks(features: list[Feature], n: int, pad: int = 0) -> dict[int, int]:
@@ -381,11 +425,23 @@ class CircularMap:
         # bases with one already there.  Padding sends neighbours that do
         # not overlap -- the promoter, operator, RBS and tags of an
         # expression cassette -- up a staircase of rings off the molecule.
-        self.tracks = assign_tracks(record.features, self.n)
+        # Primers ride rings of their own beyond the features: they are
+        # reagents, not parts of the molecule.
+        primers = [f for f in record.features if f.style == "primer"]
+        self.tracks = assign_tracks(
+            [f for f in record.features if f.style != "primer"], self.n)
+        # Room for the length each is drawn at, not only its bases.
+        drawn = self.st.primer_min_length / (TAU * self.st.backbone_radius)
+        self.primer_rings = assign_tracks(
+            primers, self.n, pad=max(1, round(self.n * drawn / 2)))
         self.track_count = (max(self.tracks.values()) + 1) if self.tracks else 1
         #: Set while rendering a map that carries reading frames, so the
         #: canvas and the label leaders allow for the ring they ride.
         self._drawing_orfs = False
+        #: How far each piece of a cut molecule is pushed out from the
+        #: centre, set while rendering a digest. The canvas has to
+        #: allow for it or the outermost piece is clipped.
+        self._explode = 0.0
         #: How many rings deep the frames went, so the tick numbers
         #: clear the innermost one rather than the outermost.
         self._orf_depth = 0
@@ -404,6 +460,9 @@ class CircularMap:
         return (radius * math.sin(angle), -radius * math.cos(angle))
 
     def track_radius(self, feature: Feature) -> float:
+        ring = self.primer_rings.get(id(feature))
+        if ring is not None:
+            return self.feature_outer_radius + (ring + 0.75) * self.st.primer_pitch
         t = self.tracks.get(id(feature), 0)
         return self.st.backbone_radius + t * (self.st.feature_thickness + self.st.track_gap)
 
@@ -412,9 +471,11 @@ class CircularMap:
         """The edge of the drawing, which the labels are placed beyond.
 
         The reading-frame ring is inside the backbone, so it never
-        pushes this out.
+        pushes this out.  Primers, outside the features, do.
         """
-        return self.feature_outer_radius
+        rings = 1 + max(self.primer_rings.values(), default=-1)
+        return self.feature_outer_radius + self._explode + (
+            (rings + 0.25) * self.st.primer_pitch if rings else 0.0)
 
     def _arc_flags(self, start: int, end: int) -> tuple[int, int]:
         extent = (end - start) % self.n
@@ -594,6 +655,7 @@ class CircularMap:
             # put them out of reach of anyone navigating by keyboard.
             body.append(
                 f'<path class="orf" data-orf="{index}" data-lane="{lane}" '
+                f'data-hl="{_key("o", index)}" '
                 f'{_orf_facts(orf, ev, self.n)}'
                 f'tabindex="0" role="img" '
                 f'aria-label="{_esc(_orf_label(orf, ev))}" '
@@ -603,8 +665,21 @@ class CircularMap:
         body.append("</g>")
         return body
 
+    def _primer_path(self, feature: Feature) -> str:
+        """A straight arrow lying along the ring at the primer's middle."""
+        length = feature.length(self.record.seq)
+        r = self.track_radius(feature)
+        angle = self.theta(feature.start + length / 2)
+        drawn = max(self.st.primer_min_length, r * TAU * length / self.n)
+        cx, cy = self.polar(angle, r)
+        cos, sin = math.cos(angle), math.sin(angle)
+        return _polygon((cx + px * cos - py * sin, cy + px * sin + py * cos)
+                        for px, py in _primer_arrow(drawn, feature.strand, self.st))
+
     def _feature_path(self, feature: Feature) -> str:
         """An annular sector with an arrowhead at the 3' end."""
+        if id(feature) in self.primer_rings:
+            return self._primer_path(feature)
         st = self.st
         r_mid = self.track_radius(feature)
         r_out = r_mid + st.feature_thickness / 2
@@ -744,6 +819,55 @@ class CircularMap:
 
     # -- rendering ------------------------------------------------------
 
+    def _piece_spans(self, cuts: list[int] | None) -> list[tuple[int, int]]:
+        """The molecule's pieces as (start, end) in base coordinates.
+
+        Empty when nothing cuts, and empty for a single cut too: one
+        cut opens a circle without dividing it, so there is one piece
+        and nothing to pull it away from.
+        """
+        if not cuts:
+            return []
+        at = sorted({c % self.n for c in cuts})
+        if len(at) < 2:
+            return []
+        return [(at[i], at[(i + 1) % len(at)]) for i in range(len(at))]
+
+    def _explode_distance(self, pieces: int) -> float:
+        """How far to push each piece out from the centre.
+
+        Enough to read as separate, never enough to make the molecule
+        look like a different shape. Pieces move along their own
+        bisector, so two pieces separate by twice this and twenty
+        barely separate at all -- past a dozen the gaps at the cuts do
+        the work and the offset is only clutter, so it stops.
+        """
+        if pieces < 2 or pieces > 12:
+            return 0.0
+        return 7.0 if pieces <= 4 else (5.0 if pieces <= 8 else 3.5)
+
+    def _piece_shift(self, start: int, end: int) -> tuple[float, float]:
+        """The offset for the piece running from ``start`` to ``end``."""
+        extent = (end - start) % self.n or self.n
+        mid = self.theta(start) + TAU * (extent / 2) / self.n
+        return self.polar(mid, self._explode)
+
+    def _piece_wedge(self, start: int, end: int) -> str:
+        """A pie sector covering everything drawn within one piece.
+
+        Cut at the cuts themselves rather than at the drawn gap, so
+        the wedges tile the map with no seam: a feature running
+        through a cut is torn along the cut line, which is where the
+        enzyme tore it.
+        """
+        extent = (end - start) % self.n or self.n
+        r = self.outer_radius + 80.0
+        a0, a1 = self.theta(start), self.theta(end)
+        p0, p1 = self.polar(a0, r), self.polar(a1, r)
+        large = 1 if extent > self.n / 2 else 0
+        return (f"M 0 0 L {p0[0]:.2f} {p0[1]:.2f} "
+                f"A {r:.2f} {r:.2f} 0 {large} 1 {p1[0]:.2f} {p1[1]:.2f} Z")
+
     def _backbone(self, cuts: list[int] | None) -> list[str]:
         """The circle, drawn as arcs with a gap at every cut.
 
@@ -840,18 +964,39 @@ class CircularMap:
         # Set before anything reads outer_radius: the canvas and the
         # label leaders have to allow for the ring.
         self._drawing_orfs = bool(orfs)
+        # Likewise: a digest is drawn as its pieces, pulled a little
+        # apart, and the outermost of them has to fit on the canvas.
+        pieces = self._piece_spans(cuts)
+        self._explode = self._explode_distance(len(pieces))
 
         body: list[str] = []
         defs: list[str] = []
 
         # -- backbone ---------------------------------------------------
-        body.extend(self._backbone(cuts))
+        arcs = self._backbone(cuts)
+        # Exploded, the arcs travel with the features of their own
+        # piece, so they are held back and drawn in those groups.
+        if not self._explode:
+            body.extend(arcs)
 
         # -- predicted reading frames, on their ring inside -------------
         body.extend(self._orf_lanes(orfs or []))
 
         # -- selection, over the backbone and under everything else -----
-        body.append(self._selection_arc(selection))
+        # On an exploded digest it travels with the piece it lies on,
+        # or a highlighted fragment sits beside the fragment it names.
+        arc = self._selection_arc(selection)
+        if arc and self._explode and selection:
+            first, last = selection
+            extent = (last - first) % self.n or self.n
+            mid = (first + extent // 2) % self.n
+            for a_, b_ in pieces:
+                if ((mid - a_) % self.n) < ((b_ - a_) % self.n or self.n):
+                    dx, dy = self._piece_shift(a_, b_)
+                    arc = (f'<g transform="translate({dx:.2f} {dy:.2f})">'
+                           f'{arc}</g>')
+                    break
+        body.append(arc)
 
         # -- coordinate ticks, drawn inside the backbone ----------------
         if show_ticks:
@@ -915,6 +1060,11 @@ class CircularMap:
         # -- features ---------------------------------------------------
         outside: list[_Label] = []
         inline: list[str] = []
+        # Held apart from the rest of the drawing: on a cut molecule
+        # each piece gets its own copy, clipped to its own wedge and
+        # shifted out, so a feature the enzyme cut through is drawn in
+        # two halves that travel with the two pieces it ended up on.
+        features: list[str] = []
         # Index features by identity so each drawn path can name the feature
         # it came from.  An interactive viewer needs that back-reference;
         # a static SVG simply ignores the extra attribute.
@@ -928,9 +1078,15 @@ class CircularMap:
                 f"{'+' if feat.strand >= 0 else '-'} strand, "
                 f"{feat.start + 1}..{feat.end}"
             )
-            body.append(
-                f'<path class="feature" data-feature="{index}" '
-                f'data-track="{self.tracks.get(id(feat), 0)}" '
+            primer = id(feat) in self.primer_rings
+            # As a number of feature tracks, which is how the unroll reads it.
+            track = (round((self.track_radius(feat) - st.backbone_radius)
+                           / (st.feature_thickness + st.track_gap), 3)
+                     if primer else self.tracks.get(id(feat), 0))
+            features.append(
+                f'<path class="feature{" primer" if primer else ""}" '
+                f'data-feature="{index}" data-track="{track}" '
+                f'data-hl="{_key("f", index)}" '
                 f'd="{self._feature_path(feat)}" fill="{color}" '
                 f'fill-opacity="0.9" stroke="{color}" stroke-width="0.5">'
                 f"<title>{title}</title></path>"
@@ -946,9 +1102,27 @@ class CircularMap:
                         feat.display_label,
                         self.track_radius(feat),
                         feature=index,
+                        key=_key("f", index),
                     )
                 )
-        body.extend(inline)
+        if not self._explode:
+            body.extend(features)
+            body.extend(inline)
+        else:
+            for number, (first, last) in enumerate(pieces):
+                dx, dy = self._piece_shift(first, last)
+                defs.append(
+                    f'<clipPath id="cut-piece-{number}">'
+                    f'<path d="{self._piece_wedge(first, last)}"/></clipPath>')
+                body.append(
+                    f'<g class="piece" data-piece="{number}" '
+                    f'data-from="{first}" data-to="{last}" '
+                    f'transform="translate({dx:.2f} {dy:.2f})" '
+                    f'clip-path="url(#cut-piece-{number})">')
+                body.append(arcs[number])
+                body.extend(features)
+                body.extend(inline)
+                body.append("</g>")
 
         # -- cut-site and short-feature labels --------------------------
         marks = list(methylation or [])
@@ -959,8 +1133,9 @@ class CircularMap:
                    st.backbone_radius,
                    enzyme=s.name,
                    site_position=s.label_position(rec.seq),
-                   methylation=mark)
-            for s, mark in zip(sites, marks)
+                   methylation=mark,
+                   key=_key("s", number))
+            for number, (s, mark) in enumerate(zip(sites, marks))
         ]
         placed = self._place_labels(site_labels + outside)
 
@@ -969,7 +1144,8 @@ class CircularMap:
         body[leaders_at:leaders_at] = [
             f'<g class="leaders" stroke="{LEADER}" stroke-width="0.9" '
             f'fill="none" stroke-linejoin="round">',
-            *(f'<path d="{self._leader_path(lab)}"/>' for lab in live),
+            *(f'<path class="leader" data-hl="{lab.key}" '
+              f'd="{self._leader_path(lab)}"/>' for lab in live),
             "</g>",
             # A leader to a site that will not cut is dashed, so the eye
             # sorts the real sites from the dead ones before it reads a
@@ -977,17 +1153,20 @@ class CircularMap:
             f'<g class="leaders blocked-leader" stroke="{PALE}" '
             f'stroke-width="0.9" stroke-dasharray="2 2.5" fill="none" '
             f'stroke-linejoin="round">',
-            *(f'<path d="{self._leader_path(lab)}"/>' for lab in dead),
+            *(f'<path class="leader" data-hl="{lab.key}" '
+              f'd="{self._leader_path(lab)}"/>' for lab in dead),
             "</g>",
         ]
 
         for lab in placed:
             anchor = "start" if lab.side > 0 else "end"
             if lab.feature >= 0:
-                tag = f' class="feature-label" data-feature="{lab.feature}"'
+                tag = (f' class="feature-label" data-feature="{lab.feature}"'
+                       f' data-hl="{lab.key}"')
             elif lab.enzyme:
                 tag = (f' class="site-label" data-enzyme="{_esc(lab.enzyme)}"'
-                       f' data-site="{lab.site_position}"')
+                       f' data-site="{lab.site_position}"'
+                       f' data-hl="{lab.key}"')
                 if lab.methylation and lab.methylation != "cuts":
                     tag += f' data-methylation="{_esc(lab.methylation)}"'
             else:
@@ -1084,6 +1263,8 @@ class CircularMap:
         """
         st = self.st
         fraction = length / self.n
+        if id(feat) in self.primer_rings:
+            return None                 # no band to write on
         if fraction < st.inline_label_min_fraction:
             return None
         r = self.track_radius(feat)
@@ -1111,6 +1292,7 @@ class CircularMap:
         )
         return (
             f'<text class="feature-label" data-feature="{index}" '
+            f'data-hl="{_key("f", index)}" '
             f'font-size="{st.feature_font_size}" fill="{_ink_for(color)}" '
             f'dominant-baseline="middle">'
             f'<textPath href="#{path_id}" xlink:href="#{path_id}" '
@@ -1142,8 +1324,24 @@ def render_map(record: Record, style: MapStyle | None = None, **kw) -> str:
     return LinearMap(record, style).render(**kw)
 
 
+def _tick_step(scale: float, room: float = 90.0) -> int:
+    """The roundest ruler step leaving ``room`` pixels between numbers."""
+    power = 10
+    while True:
+        for step in (power, 2 * power, 5 * power):
+            if step * scale >= room:
+                return step
+        power *= 10
+
+
 class LinearMap:
-    """Render a linear record as a compact sequence-axis SVG."""
+    """Render a linear record as a compact sequence-axis SVG.
+
+    The whole molecule by default, or with ``window`` a stretch of it
+    filling the same canvas, which is how the map is zoomed.  It is laid
+    out again for the stretch, not magnified, so text keeps its size and
+    names gain room.  Close enough in, the two strands are spelled out.
+    """
 
     def __init__(self, record: Record, style: MapStyle | None = None) -> None:
         if record.seq.circular:
@@ -1154,22 +1352,46 @@ class LinearMap:
     def render(self, sites: list[Site] | None = None,
                selection: tuple[int, int] | None = None,
                methylation: list[str] | None = None,
-               orfs: list[tuple] | None = None, **_kwargs) -> str:
+               orfs: list[tuple] | None = None,
+               window: tuple[float, float] | None = None,
+               width: float = 900.0, **_kwargs) -> str:
+        """``window`` is (first base, number of bases), 0-based."""
         st = self.st
         rec = self.record
         n = len(rec.seq)
         left, right = 48.0, 48.0
-        width = 900.0
-        axis_width = width - left - right
-        scale = axis_width / n if n else 1.0
+        first, span = 0.0, float(n)
+        if window is not None and n:
+            span = min(max(float(window[1]), 1.0), float(n))
+            first = min(max(float(window[0]), 0.0), n - span)
+        scale = (width - left - right) / span if n else 1.0
+        # A row of site names too long for the axis widens the drawing
+        # instead of spilling.
+        needed = len(sites or []) * st.min_label_gap
+        if n and n * scale < needed:
+            scale = needed / n
+            width = span * scale + left + right
+        zoomed = span < n
+        lettered = scale >= st.min_base_width
+        # How far the strands reach either side of the axis line.
+        strand = 20.0 if lettered else 0.0
         row = 17.0
 
-        def x(pos: int) -> float:
-            return left + pos * scale
+        def x(pos: float) -> float:
+            return left + (pos - first) * scale
+
+        # The canvas the whole molecule would need at this scale. Everything
+        # is laid out on it, so names do not reshuffle as the window slides.
+        canvas_left, canvas_right = x(0) - left, x(n) + right
+
+        def shows(lo: float, hi: float) -> bool:
+            return hi >= -20 and lo <= width + 20
 
         def held(centre: float, half: float) -> float:
             """``centre``, moved in just enough to keep the text on the canvas."""
-            return min(max(centre, half + 4), max(width - half - 4, width / 2))
+            return min(max(centre, canvas_left + half + 4),
+                       max(canvas_right - half - 4,
+                           (canvas_left + canvas_right) / 2))
 
         # Cut-site names stand on end in one row above the axis, in order and
         # spread just far enough apart to clear each other.  Names lying flat
@@ -1185,14 +1407,10 @@ class LinearMap:
         sites = [s for s, _ in paired]
         marks = [m for _, m in paired]
         pitch = st.min_label_gap
-        # A row too long for the axis widens the drawing instead of spilling.
-        width = max(width, len(sites) * pitch + left + right)
-        axis_width = width - left - right
-        scale = axis_width / n if n else 1.0
         site_x = _spread([x(s.label_position(rec.seq)) for s in sites], pitch)
         if site_x:
             # The row fits the canvas, so sliding it back on is always enough.
-            low, high = left / 2, width - right / 2
+            low, high = canvas_left + left / 2, canvas_right - right / 2
             site_x = [max(v, low + i * pitch) for i, v in enumerate(site_x)]
             last = len(site_x) - 1
             site_x = [min(v, high - (last - i) * pitch)
@@ -1204,19 +1422,31 @@ class LinearMap:
             start, end = max(0, feature.start), min(n, feature.end)
             half = _text_width(feature.display_label, st.feature_font_size,
                                st.glyph_width_ratio) / 2
-            centre = held((x(start) + x(end)) / 2, half)
-            feature_names.append(centre)
-            # The bar's round ends reach 5 past the bases it covers.
-            feature_spans.append((min(centre - half, x(start) - 5),
-                                  max(centre + half, x(end) + 5)))
+            middle = (x(start) + x(end)) / 2
+            centre = held(middle, half)
+            # A bar running off the window keeps its name in sight. The name
+            # stays within its own bar, where it cannot meet another.
+            name_x = centre
+            lo, hi = x(start) + half, x(end) - half
+            if zoomed and lo < hi:
+                seen = (max(x(start), 0.0) + min(x(end), width)) / 2
+                name_x = min(max(seen, lo), hi)
+            feature_names.append(name_x)
+            # The bar's round ends reach 5 past the bases it covers, and a
+            # primer has a least length.
+            reach = (max(st.primer_min_length, x(end) - x(start)) / 2
+                     if feature.style == "primer"
+                     else (x(end) - x(start)) / 2 + 5)
+            feature_spans.append((min(centre - half, middle - reach),
+                                  max(centre + half, middle + reach)))
         feature_rows = _pack_rows(feature_spans)
 
         name_height = max((_text_width(s.name, st.label_font_size,
                                        st.glyph_width_ratio) for s in sites),
                           default=0.0)
         feature_tiers = (max(feature_rows) + 1) if feature_rows else 0
-        axis_y = 44.0 + name_height + (44 if sites else 24)
-        features_top = axis_y + 48
+        axis_y = 44.0 + name_height + (44 if sites else 24) + strand
+        features_top = axis_y + 48 + strand
         height = features_top + max(feature_tiers, 1) * (row + 8) + 34
         # One line under the features, to match the circular map. The
         # frame is on each arrow rather than in a lane label.
@@ -1231,11 +1461,13 @@ class LinearMap:
             f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" fill="white"/>',
             f'<text x="{width / 2:.1f}" y="28" font-size="{st.title_font_size}" '
             f'fill="{TEXT}" text-anchor="middle" font-weight="600">{_esc(rec.name)}</text>',
-            f'<line x1="{left:.1f}" y1="{axis_y:.1f}" x2="{x(n):.1f}" y2="{axis_y:.1f}" '
+            f'<line x1="{x(0):.1f}" y1="{axis_y:.1f}" x2="{x(n):.1f}" y2="{axis_y:.1f}" '
             f'stroke="{BACKBONE}" stroke-width="3"/>',
             f'<text x="{width / 2:.1f}" y="{height - 12:.1f}" font-size="12" '
             f'fill="{SUBTLE}" text-anchor="middle">'
-            f'{n:,} bp  {rec.seq.gc_fraction * 100:.1f}% GC</text>',
+            + (f'{math.floor(first) + 1:,}–{min(n, math.ceil(first + span)):,} of '
+               if zoomed else '')
+            + f'{n:,} bp  {rec.seq.gc_fraction * 100:.1f}% GC</text>',
         ]
 
         # The selection, over the axis and under everything else.  A
@@ -1248,35 +1480,88 @@ class LinearMap:
                 if start == end:
                     body.append(
                         f'<line class="selection-caret" x1="{x(start):.1f}" '
-                        f'y1="{axis_y - 8:.1f}" x2="{x(start):.1f}" '
-                        f'y2="{axis_y + 8:.1f}" stroke="{SELECTION}" '
+                        f'y1="{axis_y - 8 - strand:.1f}" x2="{x(start):.1f}" '
+                        f'y2="{axis_y + 8 + strand:.1f}" stroke="{SELECTION}" '
                         f'stroke-width="2"/>')
                 elif end > start:
                     body.append(
                         f'<rect class="selection" x="{x(start):.1f}" '
-                        f'y="{axis_y - 5:.1f}" width="{x(end) - x(start):.1f}" '
-                        f'height="10" fill="{SELECTION}" fill-opacity="0.3"/>')
-        for i in range(0, n + 1, max(1, n // 10)):
-            px = x(i)
+                        f'y="{axis_y - 5 - strand:.1f}" width="{x(end) - x(start):.1f}" '
+                        f'height="{10 + 2 * strand:.0f}" fill="{SELECTION}" fill-opacity="0.3"/>')
+        if zoomed or lettered:
+            # A number names a base, so it stands under the middle of one.
+            step = _tick_step(scale)
+            from_ = max(1, math.floor(first - left / scale))
+            to = min(n, math.ceil(first + span + right / scale))
+            ticks = [(p, x(p - 0.5)) for p in
+                     range(math.ceil(from_ / step) * step, to + 1, step)]
+            if from_ == 1:
+                ticks.insert(0, (1, x(0.5)))
+        else:
+            ticks = [(i or 1, x(i)) for i in range(0, n + 1, max(1, n // 10))]
+        for number, px in ticks:
             body.append(
                 f'<line x1="{px:.1f}" y1="{axis_y - 5:.1f}" x2="{px:.1f}" '
                 f'y2="{axis_y + 5:.1f}" stroke="{TICK}"/>'
             )
             body.append(
-                f'<text x="{px:.1f}" y="{axis_y + 20:.1f}" font-size="{st.tick_font_size}" '
-                f'fill="{TICK}" text-anchor="middle">{i or 1}</text>'
+                f'<text x="{px:.1f}" y="{axis_y + 20 + strand * 0.6:.1f}" '
+                f'font-size="{st.tick_font_size}" '
+                f'fill="{TICK}" text-anchor="middle">{number}</text>'
             )
 
-        for site, sx, mark in zip(sites, site_x, marks):
+        def glow(key: str, pieces, cut: str = "") -> None:
+            """Mark the bases ``key`` covers, unseen until it is pointed at.
+
+            Drawn here and only revealed by the page, so the band cannot
+            disagree with the letters it lies behind.  There is nothing to
+            mark until the bases are spelled out, so below that zoom this
+            draws nothing -- the shape, its name and its leader still carry
+            the key, and still light up together.
+            """
+            if not lettered:
+                return
+            bands = "".join(
+                f'<rect x="{x(a):.1f}" y="{axis_y - strand:.1f}" '
+                f'width="{(b - a) * scale:.1f}" height="{2 * strand:.0f}" '
+                f'fill="{GLOW}"/>' for a, b in pieces if b > a)
+            glows.append(f'<g class="glow" data-hl-of="{key}" '
+                         f'visibility="hidden">{bands}{cut}</g>')
+
+        # Filled in as things are drawn, and put in here, under the letters.
+        glows: list[str] = []
+        glows_at = len(body)
+
+        if lettered:
+            # Every letter is given its own x, so a base sits exactly over
+            # its coordinate whatever monospace font the reader has.
+            lo = max(0, math.floor(first - left / scale))
+            hi = min(n, math.ceil(first + span + right / scale))
+            top = rec.seq.bases[lo:hi]
+            xs = " ".join(f"{x(p + 0.5):.1f}" for p in range(lo, hi))
+            for name, letters, y, fill in (
+                    ("top", top, axis_y - 9, TEXT),
+                    ("bottom", reverse_complement(top)[::-1], axis_y + 17, SUBTLE)):
+                body.append(
+                    f'<text class="bases" data-strand="{name}" x="{xs}" y="{y:.1f}" '
+                    f'font-family="Consolas, Menlo, monospace" '
+                    f'font-size="{st.base_font_size}" fill="{fill}" '
+                    f'text-anchor="middle">{letters}</text>')
+
+        for number, (site, sx, mark) in enumerate(zip(sites, site_x, marks)):
             position = site.label_position(rec.seq)
             px = x(position)
-            foot = axis_y - 38
+            if not shows(min(px, sx), max(px, sx)):
+                continue
+            foot = axis_y - 38 - strand
+            key = _key("s", number)
             struck = _is_struck(mark)
             dash = ' stroke-dasharray="2 2.5"' if struck else ""
             body.append(
-                f'<path fill="none" stroke="{PALE if struck else LEADER}"{dash} '
+                f'<path class="leader" data-hl="{key}" fill="none" '
+                f'stroke="{PALE if struck else LEADER}"{dash} '
                 f'd="M {px:.1f} {axis_y:.1f} '
-                f'L {px:.1f} {axis_y - 9:.1f} L {sx:.1f} {foot + 8:.1f} '
+                f'L {px:.1f} {axis_y - 9 - strand:.1f} L {sx:.1f} {foot + 8:.1f} '
                 f'L {sx:.1f} {foot + 2:.1f}"/>'
             )
             extra = ' text-decoration="line-through"' if struck else ""
@@ -1289,6 +1574,17 @@ class LinearMap:
             tag = ""
             if mark and mark != "cuts":
                 tag = f' data-methylation="{_esc(mark)}"'
+            # What the enzyme recognises, which on a circle opened at the
+            # origin can be in two pieces, and the line it cuts along.
+            stop = site.start + site.enzyme.site_length
+            pieces = [(site.start, min(stop, n)), (0, stop - n)]
+            below = x(position + site.bottom_cut - site.top_cut)
+            cut = "" if struck else (
+                f'<path class="cut-line" fill="none" stroke="{CUT}" '
+                f'stroke-width="1.6" d="M {px:.1f} {axis_y - strand:.1f} '
+                f'V {axis_y:.1f} H {below:.1f} V {axis_y + strand:.1f}"/>')
+            tag += f' data-hl="{key}"'
+            glow(key, pieces, cut)
             body.append(
                 f'<text class="site-label" data-enzyme="{_esc(site.name)}" '
                 f'data-site="{position}"{tag} '
@@ -1306,12 +1602,12 @@ class LinearMap:
                                   pad=max(1, round(n * 0.004)))
             depth = max(lanes.values()) if lanes else 0
             body.append(
-                f'<line class="orf-lane" x1="{left:.1f}" y1="{orf_top:.1f}" '
+                f'<line class="orf-lane" x1="{x(0):.1f}" y1="{orf_top:.1f}" '
                 f'x2="{x(n):.1f}" y2="{orf_top:.1f}" stroke="{TICK}" '
                 f'stroke-width="0.4" stroke-dasharray="1 4" opacity="0.5"/>'
             )
             body.append(
-                f'<text x="{left - 7:.1f}" y="{orf_top:.1f}" font-size="8" '
+                f'<text x="{x(0) - 7:.1f}" y="{orf_top:.1f}" font-size="8" '
                 f'fill="{TICK}" text-anchor="end" '
                 f'dominant-baseline="middle">ORFs</text>'
             )
@@ -1320,6 +1616,8 @@ class LinearMap:
                 lane = lanes.get(id(orf), 0)
                 ly = orf_top + lane * orf_row
                 a, b = x(max(0, min(orf.start, orf.end))), x(min(n, max(orf.start, orf.end)))
+                if not shows(a, b):
+                    continue
                 head = min(6.0, max(1.0, (b - a) / 3))
                 h = st.orf_thickness / 2
                 wing = st.orf_head_width / 2
@@ -1337,9 +1635,12 @@ class LinearMap:
                          f'L {a + head:.1f} {ly + wing:.1f} '
                          f'L {a + head:.1f} {ly + h:.1f} '
                          f'L {b:.1f} {ly + h:.1f} Z')
+                key = _key("o", index)
+                glow(key, [(max(0, min(orf.start, orf.end)),
+                            min(n, max(orf.start, orf.end)))])
                 body.append(
                     f'<path class="orf" data-orf="{index}" data-lane="{lane}" '
-                    f'{_orf_facts(orf, ev, n)}'
+                    f'data-hl="{key}" {_orf_facts(orf, ev, n)}'
                     f'tabindex="0" role="img" '
                     f'aria-label="{_esc(_orf_label(orf, ev))}" '
                     f'd="{d}" '
@@ -1352,21 +1653,40 @@ class LinearMap:
         for index, feature in enumerate(rec.features):
             y = features_top + feature_rows[index] * (row + 8)
             start, end = max(0, feature.start), min(n, feature.end)
+            if not shows(*feature_spans[index]):
+                continue
             color, _ = feature_colors(feature)
+            # Round ends reach past the bases covered, which is a lie once
+            # the bases are there to be counted.
+            cap = "butt" if lettered else "round"
+            tag = f' data-hl="{_key("f", index)}"'
+            glow(_key("f", index), [(start, end)])
+            if feature.style == "primer":
+                middle = (x(start) + x(end)) / 2
+                drawn = max(st.primer_min_length, x(end) - x(start))
+                outline = _polygon(
+                    (middle + px, y + py) for px, py in
+                    _primer_arrow(drawn, feature.strand, st))
+                body.append(
+                    f'<path class="feature primer" data-feature="{index}"{tag} '
+                    f'd="{outline}" fill="{color}"/>')
+            else:
+                body.append(
+                    f'<line class="feature" data-feature="{index}"{tag} '
+                    f'x1="{x(start):.1f}" y1="{y:.1f}" x2="{x(end):.1f}" y2="{y:.1f}" '
+                    f'stroke="{color}" stroke-width="10" stroke-linecap="{cap}"/>'
+                )
             body.append(
-                f'<line class="feature" data-feature="{index}" '
-                f'x1="{x(start):.1f}" y1="{y:.1f}" x2="{x(end):.1f}" y2="{y:.1f}" '
-                f'stroke="{color}" stroke-width="10" stroke-linecap="round"/>'
-            )
-            body.append(
-                f'<text class="feature-label" data-feature="{index}" '
+                f'<text class="feature-label" data-feature="{index}"{tag} '
                 f'x="{feature_names[index]:.1f}" y="{y - 10:.1f}" '
                 f'font-size="{st.feature_font_size}" fill="{TEXT}" text-anchor="middle">'
                 f'{_esc(feature.display_label)}</text>'
             )
+        body[glows_at:glows_at] = glows
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" '
             f'height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" '
+            f'data-first="{first:.3f}" data-scale="{scale:.6f}" '
             f'font-family="{st.font_family}">'
             + "".join(body)
             + "</svg>"

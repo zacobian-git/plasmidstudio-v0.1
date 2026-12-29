@@ -10,6 +10,10 @@ rebase_data/check_state.json
 rebase_data/validation.log
 rebase_data/*.part
 
+# The recent-constructs list: one machine's own history, and copies of
+# whatever was opened on it. Never someone else's business.
+user_data/
+
 # Build output
 build/
 dist/

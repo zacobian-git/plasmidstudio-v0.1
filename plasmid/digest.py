@@ -231,12 +231,13 @@ def digest(
     return frags
 
 
-def gel_bands(fragments: Sequence[Fragment]) -> list[tuple[int, int]]:
-    """Collapse fragments into gel bands: (size, how many co-migrate).
+def gel_band_groups(fragments: Sequence[Fragment]) -> list[list[int]]:
+    """Group fragment lengths into the bands a gel would show.
 
-    Fragments within 2% of each other are reported as one band, because that
-    is roughly what an agarose gel can resolve -- a report claiming two
-    distinguishable bands at 1000 and 1010 bp would mislead.
+    Fragments within 2% of each other run as one band, because that is
+    roughly what an agarose gel can resolve.  Returns the lengths in each
+    band, largest band first, so a caller that has to point back at the
+    fragments -- a table row lighting up its band -- can.
     """
     sizes = sorted((f.length for f in fragments), reverse=True)
     bands: list[list[int]] = []
@@ -245,4 +246,15 @@ def gel_bands(fragments: Sequence[Fragment]) -> list[tuple[int, int]]:
             bands[-1].append(size)
         else:
             bands.append([size])
-    return [(round(sum(g) / len(g)), len(g)) for g in bands]
+    return bands
+
+
+def gel_bands(fragments: Sequence[Fragment]) -> list[tuple[int, int]]:
+    """Collapse fragments into gel bands: (size, how many co-migrate).
+
+    Fragments within 2% of each other are reported as one band, because that
+    is roughly what an agarose gel can resolve -- a report claiming two
+    distinguishable bands at 1000 and 1010 bp would mislead.
+    """
+    return [(round(sum(g) / len(g)), len(g))
+            for g in gel_band_groups(fragments)]

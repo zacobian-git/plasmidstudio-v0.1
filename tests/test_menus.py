@@ -1,0 +1,101 @@
+"""The menu bar and the guide.
+
+The Action menu is where everything that works on the open molecule
+lives; Tools is empty on purpose, kept for tools that work on sequence in
+general. Neither fact is visible from Python, and both are the sort of
+thing a later edit undoes without noticing, so they are asserted here.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "app" / "static"
+HTML = (STATIC / "index.html").read_text(encoding="utf-8")
+JS = (STATIC / "app.js").read_text(encoding="utf-8")
+
+
+def menu(title: str) -> str:
+    """The markup of one menu of the bar, by the name on its button."""
+    found = re.search(
+        rf'<div class="menu">\s*<button class="menu-title"[^>]*>{title}</button>'
+        r'(.*?)</div>', HTML, re.S)
+    assert found, f"no {title} menu"
+    return found[1]
+
+
+class TestTheMenuBar(unittest.TestCase):
+
+    def test_the_bar_reads_left_to_right_as_expected(self):
+        titles = re.findall(r'class="menu-title"[^>]*>([^<]+)</button>', HTML)
+        self.assertEqual(
+            titles,
+            ["File", "Edit", "View", "Action", "Tools", "Help", "About"])
+
+    def test_every_tool_opens_from_the_action_menu(self):
+        """A pane whose way in moved out of a menu is a pane nobody finds."""
+        panes = set(re.findall(
+            r'<section class="tool-pane" data-tool="(\w+)"', HTML))
+        action = set(re.findall(r'data-tool="(\w+)"', menu("Action")))
+        self.assertEqual(panes, action)
+        # And the windows that are not panes.
+        for item in ("open-dd", "open-dd-alias", "open-rc"):
+            self.assertIn(item, menu("Action"))
+
+    def test_the_tools_menu_is_empty_and_says_why(self):
+        """Empty for now: BLAST, alignment and the like go here. An empty
+        menu that explains itself is a promise; a silent one is a bug."""
+        tools = menu("Tools")
+        self.assertNotIn("<button", tools)
+        self.assertIn("menu-note", tools)
+        self.assertIn("Action", tools)       # it points at where things went
+
+    def test_the_help_menu_offers_the_guide_the_keys_and_the_version(self):
+        help_menu = menu("Help")
+        for item in ("mi-help-guide", "mi-help-keys", "mi-help-about"):
+            with self.subTest(item=item):
+                self.assertIn(f'id="{item}"', help_menu)
+                self.assertIn(f"$('{item}')", JS)
+
+
+class TestTheGuide(unittest.TestCase):
+
+    def topics(self) -> list[str]:
+        return re.findall(r'<section class="help-topic" id="(help-[\w-]+)"', HTML)
+
+    def test_every_entry_in_the_list_leads_somewhere(self):
+        listed = re.findall(r'class="help-link" data-topic="(help-[\w-]+)"', HTML)
+        self.assertEqual(listed, self.topics())
+        self.assertGreaterEqual(len(listed), 10)
+
+    def test_every_topic_is_titled(self):
+        for section in re.findall(
+                r'<section class="help-topic".*?</section>', HTML, re.S):
+            self.assertRegex(section, r"<h2>[^<]+</h2>")
+
+    def test_the_menu_can_reach_the_shortcuts_directly(self):
+        """Help -> Keyboard shortcuts names a topic that exists."""
+        wanted = re.search(r"openHelp\('(help-[\w-]+)'\)", JS)[1]
+        self.assertIn(wanted, self.topics())
+
+    def test_the_guide_is_in_the_page_not_fetched(self):
+        """It has to match the version you are running, and a help page
+        that can fail to load is one you cannot trust."""
+        self.assertNotIn("help.html", JS)
+        self.assertIn('id="ws-help"', HTML)
+
+    def test_the_shortcuts_listed_are_the_shortcuts_wired(self):
+        """A guide that teaches a key the program does not answer to is
+        worse than no guide."""
+        table = re.search(r'<table class="help-keys">(.*?)</table>', HTML, re.S)[1]
+        taught = set(re.findall(r"<kbd>Ctrl (\w)</kbd>", table))
+        body = re.search(r"const actions = \{(.*?)\n    \};", JS, re.S)[1]
+        wired = set(re.findall(r"^\s*(\w):", body, re.M))
+        self.assertEqual({k.lower() for k in taught}, wired)
+
+
+if __name__ == "__main__":
+    unittest.main()

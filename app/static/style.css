@@ -16,6 +16,9 @@
   --warn-border: #e8c87a;
   --warn-text:   #6b4e12;
   --danger:      #a63d3d;
+  /* What the pointer is on. Not --danger: nothing is wrong, and the two
+     are told apart by where they appear, so they need not match. */
+  --hot:         #c0392b;
   --radius:      8px;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -257,9 +260,84 @@ html, body {
    and the map letterboxes inside a too-tall box. */
 .map-holder svg { width: auto; height: auto; max-width: 100%; max-height: 100%; }
 
+/* Zoomed in, the circle outgrows its holder. Centring would push its top
+   and left edges out of the reach of the scrollbars; auto margins centre
+   it only while there is room to. */
+.map-holder.zoomed { align-items: flex-start; justify-content: flex-start; }
+.map-holder.zoomed svg {
+  flex: none; margin: auto; max-width: none; max-height: none;
+}
+/* The linear map is drawn at the size it is shown: a tall one scrolls
+   rather than shrinking its letters. */
+.map-holder.windowed { align-items: flex-start; }
+.map-holder.windowed svg {
+  flex: none; margin: auto 0; max-height: none; cursor: grab;
+}
+.map-holder.panning, .map-holder.panning svg, .map-holder.panning svg * {
+  cursor: grabbing;
+}
+.map-holder .bases, .map-holder .glow { pointer-events: none; }
+.map-holder .glow.lit { visibility: visible; }
+
+/* Pointing at anything on a map names it in red: the shape, the name,
+   and the leader tying them together, all at once. On a map with thirty
+   leaders fanning out, which name belongs to which arc is otherwise a
+   thing you trace with a finger.
+
+   The stroke is painted under the fill, so a shape keeps its own colour
+   and gains a red boundary rather than being painted over. Nothing here
+   changes a stroke a pointer has to hit: a target that shrinks when you
+   reach it flickers between hovered and not. */
+/* The reading frames are left out: their stroke is nine pixels of hit
+   area around a three-pixel ring, so red there is a blot rather than an
+   outline, and they already answer a hover with their card. */
+.map-holder .feature.lit,
+.map-holder .leader.lit { stroke: var(--hot); paint-order: stroke; }
+/* An arc's boundary is drawn hairline-thin; the primer's wide stroke is
+   its hit area and stays the width it was. */
+.map-holder path.feature.lit:not(.primer) { stroke-width: 2.5; }
+.map-holder text.lit { fill: var(--hot); }
+/* A primer is a thin thing to aim at: widen what the pointer hits. The
+   width never changes with state -- a target that shrinks when the
+   pointer arrives flickers between hovered and not -- so it is also what
+   draws the red boundary below, and is kept narrow enough that the
+   boundary hugs the arrow instead of swallowing it. */
+.map-holder .primer {
+  stroke: transparent; stroke-width: 5; pointer-events: all;
+}
+
+.map-scroll { flex: none; overflow-x: scroll; overflow-y: hidden; margin: 0 12px 6px; }
+.map-scroll > div { height: 1px; }
+.map-holder[hidden] + .map-scroll { display: none; }
+
+.zoom-tools {
+  display: flex; align-items: center; flex: none;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); overflow: hidden;
+}
+.zoom-tools button {
+  font: inherit; font-size: 12px; line-height: 1; color: var(--text);
+  height: 24px; padding: 0 6px; border: 0; background: none; cursor: pointer;
+}
+.zoom-tools .zoom-btn { width: 26px; font-size: 16px; }
+.zoom-tools .zoom-level {
+  min-width: 64px; font-size: 11px; font-variant-numeric: tabular-nums;
+  border: solid var(--border); border-width: 0 1px;
+}
+.zoom-tools button:hover:not(:disabled) { background: var(--accent-soft); }
+.zoom-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.zoom-tools button:disabled { opacity: .45; cursor: default; }
+
 .map-holder .feature { cursor: pointer; transition: fill-opacity .12s; }
 .map-holder .feature:hover { fill-opacity: 1; }
-.map-holder .feature.selected { stroke: #111; stroke-width: 2px; }
+/* An arc is outlined to show it is selected. A linear feature is drawn
+   as a line, where the stroke is the bar itself rather than its edge, so
+   outlining it there replaced the bar with a thin black one. The span is
+   already marked on the axis above, which is where a reader looks. */
+.map-holder path.feature.selected { stroke: #111; stroke-width: 2px; }
+/* Later than .selected, so pointing at the selected feature still
+   answers; it goes back to black when the pointer leaves. */
+.map-holder path.feature.selected.lit { stroke: var(--hot); }
 
 .empty { text-align: center; color: var(--muted); }
 .empty p { margin: 4px 0; }
@@ -485,6 +563,7 @@ table.data td.num { text-align: right; }
 .primer-pair .meta { color: var(--muted); font-size: 10.5px; margin-top: 1px; }
 .primer-pair .warn { color: var(--warn-text); font-size: 10.5px; margin-top: 2px; }
 .primer-pair .row + .row { margin-top: 5px; }
+.primer-pair [data-keep-primers] { margin-top: 6px; }
 
 /* ── editing ──────────────────────────────────────────────────── */
 
@@ -739,6 +818,66 @@ button.diff.trace-link:hover { color: var(--accent); border-bottom-color: var(--
 .primer-pair .warn { margin-top: 6px; }
 .primer-pair .warn .edit-notes { margin: 4px 0 0; }
 
+/* ── the guide ────────────────────────────────────────────────── */
+
+/* Two columns: the topics, which stay put, and the reading, which
+   scrolls. One scroller, not two, or the list slides away as you read. */
+/* Named by both classes wherever .ws-body, .ws-controls or .ws-main
+   says otherwise: those come later in this file, and a single class
+   cannot outrank them from here.
+
+   align-items: stretch, against .ws-body's start: without it the two
+   columns are only as tall as their content, the guide has no height to
+   overflow, and nothing scrolls. */
+.ws-body.ws-help {
+  grid-template-columns: 230px minmax(0, 1fr);
+  overflow: hidden; align-items: stretch;
+}
+.ws-help > .help-nav, .ws-help > .help-main { min-height: 0; }
+.ws-controls.help-nav { align-content: start; overflow-y: auto; }
+.help-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.help-link {
+  width: 100%; text-align: left; font: inherit; font-size: 12px;
+  color: var(--text); background: none; border: 0; border-radius: 6px;
+  padding: 6px 9px; cursor: pointer;
+}
+.help-link:hover { background: var(--accent-soft); }
+.help-link.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.help-link:focus-visible { outline: 2px solid var(--accent); }
+
+.ws-main.help-main {
+  display: block; overflow-y: auto; max-width: 760px;
+  padding-right: 8px; scroll-behavior: smooth;
+  /* Room under the last topic, so every topic can reach the top of the
+     page. Without it the final few cannot be scrolled to, and the list
+     keeps pointing at whatever is above them. */
+  padding-bottom: 60vh;
+}
+.help-main:focus { outline: none; }
+.help-topic { margin: 0 0 26px; }
+.help-topic h2 {
+  font-size: 15px; margin: 0 0 8px;
+  padding-bottom: 5px; border-bottom: 1px solid var(--border);
+}
+.help-topic p, .help-topic li { font-size: 12.5px; line-height: 1.65; }
+.help-topic p { margin: 0 0 9px; }
+.help-topic ul { margin: 0 0 9px; padding-left: 18px; }
+.help-topic li { margin-bottom: 4px; }
+.help-topic code {
+  font-family: var(--mono); font-size: 11.5px;
+  background: var(--surface); padding: 1px 4px; border-radius: 4px;
+}
+.help-keys { border-collapse: collapse; margin: 0 0 9px; font-size: 12.5px; }
+.help-keys td { padding: 3px 14px 3px 0; vertical-align: baseline; }
+.help-keys td:first-child { white-space: nowrap; }
+
+/* A menu that is empty on purpose says so in prose, which is not a
+   thing you can click. */
+.menu-note {
+  max-width: 260px; padding: 7px 12px;
+  font-size: 11.5px; line-height: 1.5; color: var(--muted);
+}
+
 /* ── collapsible panel sections ───────────────────────────────── */
 
 /* <details> rather than a toggle of our own: keyboard accessible for
@@ -928,6 +1067,85 @@ details.section > summary:focus-visible {
 .sc-title { font-weight: 600; font-size: 14px; }
 .sc-sub { color: var(--muted); font-size: 12px; }
 .sc-sub code { font-size: 11px; }
+
+/* ── the recent list ─────────────────────────────────────────────
+ *
+ * Under the two cards, not beside them: the cards are the two ways
+ * in, and this is a shortcut past them. Hidden entirely when empty,
+ * because a "Recent" heading over nothing is a promise unkept.
+ */
+.recent-block {
+  /* The same width as the two cards above it, so the screen is one
+     column and not a column with something tucked under it. */
+  margin: 26px 0 0;
+  width: 100%;
+  text-align: left;
+}
+.recent-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.recent-head h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.recent-list { margin: 0; padding: 0; list-style: none; }
+.recent-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-radius: 8px;
+}
+.recent-row + .recent-row { margin-top: 2px; }
+.recent-row:hover { background: var(--surface-2); }
+.recent-open {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.recent-name {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-open:hover .recent-name { color: var(--accent); }
+.recent-about { font-size: 11.5px; color: var(--muted); }
+.recent-drop {
+  flex: 0 0 auto;
+  width: 28px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  /* Shown only on the row it would act on: ten crosses down the side
+     of a list read as a list of things to delete. */
+  opacity: 0;
+  transition: opacity .12s ease, color .12s ease;
+}
+.recent-row:hover .recent-drop, .recent-drop:focus-visible { opacity: 1; }
+.recent-drop:hover { color: var(--hot); }
+.recent-foot { margin: 10px 0 0; font-size: 11.5px; }
 
 .start-foot { margin: 22px 0 0; color: var(--muted); font-size: 13px; }
 
@@ -1401,11 +1619,178 @@ body.in-workspace { overflow: hidden; }
   color: var(--muted);
 }
 
-.ws-controls { display: grid; gap: 14px; }
-.ws-field { display: grid; gap: 5px; font-size: 12.5px; }
-.ws-field > span { color: var(--muted); }
+.ws-controls { display: grid; gap: 14px; min-width: 0; }
+/* A grid item will not shrink below its content unless told to, and
+   a dropdown's content is its longest option -- "pKSAS-IgG1-HC —
+   5,500 bp circular" pushed the whole column past its edge. */
+.ws-field { display: grid; gap: 5px; font-size: 12.5px; min-width: 0; }
+.ws-field select, .ws-field input { min-width: 0; max-width: 100%; }
+.ws-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
 .ws-field select[size] { font-family: var(--mono); font-size: 12.5px; }
 .ws-field option.unsold { color: var(--muted); }
+
+/* ── the dropdowns ────────────────────────────────────────────────
+ *
+ * A plain select is the browser's, and next to the rest of this
+ * window it reads as something pasted in. Only the single-choice
+ * ones are restyled: a list box with a size needs its own scrolling
+ * and its own arrows, and taking those away breaks it.
+ */
+.ws-field select:not([size]):not([multiple]),
+.ws-ladder select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  padding: 8px 30px 8px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background-color: var(--surface);
+  /* The chevron, drawn rather than fetched: one file fewer, and it
+     stays the right colour because it is written into the rule. */
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath d='M1 1.4 5 5.4 9 1.4' fill='none' stroke='%236b7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  /* Long molecule names are cut off by the box otherwise, mid-letter
+     and with nothing to say they were. */
+  text-overflow: ellipsis;
+  transition: border-color .13s ease, box-shadow .13s ease,
+              background-color .13s ease;
+}
+.ws-field select:not([size]):not([multiple]):hover,
+.ws-ladder select:hover { border-color: var(--accent); }
+.ws-field select:not([size]):not([multiple]):focus-visible,
+.ws-ladder select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.ws-field select:disabled, .ws-ladder select:disabled {
+  background-color: var(--surface-2);
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ── the enzyme combobox ──────────────────────────────────────────
+ *
+ * A dropdown you can type into. The matches drop down under the box,
+ * which is the whole point: a search box over a shut <select> filters
+ * a list nobody can see, and reads as a search that does nothing.
+ */
+.combo { position: relative; }
+.combo-input {
+  width: 100%;
+  padding: 8px 30px 8px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath d='M1 1.4 5 5.4 9 1.4' fill='none' stroke='%236b7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  text-overflow: ellipsis;
+  transition: border-color .13s ease, box-shadow .13s ease,
+              background-color .13s ease;
+}
+.combo-input:hover:not(:disabled) { border-color: var(--accent); }
+.combo-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.combo-input:disabled {
+  background-color: var(--surface-2);
+  color: var(--muted);
+  cursor: default;
+}
+.combo-input::placeholder { color: var(--muted); }
+
+.combo-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0; right: 0;
+  max-height: 248px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .14);
+}
+.combo-option {
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.combo-option.is-active { background: var(--accent-soft); }
+.combo-option.unsold { color: var(--muted); }
+/* Already chosen in the other picker: shown rather than dropped,
+   because a name that vanishes from a list is a question. */
+.combo-option.is-taken { color: var(--muted); cursor: default; }
+.combo-option.is-taken.is-active { background: none; }
+.combo-none { color: var(--muted); }
+.combo-empty {
+  padding: 7px 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The search box above each one, so the pair reads as one control. */
+.ws-field input[type="search"] {
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition: border-color .13s ease, box-shadow .13s ease;
+}
+.ws-field input[type="search"]:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.ws-field input[type="search"]:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* ── single or double ─────────────────────────────────────────────
+ *
+ * The switch sits between the two pickers, where the question it
+ * answers is. Switched off, the second picker stays in place and
+ * greys out: hiding it would move everything under it each time the
+ * switch is touched, and leave nothing to say what the switch turns
+ * on.
+ */
+.ws-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -4px 0 -2px;
+  padding: 7px 4px 7px 2px;
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+}
+.ws-mode .switch { font-size: 11.5px; }
+.ws-field.is-off > span { opacity: .55; }
 
 .ws-map { display: flex; justify-content: center; }
 .ws-map svg { max-width: 100%; height: auto; }
@@ -1415,8 +1800,36 @@ body.in-workspace { overflow: hidden; }
 .ws-ladder select { flex: 1 1 auto; }
 
 .ws-frags .frag-row { cursor: pointer; }
+.ws-frags .frag-row td { transition: background .12s ease; }
 .ws-frags .frag-row:hover td { background: var(--surface-2); }
 .ws-frags .frag-row.picked td { background: var(--accent-soft); }
+
+/* How much of the molecule a fragment is, as a thing you can see:
+   on a gel the big band is the plasmid and the small ones are the
+   insert, and a column of numbers makes you work that out. */
+.ws-frags .frag-share { width: 92px; }
+.frag-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: .55;
+  min-width: 2px;
+}
+.frag-row.picked .frag-bar, .frag-row:hover .frag-bar { opacity: .9; }
+
+/* The line above the table: what the digest came to, before the
+   fifteen rows of it. */
+.ws-digest-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+.ws-digest-summary b { font-weight: 600; }
+.ws-digest-summary span { color: var(--muted); }
+.ws-digest-summary span b { color: var(--text); }
 
 /* ── the gel ─────────────────────────────────────────────────────── */
 
@@ -1434,6 +1847,15 @@ body.in-workspace { overflow: hidden; }
 .wsg-band.marker { fill: var(--muted); opacity: .55; }
 .wsg-band.sample { fill: var(--accent); }
 .wsg-band.sample.lit { fill: var(--danger); height: 5px; }
+/* Two fragments running as one band: drawn heavier, because that is
+   what the gel shows and what the count beside it says. */
+.wsg-band.sample.double { height: 5px; }
+
+/* From a band to its size, where crowding pushed the two apart. */
+.wsg-tie { stroke: var(--line); stroke-width: .6; fill: none; }
+
+/* Already chosen in the other dropdown. */
+#ws-enz1 option:disabled, #ws-enz2 option:disabled { color: var(--muted); }
 .wsg-size { font-size: 8.5px; fill: var(--text); font-family: var(--mono); }
 .wsg-rung { font-size: 8px; fill: var(--muted); font-family: var(--mono); }
 
@@ -1471,6 +1893,24 @@ body.in-workspace { overflow: hidden; }
 /* Cloning shows two maps' worth of detail, so its right column is
    wider than the digest workspace's. */
 #ws-rc { grid-template-columns: 260px minmax(0, 1fr) 420px; }
+/* The gel and the buffer chart both read across: 300px made the
+   chart wrap its own verdicts and squeezed the gel into a column
+   narrower than its labels. */
+#ws-dd { grid-template-columns: 236px minmax(0, 1fr) 372px; }
+@media (max-width: 1180px) {
+  /* Controls over the work rather than beside it; the map and the
+     gel keep the width, which is the part that cannot shrink. */
+  #ws-dd { grid-template-columns: minmax(0, 1fr) 340px; }
+  #ws-dd > .ws-controls {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: end;
+  }
+  #ws-dd > .ws-controls > .hint { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  #ws-dd { grid-template-columns: minmax(0, 1fr); }
+}
 
 .rc-chosen { font-size: 12px; font-family: var(--mono); color: var(--accent); }
 .rc-chosen.empty { color: var(--muted); font-family: var(--sans); }

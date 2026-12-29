@@ -21,6 +21,7 @@ import base64
 import binascii
 from dataclasses import dataclass, field
 import json
+import math
 import mimetypes
 import threading
 import webbrowser
@@ -42,6 +43,7 @@ from plasmid import (
 )
 
 from . import api
+from . import recents
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
@@ -307,6 +309,18 @@ def _selection_from(query) -> tuple[int, int] | None:
         return None
 
 
+def _window_from(query) -> dict:
+    """The stretch of a zoomed linear map, or nothing for the whole of it."""
+    try:
+        first, span, width = (float(query[k][0])
+                              for k in ("win_first", "win_span", "win_width"))
+    except (KeyError, ValueError):
+        return {}
+    if not all(map(math.isfinite, (first, span, width))):
+        return {}
+    return {"window": (first, span), "width": min(max(width, 300.0), 8000.0)}
+
+
 def _dna_source(query) -> str | None:
     """Which provenance the DNA has, for working out methylation.
 
@@ -434,6 +448,7 @@ class Handler(BaseHTTPRequestHandler):
                     dna_source=_dna_source(query),
                     show_orfs=query.get("orfs", ["0"])[0] == "1",
                     orf_confidence=query.get("orf_conf", ["medium"])[0],
+                    **_window_from(query),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
             if route == "/api/trace.svg":
@@ -597,7 +612,11 @@ class Handler(BaseHTTPRequestHandler):
                 record = _demo_record()
                 key = SESSION.set(record, "demo")
                 SESSION.bind(key)
+                recents.remember(record, "Demo plasmid", "demo")
                 return self._json(_opened(record, key))
+            if route == "/api/recent":
+                return self._json({"recent": recents.recent(
+                    int(query.get("limit", [str(recents.SHOWN)])[0]))})
         except LookupError as exc:
             return self._error(str(exc), HTTPStatus.NOT_FOUND)
         except (ValueError, IndexError, KeyError) as exc:
@@ -623,8 +642,10 @@ class Handler(BaseHTTPRequestHandler):
                     int(payload.get("index", 0)),
                     None if circular is None else bool(circular),
                 )
-                key = SESSION.set(record, payload.get("name") or record.seq.name)
+                name = payload.get("name") or record.seq.name
+                key = SESSION.set(record, name)
                 SESSION.bind(key)
+                recents.remember(record, name, "paste")
                 return self._json(_opened(record, key))
             if route == "/api/open":
                 raw = self._read_body().decode("utf-8", errors="replace")
@@ -660,7 +681,29 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(f"could not read that file: {exc}")
                 key = SESSION.set(record, name)
                 SESSION.bind(key)
+                # A path only if the caller knew one. A browser does not
+                # tell a page where a file came from, so this is empty
+                # for every open made by clicking one.
+                recents.remember(record, name, "file",
+                                 str(payload.get("path") or ""))
                 return self._json(_opened(record, key))
+            if route == "/api/recent/open":
+                payload = json.loads(
+                    self._read_body().decode("utf-8", errors="replace") or "{}")
+                record, name = recents.reopen(int(payload.get("id", 0)))
+                key = SESSION.set(record, name)
+                SESSION.bind(key)
+                # Re-stamped, so reopening from the list moves it to the
+                # top of the list, which is where it now belongs.
+                recents.remember(record, name, "recent")
+                return self._json(_opened(record, key))
+            if route == "/api/recent/forget":
+                payload = json.loads(
+                    self._read_body().decode("utf-8", errors="replace") or "{}")
+                gone = (recents.clear() if payload.get("all")
+                        else recents.forget(int(payload.get("id", 0))))
+                return self._json({"forgotten": gone,
+                                   "recent": recents.recent()})
             if route == "/api/close":
                 # Read even though nothing in it matters: replying over an
                 # unread body makes Windows reset the connection, and the
@@ -722,6 +765,15 @@ class Handler(BaseHTTPRequestHandler):
                     both_strands=bool(payload.get("both_strands", True)),
                 )
                 SESSION.touch()
+                return self._json(answer)
+
+            if route == "/api/primers/keep":
+                raw = self._read_body().decode("utf-8", errors="replace") or "{}"
+                payload = json.loads(raw)
+                answer = api.keep_primers_json(SESSION.require(), *(
+                    int(payload[k]) for k in ("start", "end", "limit", "index")))
+                if answer["added"]:
+                    SESSION.touch()
                 return self._json(answer)
 
             if route == "/api/validate":

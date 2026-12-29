@@ -155,6 +155,27 @@ plasmid. Renumbering is a different operation and is not what dragging
 the map does. Drag the map or roll the
 mouse wheel over it; the name in the middle stays upright.
 
+Both maps zoom, from the buttons above them, with Ctrl + wheel, or with
+`+`, `-` and `0`; dragging a zoomed map moves it. The circle is magnified.
+The linear map is drawn again for a shorter stretch, so its names keep
+their size, and close in it spells out both strands base by base. There,
+pointing at a feature, primer, ORF or enzyme lights up the bases it covers,
+and for an enzyme the line it cuts along.
+
+**One key per thing on the map.** Pointing at anything names it in red: the
+shape, its name, and the leader tying the two together, on either map and at
+any zoom. The renderer gives a shape, its label, its leader and its band of
+bases one key and the page lights them together, rather than working out in
+the browser what covers what -- which is how a highlight comes to disagree
+with the map under it. A shape keeps its own colour and gains a red
+boundary; nothing changes a stroke the pointer has to hit, because a target
+that shrinks when you reach it flickers between hovered and not. The reading
+frames are left out of the red: they answer a hover with their card already.
+
+Primers are straight blue arrows pointing 5' to 3'. Primer design can put
+a pair on the map, where it becomes two `primer_bind` features. A primer too
+short to see is drawn longer than it is, about its true middle.
+
 **The unroll is a skeleton, not a second renderer.** Moving between the
 circular and linear views draws, for about half a second in the browser,
 a backbone and one coloured band per feature and nothing else -- no
@@ -207,6 +228,7 @@ plasmid/
 app/
   server.py     Local HTTP server, loopback only, stdlib only
   api.py        JSON views over the engine
+  recents.py    The last ten constructs opened, in a small SQLite file
   static/       index.html, app.js, style.css
 tools/
   validate_enzymes.py   Check the enzyme table against a REBASE download
@@ -272,8 +294,18 @@ across the origin; kept only when you ask, and marked as predictions).
 |---|---|
 | **File** | open, demo, export GenBank or FASTA, check clones, close |
 | **Edit** | copy the sequence, its reverse complement, or the selected feature; auto-annotate; undo; renumber from a position; flip the molecule |
-| **View** | circular / linear / sequence, turn the map, and whether each side panel is shown |
+| **View** | circular / linear / sequence, zoom in and out, turn the map, and whether each side panel is shown |
+| **Action** | everything that works on the molecule you have open: digests, cloning, primers, PCR, mutagenesis, ORFs, editing, clone check |
+| **Tools** | empty, and kept for tools that work on sequence in general rather than on this molecule |
+| **Help** | the built-in guide, the keyboard shortcuts, the version |
 | **About** | version, provenance of the enzyme table, what is open |
+
+The guide is markup in `index.html` rather than a page fetched from
+anywhere: it has to match the version you are running, and a help page
+that can fail to load is one you cannot trust. Its topic list follows your
+reading. A test asserts that every keyboard shortcut it teaches is one the
+program answers to, because a guide that is wrong about the keys is worse
+than no guide.
 
 `Ctrl O` open · `Ctrl S` export · `Ctrl Z` undo · `Ctrl 1/2/3` switch view · `Esc` close
 a menu.
@@ -449,7 +481,8 @@ for DNA restriction and modification. http://rebase.neb.com
 
 ## Getting a sequence in
 
-Three ways, and the start screen offers the first two:
+Three ways, and the start screen offers the first two — with, underneath
+them, the last ten constructs you opened:
 
 **Open a file.** GenBank, FASTA, or SnapGene `.dna`. The format is decided
 by what the file holds, not by its extension.
@@ -481,6 +514,52 @@ under the right name:
 anything of your own.
 
 ---
+
+### Recent constructs
+
+The start screen used to offer two things to do and no memory of having
+been used before, which asks you to go and find, in a folder, the thing
+you had open an hour ago. It now lists the last ten constructs opened,
+newest first, with size, topology, feature count and when you had it
+open. Clicking one opens it. The `×` on a row forgets that one;
+**Clear** forgets the lot.
+
+**It stores a copy, not a path.** This is the part worth explaining,
+because "store the path" is the obvious design and it does not work. A
+browser hands a page the bytes of a file and its name, and withholds the
+path on purpose — no amount of asking the page changes that, so for a
+file picked or dragged in there is no path to keep. A list of names that
+cannot reopen anything is a list you read once and never click again.
+What is kept is the record itself, written back out as GenBank, which
+also means a pasted sequence — which never had a file at all — sits in
+the list beside the ones that did. A `path` is stored when the opening
+knew one, which today means a caller that sent one, and it is shown as
+the row's tooltip when it is there.
+
+Reopening reads the copy rather than the file, so tidying a folder does
+not break the list. The trade is that an entry is the construct as it
+was when you opened it; edit the file elsewhere and the entry is the old
+one until you open the file again, at which point it replaces it.
+
+**SQLite, from the standard library**, so this still installs nothing.
+The alternative — a JSON file rewritten on every open — is how a list
+loses all ten entries to one interrupted write. It is one file,
+`user_data/recents.sqlite3`, it is in `.gitignore`, thirty entries are
+kept so that clearing one reveals the one behind it, and ten are shown.
+Set `PLASMIDSTUDIO_DATA_DIR` to put it elsewhere; the test suite sets it
+to a temporary folder, because a test run must not write its fixtures
+into the list of what this machine's owner has opened.
+
+**It never gets to break opening a plasmid.** `remember` catches
+everything — a broken database, a read-only disk, a record that will not
+serialise — and returns. It is the one place in this program where a
+bare `except` is the right answer: the caller has a plasmid open and on
+screen, and no failure to write a convenience list is worth taking that
+away.
+
+**Nothing leaves the machine.** That was true before this file existed,
+and copies on your own disk, in a folder you can clear from the screen
+that shows them, do not change it.
 
 ## Looking an enzyme up
 
@@ -587,8 +666,20 @@ drifting apart. The enzyme list travels with the two tools that read
 it, the digest and the gel — the same list, not a second one, because
 two pickers over one selection is how they end up disagreeing.
 
-**A digest is drawn as the pieces it makes.** The map of a cut
-molecule is a broken ring, not an intact one with markers on it:
+**A digest is drawn as the pieces it makes, pulled apart.** Each
+piece moves a few pixels out along its own middle, so the pieces
+separate at the cuts they share rather than sliding along each other,
+and a cut molecule looks cut rather than nicked. A feature the enzyme
+ran through is torn along the cut line and drawn in both halves, each
+travelling with its own piece — it is what the enzyme did. Past a
+dozen pieces the offset buys nothing, because twenty pieces each move
+a fraction of a degree apart, so it stops and the gaps at the cuts
+carry it. A highlighted fragment travels with its piece: a highlight
+drawn beside the piece it names is the one thing a highlight must not
+do.
+
+The map of a cut molecule is a broken ring, not an intact one with
+markers on it:
 where an enzyme binds and what fragments you get are different
 questions, and the gel beside it answers the second. The gap at each
 cut is sized from the two arcs it separates, so a short fragment
@@ -596,18 +687,51 @@ between two close sites is still visible rather than swallowed. The
 product of a ligation is drawn whole — those joints are the ones that
 were just sealed.
 
-**One place to digest a plasmid** — Tools, Restriction digest. A
+**One place to digest a plasmid** — Action, Restriction digest. A
 full-screen view with its own plasmid: pick one of the molecules you
-have open, pick any number of enzymes from a searchable list, and the
-map, the fragment table, the gel and the buffer advice all follow.
+have open, pick an enzyme in each of two dropdowns, and the map, the
+fragment table, the gel and the buffer advice all follow.
 
 It used to be three things. A digest table and a virtual gel sat in a
 side column reading the enzyme ticks, and a separate window did
 exactly two enzymes properly — cut map, ladder, buffer. The engine
-never cared how many enzymes there were; it was the two dropdowns in
-front of it that made one of them a *double* digest and left the
-other two to cover everything else, worse. One multi-select replaced
-the dropdowns and the other two had nothing left to offer.
+never cared how many enzymes there were; it was the view in front of
+it that made one of them a *double* digest and left the other two to
+cover everything else, worse. One window replaced all three.
+
+**Two dropdowns and a switch, not a list you can tick.** A digest is
+one enzyme or two: that is the question this window answers, and a
+multi-select answers a different one while hiding this one. The
+**Double digest** switch sits between the two pickers, which is where
+that question is — whether there is a second enzyme at all. Off is a
+single digest and off is where it starts; switched off again, the
+second enzyme is let go rather than remembered, because a digest
+quietly holding an enzyme it is not showing is a gel you cannot
+account for.
+
+Whichever enzyme is chosen in one picker the other greys out, both
+ways — otherwise the same enzyme can be picked twice and read as a
+double digest when it is a single one.
+
+**Each picker is a dropdown you can type into.** It began as a search
+box above a `<select>`, and that is a search that does nothing: the
+matches land inside a dropdown that is shut, so every keystroke
+changes a list nobody can see. The matches now drop down under what
+you type. The `<select>` is still there, hidden, because it is what
+the digest and the tests read — the combobox only drives it — but
+the control in front of it is one thing rather than two. Exact match
+first, then names that start with what you typed, shortest first, so
+"eco" finds EcoRI rather than Eco1836I. Arrow keys move, Enter
+picks, Escape closes, and 652 names are capped at 80 with a count of
+the rest, because a popup you scroll for a minute is the problem the
+search was for.
+
+**It starts with nothing chosen.** It used to open on EcoRI and
+BamHI, which is a digest nobody asked for: a result you have to check
+before you can trust it teaches you to ignore it. The molecule is
+still drawn, because that is the thing you are about to cut, and the
+panels say what to pick rather than showing a fragment table, a gel
+and a buffer verdict for no enzymes.
 
 Methylation is applied, so the bands match the gel rather than the
 sequence. The strain is the one picked in the main window, not a
@@ -620,9 +744,34 @@ rather than dividing it, which is usually the point — checking a
 plasmid's size, or opening it at one site — and "1 fragment" does not
 say that, so the view says "linearised" and gives the length.
 
-Buffer advice still appears only at exactly two. That is the question
-it answers, and offering it for one enzyme or for five would be
-inventing a reply. Clicking a
+A single enzyme that cuts more than once needs saying as plainly. On a
+circle the number of cuts and the number of pieces are the same, so
+"17 fragments" never says that one enzyme cut seventeen times, which
+is what was asked. The verdict counts the cuts, counts the pieces and
+lists the sizes; the gel lane is labelled with the enzyme rather than
+"digest", so a printed gel says which experiment it is a picture of.
+Cuts are counted, not sites: two enzymes sharing a bond make one cut,
+and a site the host has methylated is not a cut at all.
+
+Fragments within 2% of each other are drawn as one heavier band with
+the count beside it — `294 bp ×2`. Two bands drawn on top of each
+other would promise a resolution no agarose gel has. And where a
+crowded digest puts several bands within a few pixels, the bands stay
+where they belong and their sizes are nudged apart with a hairline
+back to the band each one names: the picture is the bands, the labels
+only have to be readable.
+
+**The buffer advice follows the count.** One enzyme and two ask
+different questions and get different answers. One gets the buffer it
+is supplied with — which is not always the best of the four on the
+chart, and that is the point: EcoRI ships with NEBuffer EcoRI/SspI and
+manages 50% in the best of the standard four, so reading the chart
+alone gives the wrong answer. It also gets the incubation temperature
+and whether it can be heat killed, because both are part of setting
+the reaction up and "cannot be heat inactivated" is otherwise found
+out after the gel. Two get the harder answer: whether one buffer runs
+both. Three or more get none — there is no such recommendation, and
+inventing one would be worse than silence. Clicking a
 fragment shows that piece apart on the map and lights its band on the
 gel, because a size on its own does not tell you which part of the
 plasmid you are holding.

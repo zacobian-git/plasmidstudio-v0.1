@@ -20,6 +20,7 @@ from plasmid import (
     translate,
     unique_cutters,
 )
+from plasmid.digest import gel_band_groups
 from plasmid.enzymes import (
     ENZYMES,
     VALIDATED_AGAINST,
@@ -347,9 +348,11 @@ def workbench_json(record: Record, names: list[str],
 
     Methylation is applied, as it is for any digest here.
 
-    The buffer advice is the one part that stays at exactly two --
-    that is the question it answers, and offering it for one enzyme
-    or for five would be inventing a reply.
+    The buffer advice follows the count: one enzyme gets the buffer
+    it is supplied with and its incubation, two get the harder answer
+    of whether one buffer runs both. Three or more get none -- there
+    is no such recommendation to give, and inventing one would be
+    worse than silence.
     """
     from plasmid import methylation as meth
 
@@ -362,6 +365,14 @@ def workbench_json(record: Record, names: list[str],
     fragments = digest(record.seq, enzymes, src.key)
     sizes = [f.length for f in fragments]
     marker = ladders.best_for(sizes)
+    # Cuts, not sites: two enzymes can cut the same bond, and a site the
+    # host has methylated is not a cut at all. One enzyme cutting four
+    # times is the thing a single digest is usually asked about, and
+    # "4 fragments" does not say it on a circle, where it is also 4.
+    cutting = find_sites(record.seq, enzymes, src.key)
+    n = len(record.seq)
+    cuts = {s.top_cut % n if record.seq.circular else s.top_cut
+            for s in cutting}
 
     return {
         "molecule": {
@@ -383,6 +394,17 @@ def workbench_json(record: Record, names: list[str],
             for f in fragments
         ],
         "bands": sorted(sizes, reverse=True),
+        # What the gel can actually tell apart: fragments within 2% of
+        # each other run as one brighter band. Reporting them as two
+        # distinguishable bands promises a gel nobody will see.
+        # "lengths" so a fragment row can find the band it runs in:
+        # a co-migrating pair is drawn at their mean, which is not
+        # either of their lengths.
+        "gel": [{"size": round(sum(g) / len(g)),
+                 "fragments": len(g),
+                 "lengths": g}
+                for g in gel_band_groups(fragments)],
+        "cuts": len(cuts),
         "methylation": meth.summary(
             record.seq, find_sites(record.seq, enzymes), src),
         # One cut in a circle opens it rather than dividing it. That
@@ -404,8 +426,14 @@ def workbench_json(record: Record, names: list[str],
                 for l in ladders.LADDERS
             ],
         },
-        "conditions": (double_digest_json(names[0], names[1])
-                       if len(names) == 2 else None),
+        # One enzyme has a buffer question of its own -- which buffer,
+        # at what temperature, and can it be heat killed. Two have the
+        # harder one: whether a single buffer runs both. Neither
+        # answer fits the other's shape, so each says which it is.
+        "conditions": (
+            single_digest_json(names[0]) if len(names) == 1
+            else double_digest_json(names[0], names[1]) if len(names) == 2
+            else None),
     }
 
 
@@ -824,6 +852,8 @@ def map_svg(
     dna_source: str | None = None,
     show_orfs: bool = False,
     orf_confidence: str = "medium",
+    window: tuple[float, float] | None = None,
+    width: float = 900.0,
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
 
@@ -849,6 +879,10 @@ def map_svg(
     inside the backbone.  ``orf_confidence`` is the weakest tier drawn:
     "high" shows only what has a ribosome binding site or an in-frame
     annotation behind it, "low" shows everything found.
+
+    ``window`` is the stretch a zoomed linear map shows, as (first base,
+    number of bases), drawn ``width`` pixels wide.  A circular map ignores
+    both: the page magnifies that one itself.
     """
     from plasmid import methylation as meth
 
@@ -888,7 +922,8 @@ def map_svg(
         view = linear_view(record)
         return LinearMap(view).render(
             sites=sites, selection=selection, methylation=marks,
-            orfs=_orfs_for_map(view, orf_confidence) if show_orfs else None)
+            orfs=_orfs_for_map(view, orf_confidence) if show_orfs else None,
+            window=window, width=width)
     cuts = ([s.top_cut % len(record.seq)
              for s, m in zip(sites, marks) if m in ("cuts", "impaired")]
             if cut and enzymes else None)
@@ -1466,6 +1501,35 @@ def edit_json(result, operation: str, can_undo: bool = False,
 # ---------------------------------------------------------------------------
 
 
+def keep_primers_json(record: Record, start: int, end: int, limit: int,
+                      index: int) -> dict[str, Any]:
+    """Put one designed pair on the molecule as primer_bind features.
+
+    Designed again here from the same region rather than taken back from
+    the browser, for the reason :func:`keep_orfs_json` gives.
+    """
+    from plasmid import primers as primer_module
+
+    pairs = primer_module.design_primers(record.seq, start, end, limit=limit)
+    if not 0 <= index < len(pairs):
+        raise ValueError(f"no such primer pair: {index}")
+
+    already = {(f.start, f.end, f.strand)
+               for f in record.features if f.type == "primer_bind"}
+    taken = {f.label for f in record.features}
+    number = 1
+    while {f"F{number}", f"R{number}"} & taken:
+        number += 1
+    added = []
+    for feature in primer_module.primers_as_features([pairs[index]], record.seq):
+        if (feature.start, feature.end, feature.strand) in already:
+            continue
+        feature.label = f"{feature.label[0]}{number}"
+        feature.qualifiers["label"] = [feature.label]
+        added.append(record.add(feature))
+    return {"added": [f.label for f in added], "record": record_json(record)}
+
+
 def mutagenesis_json(
     record: Record,
     start: int,
@@ -1968,6 +2032,78 @@ def _neb_json(name: str) -> dict[str, Any]:
     }
 
 
+def single_digest_json(name: str) -> dict[str, Any]:
+    """Which buffer to cut one enzyme in, and at what temperature.
+
+    A single digest has a buffer question too, and it has a simple
+    answer: the buffer NEB supplies the enzyme with, which is the one
+    its 100% is measured against.  Sometimes that buffer is the
+    enzyme's own -- EcoRI ships with NEBuffer EcoRI/SspI, which is not
+    one of the four on the chart -- and saying "rCutSmart, 50%"
+    because that is the best of the four would be answering a
+    different question.
+
+    The four standard buffers are still listed underneath, because
+    that is what you read before adding a second enzyme, and because
+    a 50% with a star beside it is the reason a digest that "should
+    have worked" did not.
+    """
+    entry = neb.get(name)
+    if entry is None:
+        return {
+            "kind": "single",
+            "answerable": False,
+            "missing": [name],
+            "why": (
+                f"{name} is not in NEB's chart, so there is no measured "
+                f"activity to report. Only NEB's own enzymes are charted "
+                f"here."
+            ),
+        }
+
+    options = [
+        {
+            "buffer": a.buffer,
+            "label": a.label,
+            "percent": a.percent,
+            "star": a.star,
+            "usable": a.usable,
+            "supplied": a.buffer == entry.supplied,
+            "warning": "star activity" if a.star else "",
+        }
+        for a in entry.activity
+    ]
+    supplied = next((o for o in options if o["supplied"]), None)
+    return {
+        "kind": "single",
+        "answerable": True,
+        "enzyme": name,
+        "supplied": entry.supplied,
+        "options": options,
+        "recommended": entry.supplied,
+        "verdict": f"Cut {name} in {entry.supplied}.",
+        # Which is the enzyme's own buffer rather than one of the four
+        # on the chart -- worth saying, because it is the line people
+        # skip when they reach for CutSmart out of habit.
+        "own_buffer": supplied is None,
+        "temperature": {
+            "incubation": f"{entry.incubation_c}\u00b0C",
+            "note": "" if entry.incubation_c == 37 else (
+                f"{name} is incubated at {entry.incubation_c}\u00b0C, not "
+                f"the usual 37\u00b0C."
+            ),
+        },
+        "heat_inactivation": entry.heat_inactivation_label,
+        "notes": list(entry.note_text),
+        "supplier": "New England Biolabs",
+        "approximate": (
+            "NEB states these values are approximate, so where two "
+            "buffers are close the choice can turn on something this "
+            "table does not know."
+        ),
+    }
+
+
 def double_digest_json(first: str, second: str) -> dict[str, Any]:
     """Can these two be cut in one tube, and in which buffer?
 
@@ -1985,6 +2121,7 @@ def double_digest_json(first: str, second: str) -> dict[str, Any]:
     missing = [n for n, e in ((first, one), (second, two)) if e is None]
     if missing:
         return {
+            "kind": "double",
             "answerable": False,
             "missing": missing,
             "why": (
@@ -2009,6 +2146,7 @@ def double_digest_json(first: str, second: str) -> dict[str, Any]:
     workable = [o for o in options if o["both_work"]]
     same_temperature = one.incubation_c == two.incubation_c
     return {
+        "kind": "double",
         "answerable": True,
         "first": first,
         "second": second,

@@ -557,7 +557,9 @@ class TestRender(unittest.TestCase):
         xs = [float(v) for v in _re.findall(r'translate\(([\d.]+) ', svg)]
         self.assertEqual(len(xs), len(sites))
         self.assertTrue(all(b - a > 14 for a, b in zip(xs, xs[1:])))
-        starts = _re.findall(r'd="M [\d.]+ ([\d.]+) ', svg)
+        # The leaders, which are the only unfilled paths on this map.
+        starts = _re.findall(r'fill="none"[^>]*d="M [\d.]+ ([\d.]+) ', svg)
+        self.assertEqual(len(starts), len(sites))
         self.assertEqual(set(starts), {axis})
 
 
@@ -878,14 +880,23 @@ class TestRotation(unittest.TestCase):
         rec = self._demo()
         cmap = CircularMap(rec)
         svg = cmap.render()
+        # A primer rides rings of its own outside the features, so its
+        # track is where those rings fall in feature-track units.
         found = {
-            int(m.group(1)): int(m.group(2))
+            int(m.group(1)): float(m.group(2))
             for m in re.finditer(
-                r'class="feature" data-feature="(\d+)" data-track="(\d+)"', svg)
+                r'class="feature(?: primer)?" data-feature="(\d+)" '
+                r'data-track="([\d.]+)"', svg)
         }
         self.assertEqual(len(found), len(rec.features))
+        step = cmap.st.feature_thickness + cmap.st.track_gap
         for index, feature in enumerate(rec.features):
-            self.assertEqual(found[index], cmap.tracks[id(feature)])
+            self.assertAlmostEqual(
+                found[index],
+                (cmap.track_radius(feature) - cmap.st.backbone_radius) / step,
+                places=2)
+            if feature.style != "primer":
+                self.assertEqual(found[index], cmap.tracks[id(feature)])
 
     def test_the_chain_cannot_be_pushed_onto_its_own_tail(self):
         """Evenly spaced labels leave no wide gap to open the circle at.
