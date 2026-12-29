@@ -2402,3 +2402,31 @@ body.in-workspace { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   #rc-scheme-art svg > * { animation: none; }
 }
+
+
+/* ── advice, kept apart from findings ────────────────────────────
+ * Everything in these boxes is a standard recipe, not something
+ * measured off this molecule. Mixed in with the warnings it would
+ * read as a finding about the DNA in front of you, so it is
+ * labelled, tinted differently, and placed on its own.
+ */
+.rc-tips, .rc-protocol {
+  margin: 10px 0; padding: 10px 12px;
+  border: 1px solid #cfe3f0; border-left: 3px solid #1b7fa8;
+  border-radius: 6px; background: #f4fafd;
+}
+.rc-tips[hidden], .rc-protocol[hidden] { display: none; }
+.rc-tips h4, .rc-protocol h4 {
+  margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.08em;
+  text-transform: uppercase; color: #3d6579; font-weight: 600;
+}
+.rc-tip + .rc-tip { margin-top: 8px; }
+.rc-tip b { display: block; font-size: 12.5px; color: #11364a; }
+.rc-tip span { font-size: 12px; color: #40525e; line-height: 1.45; }
+.rc-protocol ol { margin: 0; padding-left: 20px; }
+.rc-protocol li { margin-bottom: 7px; font-size: 12px; color: #40525e;
+                  line-height: 1.45; }
+.rc-protocol li b { color: #11364a; }
+.rc-protocol .rc-caveat {
+  margin: 8px 0 0; font-size: 11px; color: #6b7c88; font-style: italic;
+}

@@ -6632,7 +6632,7 @@ async function rcCut(side) {
   let d;
   try {
     d = await getJSON(
-      `/api/clonecut?key=${encodeURIComponent(key)}`
+      `/api/clonecut?key=${encodeURIComponent(key)}&side=${side}`
       + names.map((n) => `&enzymes=${encodeURIComponent(n)}`).join('')
       + (state.dnaSource ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''));
   } catch (err) {
@@ -6640,6 +6640,7 @@ async function rcCut(side) {
     return;
   }
   RC.cut[side] = d;
+  rcTips(side, d);
 
   /* The two sides have to be cut with ends that meet. Said here,
      while the second digest is being chosen, rather than two steps
@@ -6973,6 +6974,7 @@ async function runCloning() {
   renderCloningResult(d);
   rcJunctions(d);
   rcSizes(d);
+  rcProtocol(d);
   rcScheme();
   await drawProductMap(url.replace('/api/cloning?', '/api/cloningmap?'), d);
   for (const id of ['rc-save', 'rc-export']) {
@@ -7022,6 +7024,57 @@ function renderCloningResult(d) {
     p.textContent = w.text;
     compat.append(p);
   }
+}
+
+/* What to do at the bench with the enzymes just chosen.
+
+   Advice, not a finding: a standard recipe reads as something
+   measured off this molecule if it sits among the warnings, so it
+   gets a box of its own, labelled. */
+function rcTips(side, d) {
+  const box = $(side === 'vector' ? 'rc-vtips' : 'rc-itips');
+  if (!box) return;
+  const tips = (d && d.tips) || [];
+  if (!tips.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = '<h4>At the bench</h4>';
+  for (const t of tips) {
+    const row = document.createElement('p');
+    row.className = 'rc-tip';
+    const head = document.createElement('b');
+    head.textContent = t.head;
+    const body = document.createElement('span');
+    body.textContent = t.text;
+    row.append(head, body);
+    box.append(row);
+  }
+  box.hidden = false;
+}
+
+/* The bench steps for the cloning just designed, once there is one.
+
+   Shown only on a ligation that works. A protocol under a product
+   that will not form is a recipe for an experiment nobody can run. */
+function rcProtocol(d) {
+  const box = $('rc-protocol');
+  if (!box) return;
+  const steps = (d && d.protocol) || [];
+  if (!steps.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = '<h4>Suggested protocol</h4>';
+  const ol = document.createElement('ol');
+  for (const st of steps) {
+    const li = document.createElement('li');
+    const head = document.createElement('b');
+    head.textContent = `${st.title}. `;
+    li.append(head, document.createTextNode(st.text));
+    ol.append(li);
+  }
+  const caveat = document.createElement('p');
+  caveat.className = 'rc-caveat';
+  caveat.textContent = 'A starting point, not a validated protocol. '
+    + 'Buffer and temperature are from NEB\u2019s chart; the masses '
+    + 'follow from the two lengths at a 3:1 molar ratio.';
+  box.append(ol, caveat);
+  box.hidden = false;
 }
 
 /* The two joins, drawn as the ends that make them. A ligation is

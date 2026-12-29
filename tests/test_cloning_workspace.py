@@ -446,3 +446,114 @@ class TestTheWizardIsThreeSteps(unittest.TestCase):
     def test_one_writer_owns_the_nav_hint(self):
         """Two would fight over it."""
         self.assertEqual(self.js.count("$('rc-hint')"), 1)
+
+
+class TestWhatToDoAtTheBench(unittest.TestCase):
+    """The window asks for two enzymes, and the chart that says
+    whether two enzymes can share a tube was already in the repo.
+    Not asking it sent people to the bench without a buffer."""
+
+    def setUp(self):
+        self.record = build_demo.build()
+
+    def tips(self, names, **kw):
+        return api.cloning_cut_json(self.record, names, **kw)["tips"]
+
+    def kinds(self, names, **kw):
+        return [t["kind"] for t in self.tips(names, **kw)]
+
+    def test_a_workable_pair_names_its_buffer(self):
+        tip = self.tips(["EcoRI", "BamHI"])[0]
+        self.assertEqual(tip["kind"], "buffer")
+        self.assertIn("NEBuffer", tip["head"])
+        self.assertIn("37", tip["text"])
+
+    def test_the_buffer_is_the_one_the_chart_recommends(self):
+        """Not the highest pair of percentages: EcoRI and BamHI both
+        read 100% in r2.1 and both carry a star warning there."""
+        both = api.double_digest_json("EcoRI", "BamHI")
+        self.assertIn(both["recommended"], self.tips(["EcoRI", "BamHI"])[0]["head"])
+
+    def test_one_enzyme_on_a_circle_asks_for_a_phosphatase(self):
+        """A warning without its remedy is half a message: without
+        this the plate is mostly empty vector."""
+        tip = [t for t in self.tips(["EcoRI"]) if t["kind"] == "phosphatase"]
+        self.assertTrue(tip)
+        self.assertIn("rSAP", tip[0]["text"])
+
+    def test_the_insert_is_not_dephosphorylated(self):
+        """It needs its phosphates to be joined. Advice that stops
+        the ligation is worse than no advice."""
+        self.assertNotIn("phosphatase", self.kinds(["EcoRI"], side="insert"))
+
+    def test_a_digest_that_is_not_happening_gets_no_advice(self):
+        """Bench advice beside "this enzyme has no site" reads as
+        though the digest were going ahead."""
+        self.assertEqual(self.tips(["EcoRI", "AbsI"]), [])
+
+    def test_no_enzymes_is_not_an_occasion_for_advice(self):
+        self.assertEqual(self.tips([]), [])
+
+
+class TestTheSuggestedProtocol(unittest.TestCase):
+
+    def setUp(self):
+        self.vector = build_demo.build()
+        self.insert = Record(DnaSeq(
+            "GAATTC" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "GGATCC",
+            False, "GFP"))
+
+    def run_it(self, venz, ienz, insert=None):
+        return api.restriction_cloning_json(
+            self.vector, venz, None, insert or self.insert, ienz, None)
+
+    def test_a_working_cloning_gets_one(self):
+        d = self.run_it(["EcoRI", "BamHI"], ["EcoRI", "BamHI"])
+        titles = [s["title"] for s in d["protocol"]]
+        self.assertEqual(titles[0], "Digest the vector")
+        self.assertIn("Ligate", titles)
+        self.assertIn("Transform and check", titles)
+
+    def test_the_digest_step_names_the_whole_molecule(self):
+        """You digest the plasmid, not the backbone. A protocol that
+        names the backbone's length tells you to cut something you
+        do not have yet."""
+        d = self.run_it(["EcoRI", "BamHI"], ["EcoRI", "BamHI"])
+        self.assertIn("5,500 bp", d["protocol"][0]["text"])
+        self.assertNotIn("5,269 bp", d["protocol"][0]["text"])
+
+    def test_the_mass_of_insert_follows_from_the_two_lengths(self):
+        """The one number here that is genuinely about these
+        molecules, and the one a person writes down."""
+        d = self.run_it(["EcoRI", "BamHI"], ["EcoRI", "BamHI"])
+        ligate = [s for s in d["protocol"] if s["title"] == "Ligate"][0]
+        want = round(api.LIGATION_VECTOR_NG * 294 / 5269
+                     * api.LIGATION_RATIO)
+        self.assertIn(f"{want} ng", ligate["text"])
+
+    def test_a_self_closing_vector_is_told_to_dephosphorylate(self):
+        insert = Record(DnaSeq(
+            "GAATTC" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "GAATTC",
+            False, "GFP"))
+        d = self.run_it(["EcoRI"], ["EcoRI"], insert)
+        self.assertIn("Dephosphorylate the vector",
+                      [s["title"] for s in d["protocol"]])
+
+    def test_a_directional_cloning_is_not(self):
+        """Dephosphorylating a backbone whose ends cannot meet costs
+        yield for nothing."""
+        d = self.run_it(["EcoRI", "BamHI"], ["EcoRI", "BamHI"])
+        self.assertNotIn("Dephosphorylate the vector",
+                         [s["title"] for s in d["protocol"]])
+
+    def test_a_cloning_that_cannot_work_gets_no_protocol(self):
+        """A recipe for an experiment nobody can run."""
+        d = self.run_it(["EcoRI"], ["AbsI"])
+        self.assertEqual(d.get("protocol", []), [])
+
+    def test_the_page_marks_it_as_advice(self):
+        import pathlib as _p
+
+        js = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
+              / "app.js").read_text()
+        self.assertIn("not a validated protocol", js)

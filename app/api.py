@@ -503,8 +503,94 @@ def _fragment_summary(fragment, index: int) -> dict[str, Any]:
     }
 
 
+def _digest_tips(names: list[str], circular: bool, absent: list[str],
+                 side: str = "vector") -> list[dict[str, Any]]:
+    """What to do at the bench with the enzymes just chosen.
+
+    The window asks for two enzymes and the chart that says whether
+    two enzymes can share a tube is already here. Not asking it left
+    a person to pick a pair, walk to a product, and go to the bench
+    without knowing the buffer -- or with a pair that cannot be
+    double digested at all.
+
+    Advice, not findings: it goes in a box of its own so it is never
+    mistaken for something measured off this molecule.
+    """
+    # Nothing to advise about a digest that is not happening: the
+    # window is already saying which enzyme has no site, and bench
+    # advice next to that reads as though it did.
+    if absent or not names:
+        return []
+
+    tips: list[dict[str, Any]] = []
+    usable = list(names)
+
+    if len(usable) == 2:
+        d = double_digest_json(usable[0], usable[1])
+        if d.get("answerable"):
+            temp = d["temperature"]
+            if d["recommended"] and temp["agree"]:
+                tips.append({
+                    "kind": "buffer",
+                    "head": f"Cut both in {d['recommended']}",
+                    "text": (f"{usable[0]} and {usable[1]} both work in "
+                             f"{d['recommended']} at {temp['first']}, so "
+                             f"this is one reaction in one tube."),
+                })
+            elif d["recommended"]:
+                tips.append({
+                    "kind": "buffer",
+                    "head": f"{d['recommended']}, but not in one tube",
+                    "text": temp["note"],
+                })
+            else:
+                tips.append({
+                    "kind": "buffer",
+                    "head": "No shared buffer",
+                    "text": d["verdict"],
+                })
+            star = [o for o in d["options"]
+                    if o["buffer"] == d["recommended"] and o["warning"]]
+            if star:
+                tips.append({
+                    "kind": "star",
+                    "head": "Watch the incubation",
+                    "text": ("Star activity is reported in this buffer. "
+                             "Keep the digest short and the enzyme below "
+                             "10% of the reaction volume."),
+                })
+            hi = d["heat_inactivation"]
+            if hi["first"] and hi["first"] == hi["second"]:
+                tips.append({
+                    "kind": "stop",
+                    "head": "Stopping the digest",
+                    "text": f"Both inactivate at {hi['first']}.",
+                })
+        elif d.get("missing"):
+            tips.append({
+                "kind": "buffer",
+                "head": "No buffer data",
+                "text": d["why"],
+            })
+
+    # Only the backbone re-circularises. The insert has no such
+    # problem, and dephosphorylating it would stop the ligation.
+    if len(usable) == 1 and circular and side == "vector":
+        tips.append({
+            "kind": "phosphatase",
+            "head": "Dephosphorylate the vector",
+            "text": ("One enzyme leaves two ends that match each other, "
+                     "so most of your colonies will be empty vector that "
+                     "closed on itself. Treat the cut backbone with CIP "
+                     "or rSAP before the ligation, and leave the insert "
+                     "alone -- it needs its phosphates to be joined."),
+        })
+    return tips
+
+
 def cloning_cut_json(record: Record, names: list[str],
-                     dna_source: str | None = None) -> dict[str, Any]:
+                     dna_source: str | None = None,
+                     side: str = "vector") -> dict[str, Any]:
     """One step of the cloning wizard: cut a molecule and show the ends.
 
     Separate from restriction_cloning_json, which answers about a
@@ -572,6 +658,8 @@ def cloning_cut_json(record: Record, names: list[str],
         "absent": absent,
         "blocked": blocked,
         "source_label": src.label,
+        "tips": _digest_tips(list(names), record.seq.circular,
+                             absent, side),
         "fragments": [_fragment_summary(f, i) for i, f in enumerate(fragments)],
         # One cut on a circle gives one linear piece, not two, and
         # that is still a vector you can ligate into -- the warning
@@ -580,6 +668,83 @@ def cloning_cut_json(record: Record, names: list[str],
         "ready": bool(fragments) and not absent,
         "warnings": warnings,
     }
+
+
+#: The molar excess of insert over vector a sticky-end ligation is
+#: usually set up at. Three is the common starting point; the point
+#: of writing it down is that the number is a choice, not a law.
+LIGATION_RATIO = 3
+#: And the vector mass the ratio is worked from, in nanograms.
+LIGATION_VECTOR_NG = 50
+
+
+def _protocol(backbone, piece, vector_names: list[str],
+              insert_names: list[str], self_closing: bool,
+              product_len: int, vector_len: int,
+              insert_len: int) -> list[dict[str, Any]]:
+    """The bench steps for the cloning just designed.
+
+    Everything here is a standard recipe, not a finding about these
+    molecules, so it is kept in a box of its own and labelled as a
+    suggestion. The one number that is genuinely theirs is the mass
+    of insert: at a fixed molar ratio it falls straight out of the
+    two lengths, and it is the figure a person actually writes in
+    their notebook.
+    """
+    steps: list[dict[str, Any]] = []
+
+    def digest_step(title: str, names: list[str], length: int) -> None:
+        detail = f"{length:,} bp, cut with {' + '.join(names)}."
+        if len(names) == 2:
+            d = double_digest_json(names[0], names[1])
+            if d.get("answerable") and d["recommended"] \
+                    and d["temperature"]["agree"]:
+                detail += (f" One tube: {d['recommended']} at "
+                           f"{d['temperature']['first']}.")
+            elif d.get("answerable"):
+                detail += " " + (d["temperature"]["note"] or d["verdict"])
+        steps.append({"title": title, "text": detail})
+
+    # The whole molecule goes in the tube, not the piece that comes
+    # out of it: a protocol that names the backbone's length tells
+    # you to digest something you do not have yet.
+    digest_step("Digest the vector", vector_names, vector_len)
+    digest_step("Digest the insert", insert_names, insert_len)
+
+    if self_closing:
+        steps.append({
+            "title": "Dephosphorylate the vector",
+            "text": ("Its two ends match each other, so without this most "
+                     "colonies are empty vector that closed on itself. CIP "
+                     "or rSAP on the backbone only -- the insert needs its "
+                     "phosphates to be joined."),
+        })
+
+    steps.append({
+        "title": "Gel-purify both",
+        "text": ("The piece you are throwing away carries the same ends as "
+                 "the one you are keeping, and will ligate just as "
+                 "happily."),
+    })
+
+    back_len = len(backbone.seq) if hasattr(backbone, "seq") else len(backbone)
+    ins_len = len(piece.seq) if hasattr(piece, "seq") else len(piece)
+    ng = LIGATION_VECTOR_NG * ins_len / back_len * LIGATION_RATIO
+    steps.append({
+        "title": "Ligate",
+        "text": (f"At {LIGATION_RATIO}:1 insert to vector, "
+                 f"{LIGATION_VECTOR_NG} ng of the {back_len:,} bp backbone "
+                 f"needs about {ng:.0f} ng of the {ins_len:,} bp insert. "
+                 f"T4 DNA ligase, 16 \u00b0C overnight or room temperature "
+                 f"for an hour."),
+    })
+    steps.append({
+        "title": "Transform and check",
+        "text": (f"The clone you want is {product_len:,} bp. A digest with "
+                 f"{' + '.join(vector_names)} should give the backbone and "
+                 f"the insert back as two bands."),
+    })
+    return steps
 
 
 def restriction_cloning_json(
@@ -803,6 +968,10 @@ def restriction_cloning_json(
         })
 
     out.update({
+        "protocol": _protocol(backbone, piece, list(vector_names),
+                              list(insert_names), self_closing,
+                              out["product"]["length"],
+                              len(vector.seq), len(insert.seq)),
         "junctions": joins,
         "ready": True,
         "directional": forward != reverse,

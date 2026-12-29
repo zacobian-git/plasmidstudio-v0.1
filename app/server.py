@@ -546,7 +546,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api.cloning_cut_json(
                     SESSION.get(int(key)) if key.isdigit()
                     else SESSION.require(),
-                    query.get("enzymes", []), _dna_source(query)))
+                    query.get("enzymes", []), _dna_source(query),
+                    side=query.get("side", ["vector"])[0]))
 
             if route == "/api/cloningscheme":
                 return self._send(HTTPStatus.OK,
