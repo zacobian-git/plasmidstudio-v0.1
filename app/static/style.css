@@ -2256,3 +2256,122 @@ body.in-workspace { overflow: hidden; }
   content: "·"; position: absolute; left: 3px;
 }
 
+
+/* ── the restriction cloning wizard ───────────────────────────────
+ *
+ * Three steps, because the experiment has three. The stepper is the
+ * only thing on screen that says how far along you are, so it is a
+ * row of real states -- done, here, not yet -- and not decoration.
+ */
+
+/* .ws-body is a three-column grid with align-items: start, which
+ * in a column flex container shrinks every child to its own width.
+ * The wizard lays itself out, so it takes neither. */
+.rc-wizard {
+  display: flex; flex-direction: column;
+  align-items: stretch; justify-content: flex-start;
+  min-height: 0; padding: 0; gap: 0; overflow: hidden;
+}
+
+.rc-steps {
+  display: flex; gap: 6px;
+  margin: 0; padding: 10px 16px 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+.rc-steps li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px 10px;
+  font-size: 12.5px; color: var(--muted);
+  cursor: pointer; user-select: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.rc-steps li b {
+  display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--border); color: var(--surface);
+  font-size: 11px; font-weight: 700;
+}
+.rc-steps li.current { color: var(--text); border-bottom-color: var(--accent); }
+.rc-steps li.current b { background: var(--accent); }
+.rc-steps li.done b { background: var(--ok, #4a8a4a); }
+.rc-steps li.done b::after { content: "✓"; }
+.rc-steps li.done b { font-size: 0; }
+.rc-steps li.done b::after { font-size: 12px; }
+
+.rc-stage { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; }
+
+.rc-cols {
+  display: grid; gap: 18px;
+  grid-template-columns: minmax(230px, 270px) minmax(320px, 1fr) minmax(260px, 360px);
+  align-items: start;
+}
+.rc-cols-wide { grid-template-columns: minmax(360px, 1fr) minmax(300px, 420px); }
+@media (max-width: 1100px) {
+  .rc-cols, .rc-cols-wide { grid-template-columns: 1fr; }
+}
+.rc-col h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .04em;
+             text-transform: uppercase; color: var(--muted); }
+.rc-col-pick { display: flex; flex-direction: column; gap: 12px; }
+.ws-label { display: block; font-size: 11px; letter-spacing: .04em;
+            text-transform: uppercase; color: var(--muted);
+            margin-bottom: 4px; }
+.rc-enz { width: 100%; }
+.rc-and { display: block; text-align: center; font-size: 11px;
+          color: var(--muted); margin: 3px 0; }
+.rc-set { margin-bottom: 6px; }
+
+.rc-paste summary { cursor: pointer; font-size: 12px; color: var(--accent); }
+.rc-paste textarea { width: 100%; font: 11px/1.4 var(--mono); resize: vertical; }
+
+/* ── a piece of a digest ───────────────────────────────────────── */
+
+.rc-pieces { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rc-piece {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); cursor: pointer;
+}
+.rc-piece:hover { border-color: var(--accent-soft); }
+.rc-piece.picked { border-color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+.rc-piece-body { flex: 1; min-width: 0; }
+.rc-piece-head { margin: 0 0 2px; font-size: 13px; }
+.rc-piece-what { margin: 0 0 6px; }
+.rc-piece-ends { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 4px; }
+
+/* ── a sticky end ──────────────────────────────────────────────── */
+
+.sticky { font: 11.5px/1.35 var(--mono); white-space: pre; }
+.sticky-row { display: flex; gap: 4px; align-items: baseline; }
+.sticky-row i { font-style: normal; color: var(--muted); font-size: 9.5px; }
+/* The protruding bases, which are the whole point of the picture. */
+.sticky .over { color: var(--accent); font-weight: 700; }
+.sticky .gap { color: transparent; }
+.sticky.blunt { color: var(--muted); }
+
+.rc-junctions { display: flex; flex-direction: column; gap: 10px;
+                margin-bottom: 14px; }
+.rc-junction { padding: 10px 12px; border: 1px solid var(--border);
+               border-radius: var(--radius); background: var(--surface); }
+.rc-junction.fits { border-left: 3px solid var(--ok, #4a8a4a); }
+.rc-junction.misfits { border-left: 3px solid var(--warn, #c08a3c); }
+.rc-junction-head { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
+.rc-junction-pair { display: flex; gap: 2px; align-items: center;
+                    margin-bottom: 6px; }
+
+.rc-sizes { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px;
+            margin: 4px 0 14px; font-size: 12.5px; }
+.rc-sizes dt { color: var(--muted); }
+.rc-sizes dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.rc-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rc-save .hint { flex-basis: 100%; margin: 2px 0 0; }
+
+.rc-nav {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 16px; border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.rc-nav .hint { flex: 1; margin: 0; }

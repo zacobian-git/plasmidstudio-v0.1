@@ -1137,90 +1137,147 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
     </aside>
   </div>
 
-  <!-- Restriction cloning -->
-  <div id="ws-rc" class="ws-body" hidden>
-    <div class="ws-controls">
-      <label class="ws-field">
-        <span>Vector</span>
-        <select id="rc-vector"></select>
-      </label>
-      <label class="ws-field">
-        <span>Vector enzymes</span>
-        <!-- Named sets, as the main window has. Six hundred enzymes
-             in alphabetical order is not a list anyone clones from:
-             the ones worth seeing here are the ones that cut THIS
-             molecule, and how often. -->
-        <select id="rc-vset" class="rc-set"></select>
-        <input id="rc-venz-search" type="search" placeholder="search…"
-               autocomplete="off">
-        <select id="rc-venz" size="6" multiple></select>
-        <span id="rc-venz-chosen" class="rc-chosen empty">none chosen</span>
-      </label>
-      <label class="ws-field">
-        <span>Insert</span>
-        <select id="rc-insert"></select>
-      </label>
-      <label class="ws-field">
-        <span>Insert enzymes</span>
-        <select id="rc-iset" class="rc-set"></select>
-        <input id="rc-ienz-search" type="search" placeholder="search…"
-               autocomplete="off">
-        <select id="rc-ienz" size="6" multiple></select>
-        <span id="rc-ienz-chosen" class="rc-chosen empty">none chosen</span>
-      </label>
+  <!-- Restriction cloning.
 
-      <label class="ws-field">
-        <span>What is the insert?</span>
-        <select id="rc-itype"></select>
-      </label>
-      <label class="ws-field">
-        <span>Name it</span>
-        <input id="rc-ilabel" type="text" placeholder="e.g. GFP"
-               autocomplete="off">
-      </label>
-      <p id="rc-hint" class="hint muted">Open at least two molecules to
-        clone one into the other.</p>
-    </div>
-    <div class="ws-main">
-      <section class="ws-panel">
-        <h2>Pieces</h2>
-        <div class="rc-pieces">
-          <div>
-            <h3 class="rc-sub">From the vector</h3>
-            <div id="rc-vfrags"></div>
-          </div>
-          <div>
-            <h3 class="rc-sub">From the insert</h3>
-            <div id="rc-ifrags"></div>
-          </div>
+     Three steps, because the experiment has three: cut the vector,
+     cut the insert, join them. Shown all at once the window asks for
+     nine decisions before answering anything, and the one that
+     matters most -- which piece of the digest you actually want --
+     gets made last, by a default. -->
+<div id="ws-rc" class="ws-body rc-wizard" hidden>
+  <ol id="rc-steps" class="rc-steps">
+    <li data-step="1"><b>1</b><span>Cut the vector</span></li>
+    <li data-step="2"><b>2</b><span>Cut the insert</span></li>
+    <li data-step="3"><b>3</b><span>Ligate</span></li>
+  </ol>
+
+  <!-- ── step 1: the vector ──────────────────────────────────── -->
+  <section class="rc-stage" data-step="1">
+    <div class="rc-cols">
+      <div class="rc-col rc-col-pick">
+        <label class="ws-field">
+          <span>Vector</span>
+          <select id="rc-vector"></select>
+        </label>
+        <div class="ws-field">
+          <span class="ws-label">Cut it with</span>
+          <select id="rc-vset" class="rc-set"
+                  title="Narrow the list to a named set"></select>
+          <input id="rc-venz-search" type="search" placeholder="search…"
+                 autocomplete="off">
+          <select id="rc-venz1" class="rc-enz"></select>
+          <span class="rc-and">and</span>
+          <select id="rc-venz2" class="rc-enz"></select>
+          <p class="hint muted">Two different enzymes give a directional
+            cloning. One opens the circle, and the insert can then go in
+            either way round.</p>
         </div>
-      </section>
+      </div>
+      <div class="rc-col rc-col-main">
+        <h3>Which piece goes into the ligation?</h3>
+        <p class="muted small">A digest gives you more than one. The
+          backbone is usually the big one; the piece you are throwing
+          away is usually the small one.</p>
+        <div id="rc-vwarn" class="rc-warnings"></div>
+        <div id="rc-vfrags" class="rc-pieces"></div>
+      </div>
+      <div class="rc-col rc-col-map">
+        <h3>Vector, cut</h3>
+        <div id="rc-map" class="ws-map"></div>
+      </div>
+    </div>
+  </section>
 
-      <section class="ws-panel">
-        <h2>Compatibility</h2>
-        <div id="rc-compat"></div>
-      </section>
-      <section class="ws-panel">
-        <h2>Product</h2>
-        <div id="rc-product"></div>
+  <!-- ── step 2: the insert ──────────────────────────────────── -->
+  <section class="rc-stage" data-step="2" hidden>
+    <div class="rc-cols">
+      <div class="rc-col rc-col-pick">
+        <label class="ws-field">
+          <span>Insert</span>
+          <select id="rc-insert"></select>
+        </label>
+        <!-- Pasting one is the common case: the insert is a PCR
+             product or a synthesised gene that was never a tab. -->
+        <details id="rc-paste-box" class="rc-paste">
+          <summary>or paste a sequence</summary>
+          <label class="ws-field">
+            <span>Name</span>
+            <input id="rc-paste-name" type="text" placeholder="e.g. GFP">
+          </label>
+          <textarea id="rc-paste-seq" rows="4" spellcheck="false"
+                    placeholder="ACGT… or a FASTA record"></textarea>
+          <button id="rc-paste-go" class="btn" type="button">Use this</button>
+          <p id="rc-paste-note" class="hint muted"></p>
+        </details>
+        <div class="ws-field">
+          <span class="ws-label">Cut it with</span>
+          <select id="rc-iset" class="rc-set"
+                  title="Narrow the list to a named set"></select>
+          <input id="rc-ienz-search" type="search" placeholder="search…"
+                 autocomplete="off">
+          <select id="rc-ienz1" class="rc-enz"></select>
+          <span class="rc-and">and</span>
+          <select id="rc-ienz2" class="rc-enz"></select>
+          <button id="rc-same-enz" class="btn btn-quiet" type="button">
+            Use the vector's enzymes</button>
+        </div>
+        <label class="ws-field">
+          <span>What is the insert?</span>
+          <select id="rc-itype"></select>
+        </label>
+        <label class="ws-field">
+          <span>Name it</span>
+          <input id="rc-ilabel" type="text" placeholder="e.g. GFP"
+                 autocomplete="off">
+        </label>
+      </div>
+      <div class="rc-col rc-col-main">
+        <h3>Which piece is the insert?</h3>
+        <div id="rc-iwarn" class="rc-warnings"></div>
+        <div id="rc-ifrags" class="rc-pieces"></div>
+      </div>
+      <div class="rc-col rc-col-map">
+        <h3>Insert, cut</h3>
+        <div id="rc-imap" class="ws-map"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── step 3: the ligation ────────────────────────────────── -->
+  <section class="rc-stage" data-step="3" hidden>
+    <div class="rc-cols rc-cols-wide">
+      <div class="rc-col rc-col-main">
+        <h3>The join</h3>
+        <div id="rc-junctions" class="rc-junctions"></div>
+        <div id="rc-compat" class="rc-compat"></div>
         <div id="rc-orientation"></div>
         <div id="rc-reading"></div>
+        <div id="rc-product"></div>
         <div id="rc-product-features"></div>
-      </section>
-    </div>
-    <aside class="ws-side">
-      <section class="ws-panel">
-        <h2>Vector, cut</h2>
-        <div id="rc-map" class="ws-map"></div>
-      </section>
-
-      <section class="ws-panel">
-        <h2>Product</h2>
+      </div>
+      <div class="rc-col rc-col-map">
+        <h3>Product</h3>
         <div id="rc-pmap" class="ws-map"></div>
         <p id="rc-pmap-note" class="muted small"></p>
-      </section>
-    </aside>
-  </div>
+        <h3>Sizes</h3>
+        <dl id="rc-sizes" class="rc-sizes"></dl>
+        <div class="rc-save">
+          <button id="rc-save" class="btn btn-primary" type="button"
+                  disabled>Open as a new molecule</button>
+          <button id="rc-export" class="btn" type="button" disabled>
+            Download GenBank</button>
+          <p id="rc-save-note" class="hint muted"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="rc-nav">
+    <button id="rc-back" class="btn" type="button" disabled>← Back</button>
+    <p id="rc-hint" class="hint muted"></p>
+    <button id="rc-next" class="btn btn-primary" type="button">Next →</button>
+  </nav>
+</div>
 </div>
 
 <script src="/static/app.js"></script>

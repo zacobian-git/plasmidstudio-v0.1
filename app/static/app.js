@@ -5518,14 +5518,16 @@ async function refreshWorkspaceMolecules() {
     ? 'Pick a plasmid and an enzyme. Turn on Double digest for a '
       + 'second one. Buffer advice follows either way.'
     : 'Nothing is open. Open or paste a sequence first.';
-  $('rc-hint').textContent = molecules.length > 1
-    ? 'Pick the enzymes that cut each one.'
-    : 'Open at least two molecules to clone one into the other.';
+  // #rc-hint belongs to the wizard's nav bar now: it says which
+  // step is blocked, which is a different thing from how many
+  // molecules are open, and two writers would fight over it.
 
   fillWorkspaceEnzymes();
   if (!enough) return;
   if (openWorkspaceName === 'dd') runWorkbench();
-  if (openWorkspaceName === 'rc') runCloning();
+  // The wizard starts at its first step rather than running the
+  // whole cloning at once: nothing has been chosen yet.
+  if (openWorkspaceName === 'rc') rcGoto(RC.step);
 }
 
 /* The enzyme lists are long -- 652 -- so each has a search box over
@@ -5585,10 +5587,14 @@ const cloningSet = { vector: 'all', insert: 'all' };
 const cloningCounts = new Map();
 
 const RC_SIDES = {
-  vector: { picker: 'rc-vset', list: 'rc-venz', search: 'rc-venz-search',
-            molecule: 'rc-vector' },
-  insert: { picker: 'rc-iset', list: 'rc-ienz', search: 'rc-ienz-search',
-            molecule: 'rc-insert' },
+  // Two single pickers rather than one multi-select: a double digest
+  // is two named slots, and "pick several from a list of 652" does
+  // not say that. The blank entry is how a single digest is asked
+  // for, which is a real if non-directional cloning.
+  vector: { picker: 'rc-vset', slots: ['rc-venz1', 'rc-venz2'],
+            search: 'rc-venz-search', molecule: 'rc-vector' },
+  insert: { picker: 'rc-iset', slots: ['rc-ienz1', 'rc-ienz2'],
+            search: 'rc-ienz-search', molecule: 'rc-insert' },
 };
 
 function cloningKey(side) {
@@ -5661,18 +5667,25 @@ function cloningKeep(side) {
 }
 
 function fillCloningList(side) {
-  const { list, search } = RC_SIDES[side];
-  const select = $(list);
-  if (!select) return;
-  // Rebuilding the options would drop a selection the filter hides,
-  // so narrowing the set would quietly un-pick an enzyme.
-  const chosen = new Set(selectedMulti(list));
-  enzymeOptionsFor(select, $(search) ? $(search).value : '',
-                   { keep: cloningKeep(side) });
-  for (const option of select.options) {
-    if (chosen.has(option.value)) option.selected = true;
-  }
-  showChosenEnzymes();
+  const { slots, search } = RC_SIDES[side];
+  const keep = cloningKeep(side);
+  const text = $(search) ? $(search).value : '';
+  // Each slot greys out what the other holds: the same enzyme twice
+  // is one digest written as two, and a list that simply dropped the
+  // name would leave the reader wondering where it went.
+  const held = slots.map((id) => ($(id) ? $(id).value : ''));
+  slots.forEach((id, i) => {
+    const select = $(id);
+    if (!select) return;
+    // Rebuilding the options would drop the choice the filter hides,
+    // so narrowing the set would quietly un-pick an enzyme.
+    const had = select.value;
+    enzymeOptionsFor(select, text,
+                     { blank: true, taken: held[1 - i], keep });
+    if (had && [...select.options].some(o => o.value === had)) {
+      select.value = had;
+    }
+  });
 }
 
 async function chooseCloningSet(side, value) {
@@ -6526,245 +6539,213 @@ function wireWorkspaces() {
 
 wireWorkspaces();
 
-/* ── the restriction cloning workspace ───────────────────────────── */
+/* ── the restriction cloning wizard ──────────────────────────────
+
+   Three steps, because the experiment has three. Shown all at once
+   the window asks for nine decisions before answering anything, and
+   the one that decides whether the cloning works -- which piece of
+   each digest you actually want -- gets made last, by a default. */
 
 let cloningChoice = { vector: null, insert: null, orient: 0 };
+
+const RC = {
+  step: 1,
+  //: The last /api/clonecut answer per side, so a step can be
+  //: re-entered without cutting again.
+  cut: { vector: null, insert: null },
+  product: null,
+  saved: null,
+};
 
 function selectedMulti(id) {
   const sel = $(id);
   return sel ? [...sel.selectedOptions].map(o => o.value) : [];
 }
 
-async function runCloning() {
-  const vector = $('rc-vector').value, insert = $('rc-insert').value;
-  const venz = selectedMulti('rc-venz'), ienz = selectedMulti('rc-ienz');
-  if (!vector || !insert) return;
-
-  const parts = [`/api/cloning?vector=${encodeURIComponent(vector)}`,
-                 `&insert=${encodeURIComponent(insert)}`];
-  for (const n of venz) parts.push(`&venz=${encodeURIComponent(n)}`);
-  for (const n of ienz) parts.push(`&ienz=${encodeURIComponent(n)}`);
-  if (cloningChoice.vector !== null) parts.push(`&vpiece=${cloningChoice.vector}`);
-  if (cloningChoice.insert !== null) parts.push(`&ipiece=${cloningChoice.insert}`);
-  const itype = $('rc-itype').value, ilabel = $('rc-ilabel').value.trim();
-  if (itype) parts.push(`&itype=${encodeURIComponent(itype)}`);
-  if (ilabel) parts.push(`&ilabel=${encodeURIComponent(ilabel)}`);
-  parts.push(`&orient=${cloningChoice.orient}`);
-
-  let d;
-  try {
-    d = await getJSON(parts.join(''));
-  } catch (err) {
-    $('rc-compat').textContent = String(err.message || err);
-    return;
-  }
-
-  renderCloningPieces('rc-vfrags', d.vector, 'vector', d.chosen);
-  renderCloningPieces('rc-ifrags', d.insert, 'insert', d.chosen);
-  renderCloningResult(d);
-  await drawCloningMap(vector, venz);
-  await drawProductMap(parts.join('').replace('/api/cloning?', '/api/cloningmap?'), d);
+/** The enzymes chosen on one side, without blanks or a repeat. */
+function rcEnzymes(side) {
+  const ids = side === 'vector' ? ['rc-venz1', 'rc-venz2']
+                                : ['rc-ienz1', 'rc-ienz2'];
+  const names = ids.map((i) => ($(i) ? $(i).value : '')).filter(Boolean);
+  return [...new Set(names)];
 }
 
-/* The chosen fragment is a guess about intent, so it is shown as a
-   choice rather than applied quietly. "Largest" is a fair default for
-   a backbone and a weak one for an insert -- an insert excised from a
-   carrier is usually the smaller piece. */
-function renderCloningPieces(boxId, side, which, chosen) {
-  const box = $(boxId);
+const COMPLEMENT = { A: 'T', T: 'A', G: 'C', C: 'G', N: 'N' };
+const complement = (s) =>
+  [...s].map((b) => COMPLEMENT[b.toUpperCase()] || b).join('');
+
+/* A sticky end drawn as what it is: a stagger between two strands.
+   Which strand sticks out is the whole point -- two 5' ends anneal,
+   a 5' and a 3' do not, however alike the letters look written in
+   one line. */
+function stickyHtml(sticky, side, { labels = true } = {}) {
+  if (!sticky || !sticky.strand) {
+    return '<div class="sticky blunt"><span class="muted small">blunt</span></div>';
+  }
+  const n = sticky.overhang.length;
+  const pad = '\u00a0'.repeat(n);
+  const topOver = sticky.strand === 'top' ? sticky.overhang : pad;
+  const botOver = sticky.strand === 'top' ? pad : complement(sticky.overhang);
+  const topFlank = sticky.flank;
+  const botFlank = complement(sticky.flank);
+  const cls = (s) => (s.trim() ? 'over' : 'gap');
+  const run = (over, flank, ell) => (side === 'left'
+    ? `<span class="${cls(over)}">${over}</span>${flank}${ell}`
+    : `${ell}${flank}<span class="${cls(over)}">${over}</span>`);
+  const ell = '<span class="muted">\u2026</span>';
+  // The right-hand half of a junction drops its 5'/3' labels: the
+  // two strands are the same two, and a second pair in the middle of
+  // the picture reads as two molecules rather than one join.
+  const tag = (mark) => (labels ? `<i>${mark}</i>` : '');
+  return `<div class="sticky ${side}" aria-label="${
+    escapeHtml(sticky.kind)} overhang ${escapeHtml(sticky.overhang)}">`
+    + `<div class="sticky-row">${tag("5'")}${run(topOver, topFlank, ell)}</div>`
+    + `<div class="sticky-row">${tag("3'")}${run(botOver, botFlank, ell)}</div>`
+    + `</div>`;
+}
+
+function rcWarnings(box, list) {
   box.innerHTML = '';
-  if (!side.fragments.length) {
+  for (const w of list || []) {
+    const p = document.createElement('p');
+    p.className = w.kind === 'single' ? 'warn-line' : 'dd-verdict none';
+    p.textContent = w.text;
+    box.append(p);
+  }
+}
+
+/** Cut one side's molecule and draw what came out. */
+async function rcCut(side) {
+  const key = $(side === 'vector' ? 'rc-vector' : 'rc-insert').value;
+  const names = rcEnzymes(side);
+  const warnBox = $(side === 'vector' ? 'rc-vwarn' : 'rc-iwarn');
+  const pieceBox = $(side === 'vector' ? 'rc-vfrags' : 'rc-ifrags');
+  if (!key) { RC.cut[side] = null; return; }
+  if (!names.length) {
+    RC.cut[side] = null;
+    warnBox.innerHTML = '';
+    pieceBox.innerHTML =
+      '<p class="muted small">Choose an enzyme, and the pieces appear here.</p>';
+    rcSyncNav();
+    return;
+  }
+  let d;
+  try {
+    d = await getJSON(
+      `/api/clonecut?key=${encodeURIComponent(key)}`
+      + names.map((n) => `&enzymes=${encodeURIComponent(n)}`).join('')
+      + (state.dnaSource ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''));
+  } catch (err) {
+    warnBox.textContent = String(err.message || err);
+    return;
+  }
+  RC.cut[side] = d;
+
+  /* The two sides have to be cut with ends that meet. Said here,
+     while the second digest is being chosen, rather than two steps
+     later when the ligation quietly produces nothing. */
+  const extra = [];
+  if (side === 'insert' && RC.cut.vector) {
+    const v = RC.cut.vector.enzymes.join(' + ');
+    const i = d.enzymes.join(' + ');
+    if (v && i && v !== i) {
+      extra.push({
+        kind: 'mismatch',
+        text: `The vector was cut with ${v} and the insert with ${i}. `
+          + 'Different enzymes can still leave matching ends -- BamHI and '
+          + 'BglII do -- but most do not, and step 3 will say so. Use the '
+          + "same pair unless you meant this.",
+      });
+    }
+  }
+  rcWarnings(warnBox, [...(d.warnings || []), ...extra]);
+  rcRenderPieces(side, d);
+  await rcDrawMap(side, key, names);
+  rcSyncNav();
+}
+
+/* The piece you keep is the decision this step exists for, so it is
+   a choice on screen and not a default applied quietly. Largest
+   first: a backbone and an insert are usually among the big pieces,
+   and a site that repeats can bury them under a dozen small ones. */
+function rcRenderPieces(side, d) {
+  const box = $(side === 'vector' ? 'rc-vfrags' : 'rc-ifrags');
+  box.innerHTML = '';
+  if (!d.fragments.length) {
     const p = document.createElement('p');
     p.className = 'muted small';
-    p.textContent = side.enzymes.length
-      ? 'Not cut by those enzymes.'
-      : 'Pick enzymes.';
+    p.textContent = 'Nothing was cut, so there are no pieces to choose.';
     box.append(p);
     return;
   }
-  const picked = chosen ? chosen[which] : null;
-  const list = document.createElement('ul');
-  list.className = 'rc-frags';
-  /* Largest first, keeping each fragment's real index: a backbone
-     and an insert are usually among the big pieces, and a digest with
-     a repeated site can produce dozens of small ones that would bury
-     them in positional order. */
-  const ordered = [...side.fragments].sort((a, b) => b.length - a.length);
+  // A sensible first guess, left changeable: the backbone is the big
+  // piece of a vector digest, the insert the big piece of its own.
+  if (cloningChoice[side] === null) {
+    cloningChoice[side] = d.fragments.reduce(
+      (best, f) => (f.length > d.fragments[best].length ? f.index : best), 0);
+  }
+  const ordered = [...d.fragments].sort((a, b) => b.length - a.length);
   for (const f of ordered) {
-    const li = document.createElement('li');
-    li.className = 'rc-frag' + (f.index === picked ? ' picked' : '');
-    const size = document.createElement('span');
-    size.className = 'rc-size';
-    size.textContent = `${f.length.toLocaleString()} bp`;
-    const ends = document.createElement('span');
-    ends.className = 'rc-ends';
-    ends.textContent = `${f.left.label} … ${f.right.label}`;
-    li.append(size, ends);
-    li.addEventListener('click', () => {
-      cloningChoice[which] = f.index;
+    const card = document.createElement('label');
+    card.className = 'rc-piece'
+      + (f.index === cloningChoice[side] ? ' picked' : '');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = `rc-piece-${side}`;
+    radio.checked = f.index === cloningChoice[side];
+    radio.addEventListener('change', () => {
+      cloningChoice[side] = f.index;
       cloningChoice.orient = 0;
-      runCloning();
+      rcRenderPieces(side, d);
+      rcSyncNav();
     });
-    list.append(li);
-  }
-  box.append(list);
-}
+    const body = document.createElement('div');
+    body.className = 'rc-piece-body';
 
-function renderCloningResult(d) {
-  const compat = $('rc-compat');
-  const product = $('rc-product');
-  compat.innerHTML = '';
-  product.innerHTML = '';
+    const head = document.createElement('p');
+    head.className = 'rc-piece-head';
+    head.innerHTML = `<b>${f.length.toLocaleString()} bp</b>`
+      + (f.from ? ` <span class="muted small">${f.from.toLocaleString()}–`
+                  + `${f.to.toLocaleString()}</span>` : '');
+    body.append(head);
 
-  /* A line the colour of a failure, shown before the first choice,
-     reads as one. Amber is for a choice that did not work. */
-  if (d.why) {
-    const p = document.createElement('p');
-    p.className = (d.ready || d.waiting) ? 'muted' : 'dd-verdict none';
-    p.textContent = d.why;
-    compat.append(p);
-  }
-
-  /* Only one molecule open, so both dropdowns hold it. Worth saying:
-     the window will happily take a piece out of a plasmid and put it
-     straight back, and the result looks like a success. */
-  if (d.same_molecule) {
-    const p = document.createElement('p');
-    p.className = 'warn-line';
-    p.textContent =
-      'The vector and the insert are the same molecule. Open the other '
-      + 'one in a tab and pick it above, unless you really mean to move '
-      + 'a piece of this plasmid within itself.';
-    compat.append(p);
-  }
-
-  renderOrientation(d);
-  renderReading(d);
-  renderProductFeatures(d);
-
-  if (d.ends) {
-    const dl = document.createElement('dl');
-    dl.className = 'fd-meta';
-    for (const [k, v] of [['Vector ends', `${d.ends.vector_left} … ${d.ends.vector_right}`],
-                          ['Insert ends', `${d.ends.insert_left} … ${d.ends.insert_right}`]]) {
-      const dt = document.createElement('dt');
-      dt.textContent = k;
-      const dd = document.createElement('dd');
-      dd.textContent = v;
-      dl.append(dt, dd);
+    if (f.features.length) {
+      const what = document.createElement('p');
+      what.className = 'muted small rc-piece-what';
+      what.textContent = f.features.slice(0, 6).join(', ')
+        + (f.features.length > 6 ? ` +${f.features.length - 6} more` : '');
+      body.append(what);
     }
-    compat.append(dl);
-  }
 
-  /* The warnings are the point of this view. Both describe reactions
-     that succeed and give you the wrong thing, which a product list
-     cannot show you -- every product in it is real. */
-  for (const w of d.warnings || []) {
-    const p = document.createElement('p');
-    p.className = 'warn-line';
-    p.textContent = w.text;
-    compat.append(p);
-  }
+    const ends = document.createElement('div');
+    ends.className = 'rc-piece-ends';
+    ends.innerHTML =
+      stickyHtml(f.left.sticky, 'left') + stickyHtml(f.right.sticky, 'right');
+    body.append(ends);
 
-  if (!d.ready) {
-    if (!d.why) {
-      const p = document.createElement('p');
-      p.className = 'muted';
-      p.textContent = 'Pick a vector, an insert and the enzymes for each.';
-      product.append(p);
-    }
-    return;
-  }
+    const cut = document.createElement('p');
+    cut.className = 'muted small';
+    cut.textContent = `${f.left.enzyme || 'end'} … ${f.right.enzyme || 'end'}`;
+    body.append(cut);
 
-  const verdict = document.createElement('p');
-  verdict.className = 'dd-verdict ' + (d.directional ? 'ok' : 'none');
-  verdict.textContent = d.summary;
-  product.append(verdict);
-
-  const list = document.createElement('ul');
-  list.className = 'rc-products';
-  for (const p of d.products) {
-    const li = document.createElement('li');
-    const flipped = p.orientations.some(o => o < 0);
-    li.textContent =
-      `${p.length.toLocaleString()} bp ${p.circular ? 'circular' : 'linear'}`
-      + ` — ${p.order.join(' + ')}`
-      + (flipped ? ' (insert reversed)' : '');
-    list.append(li);
+    card.append(radio, body);
+    box.append(card);
   }
-  product.append(list);
 }
 
-async function drawCloningMap(key, names) {
-  const parts = [`/api/map?key=${encodeURIComponent(key)}&cut=1`];
-  for (const n of names) parts.push(`&enzymes=${encodeURIComponent(n)}`);
+async function rcDrawMap(side, key, names) {
+  const box = $(side === 'vector' ? 'rc-map' : 'rc-imap');
+  if (!box) return;
   try {
-    const res = await fetch(parts.join(''));
-    $('rc-map').innerHTML = await res.text();
-  } catch (err) {
-    $('rc-map').textContent = String(err.message || err);
-  }
-}
-
-/* A multi-select of 652 names shows six at a time, so what is
-   actually chosen can be off-screen in either direction. The line
-   under each list is the only place the selection is visible without
-   scrolling. */
-function showChosenEnzymes() {
-  for (const [list, out] of [['rc-venz', 'rc-venz-chosen'],
-                             ['rc-ienz', 'rc-ienz-chosen']]) {
-    const box = $(out);
-    if (!box) continue;
-    const names = selectedMulti(list);
-    box.textContent = names.length ? names.join(' + ') : 'none chosen';
-    box.classList.toggle('empty', !names.length);
-  }
-}
-
-/** What is still missing, in the order it has to be supplied. */
-function cloningNextStep(d) {
-  if (!d.vector.enzymes.length || !d.insert.enzymes.length) {
-    return 'Pick the enzymes for both molecules, and the product '
-      + 'appears here.';
-  }
-  if (!d.vector.fragments.length || !d.insert.fragments.length) {
-    const which = !d.vector.fragments.length ? 'vector' : 'insert';
-    return `Those enzymes do not cut the ${which}. Try the "Unique `
-      + 'Cutters" set above, which lists only the ones that do.';
-  }
-  if (!d.chosen) return 'Choose which fragment to use from each digest.';
-  return d.why || 'Those ends will not ligate.';
-}
-
-async function drawProductMap(url, d) {
-  const box = $('rc-pmap'), note = $('rc-pmap-note');
-  if (!d.ready) {
-    box.innerHTML = '';
-    // "No product yet" is true of every state before the last one.
-    // Which step is outstanding is the thing worth saying.
-    note.textContent = cloningNextStep(d);
-    return;
-  }
-  try {
-    const res = await fetch(url);
+    const res = await fetch(
+      `/api/map?mol=${encodeURIComponent(key)}&cut=1&enzymes=`
+      + names.map(encodeURIComponent).join('&enzymes=')
+      + (state.dnaSource ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''));
     box.innerHTML = await res.text();
   } catch (err) {
     box.textContent = String(err.message || err);
-    return;
   }
-  const p = d.product;
-  if (!p) { note.textContent = ''; return; }
-  /* The size change is the thing people check first, so it is said
-     rather than left to be worked out from two numbers. */
-  const sign = p.grew_by >= 0 ? '+' : '−';
-  note.textContent =
-    `${p.length.toLocaleString()} bp — ${sign}${Math.abs(p.grew_by).toLocaleString()} bp`
-    + ` on the ${p.vector_length.toLocaleString()} bp vector.`;
 }
-
-/* Which way round the insert went is not a detail of the drawing.
-   The wrong orientation ligates perfectly, gives the right product
-   length and the right map, and is not transcribed. */
 function renderOrientation(d) {
   const box = $('rc-orientation');
   box.innerHTML = '';
@@ -6924,8 +6905,310 @@ async function fillInsertTypes() {
   }
 }
 
+
+/* ── step 3: the ligation ──────────────────────────────────────── */
+
+async function drawProductMap(url, d) {
+  const box = $('rc-pmap'), note = $('rc-pmap-note');
+  if (!d.ready) {
+    box.innerHTML = '';
+    // "No product yet" is true of every state before the last one.
+    // Which step is outstanding is the thing worth saying.
+    note.textContent = cloningNextStep(d);
+    return;
+  }
+  try {
+    const res = await fetch(url);
+    box.innerHTML = await res.text();
+  } catch (err) {
+    box.textContent = String(err.message || err);
+    return;
+  }
+  const p = d.product;
+  if (!p) { note.textContent = ''; return; }
+  const sign = p.grew_by >= 0 ? '+' : '−';
+  note.textContent =
+    `${p.length.toLocaleString()} bp — ${sign}${Math.abs(p.grew_by).toLocaleString()} bp`
+    + ` on the ${p.vector_length.toLocaleString()} bp vector.`;
+}
+
+/** What is still missing, in the order it has to be supplied. */
+function cloningNextStep(d) {
+  if (!d.vector.enzymes.length || !d.insert.enzymes.length) {
+    return 'Go back and cut both molecules, and the product appears here.';
+  }
+  if (!d.vector.fragments.length || !d.insert.fragments.length) {
+    const which = !d.vector.fragments.length ? 'vector' : 'insert';
+    return `Those enzymes do not cut the ${which}.`;
+  }
+  if (!d.chosen) return 'Choose which piece to use from each digest.';
+  return d.why || 'Those ends will not ligate.';
+}
+
+async function runCloning() {
+  const vector = $('rc-vector').value, insert = $('rc-insert').value;
+  const venz = rcEnzymes('vector'), ienz = rcEnzymes('insert');
+  if (!vector || !insert) return;
+
+  const parts = [`/api/cloning?vector=${encodeURIComponent(vector)}`,
+                 `&insert=${encodeURIComponent(insert)}`];
+  for (const n of venz) parts.push(`&venz=${encodeURIComponent(n)}`);
+  for (const n of ienz) parts.push(`&ienz=${encodeURIComponent(n)}`);
+  if (cloningChoice.vector !== null) parts.push(`&vpiece=${cloningChoice.vector}`);
+  if (cloningChoice.insert !== null) parts.push(`&ipiece=${cloningChoice.insert}`);
+  const itype = $('rc-itype').value, ilabel = $('rc-ilabel').value.trim();
+  if (itype) parts.push(`&itype=${encodeURIComponent(itype)}`);
+  if (ilabel) parts.push(`&ilabel=${encodeURIComponent(ilabel)}`);
+  parts.push(`&orient=${cloningChoice.orient}`);
+  const url = parts.join('');
+
+  let d;
+  try {
+    d = await getJSON(url);
+  } catch (err) {
+    $('rc-compat').textContent = String(err.message || err);
+    return;
+  }
+  RC.product = d.ready ? url : null;
+  renderCloningResult(d);
+  rcJunctions(d);
+  rcSizes(d);
+  await drawProductMap(url.replace('/api/cloning?', '/api/cloningmap?'), d);
+  for (const id of ['rc-save', 'rc-export']) {
+    if ($(id)) $(id).disabled = !d.ready;
+  }
+}
+
+function renderCloningResult(d) {
+  const compat = $('rc-compat');
+  const product = $('rc-product');
+  compat.innerHTML = '';
+  product.innerHTML = '';
+
+  /* A line the colour of a failure, shown before the first choice,
+     reads as one. Amber is for a choice that did not work. */
+  if (d.why) {
+    const p = document.createElement('p');
+    p.className = (d.ready || d.waiting) ? 'muted' : 'dd-verdict none';
+    p.textContent = d.why;
+    compat.append(p);
+  }
+
+  if (d.same_molecule) {
+    const p = document.createElement('p');
+    p.className = 'warn-line';
+    p.textContent =
+      'The vector and the insert are the same molecule. Go back to step 2 '
+      + 'and choose or paste the other one, unless you really mean to move '
+      + 'a piece of this plasmid within itself.';
+    compat.append(p);
+  }
+
+  renderOrientation(d);
+  renderReading(d);
+  renderProductFeatures(d);
+
+  /* The warnings are the point of this view. Both describe reactions
+     that succeed and give you the wrong thing, which a product list
+     cannot show you -- every product in it is real. */
+  for (const w of d.warnings || []) {
+    const p = document.createElement('p');
+    p.className = 'warn-line';
+    p.textContent = w.text;
+    compat.append(p);
+  }
+}
+
+/* The two joins, drawn as the ends that make them. A ligation is
+   two annealings, and seeing the letters line up is the check a
+   person can actually make.
+
+   The verdicts come from the server, which knows which way round the
+   piece went in. Worked out again here, a diagram would always draw
+   the unflipped pairing and call a ligation that works a mismatch. */
+function rcJunctions(d) {
+  const box = $('rc-junctions');
+  box.innerHTML = '';
+  for (const j of d.junctions || []) {
+    const row = document.createElement('div');
+    row.className = 'rc-junction' + (j.anneals ? ' fits' : ' misfits');
+    const h = document.createElement('p');
+    h.className = 'rc-junction-head';
+    h.textContent = j.title;
+    const pair = document.createElement('div');
+    pair.className = 'rc-junction-pair';
+    pair.innerHTML = stickyHtml(j.left.sticky, 'right')
+                   + stickyHtml(j.right.sticky, 'left', { labels: false });
+    const verdict = document.createElement('p');
+    verdict.className = 'muted small';
+    verdict.textContent = j.anneals
+      ? `${j.left.label} meets ${j.right.label} — these anneal.`
+      : `${j.left.label} against ${j.right.label} — these do not.`;
+    row.append(h, pair, verdict);
+    box.append(row);
+  }
+}
+
+/* What went in and what came out. The number people check first is
+   the total, and the number that tells them it worked is the
+   difference, so both are given rather than left to be subtracted. */
+function rcSizes(d) {
+  const dl = $('rc-sizes');
+  dl.innerHTML = '';
+  const v = RC.cut.vector, i = RC.cut.insert, p = d.product;
+  const vf = v && v.fragments.find(f => f.index === cloningChoice.vector);
+  const pf = i && i.fragments.find(f => f.index === cloningChoice.insert);
+  const bp = (n) => `${Number(n).toLocaleString()} bp`;
+  const rows = [];
+  if (v) rows.push(['Vector, whole', bp(v.length)]);
+  if (vf) rows.push(['Backbone kept', bp(vf.length)]);
+  if (v && vf) rows.push(['Vector dropped', bp(v.length - vf.length)]);
+  if (i) rows.push(['Insert source', bp(i.length)]);
+  if (pf) rows.push(['Insert piece', bp(pf.length)]);
+  if (p) {
+    rows.push(['Product', bp(p.length)
+      + (p.circular ? ' circular' : ' linear')]);
+    const sign = p.grew_by >= 0 ? '+' : '−';
+    rows.push(['Change on the vector',
+               `${sign}${Math.abs(p.grew_by).toLocaleString()} bp`]);
+  }
+  for (const [k, val] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = val;
+    dl.append(dt, dd);
+  }
+}
+
+/* A product you can see but not open is a picture of an experiment,
+   not its result. */
+async function rcSave() {
+  if (!RC.product) return;
+  try {
+    const d = await openInTab(
+      () => getJSON(RC.product.replace('/api/cloning?', '/api/cloningsave?')));
+    if (!d) return;
+    RC.saved = d;
+    await refreshWorkspaceMolecules();
+    $('rc-save-note').textContent =
+      `Saved as "${d.name}" and opened in a tab of its own. `
+      + 'Close this window to see it.';
+  } catch (err) {
+    $('rc-save-note').textContent = String(err.message || err);
+  }
+}
+
+async function rcExport() {
+  if (!RC.saved) await rcSave();
+  if (!RC.saved) return;
+  try {
+    const res = await fetch('/api/export/genbank');
+    const text = await res.text();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([text], { type: 'chemical/seq-na-genbank' }));
+    link.download = `${RC.saved.name || 'product'}.gb`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    $('rc-save-note').textContent = `Saved ${link.download} to your downloads.`;
+  } catch (err) {
+    $('rc-save-note').textContent = String(err.message || err);
+  }
+}
+
+/* ── pasting an insert ─────────────────────────────────────────── */
+
+/* The common case: the insert is a PCR product or a synthesised
+   gene that was never a tab. */
+async function rcPasteInsert() {
+  const text = $('rc-paste-seq').value.trim();
+  const note = $('rc-paste-note');
+  if (!text) { note.textContent = 'Paste a sequence first.'; return; }
+  const name = $('rc-paste-name').value.trim() || 'insert';
+  const body = text.startsWith('>') ? text : `>${name}\n${text}`;
+  try {
+    // The same path a file takes, so the pasted insert becomes a
+    // real molecule with a tab of its own rather than a string this
+    // window holds privately.
+    const record = await openInTab(
+      () => postJSON('/api/open', { name, text: body }));
+    if (!record) { note.textContent = 'That did not read as DNA.'; return; }
+    await refreshWorkspaceMolecules();
+    const picker = $('rc-insert');
+    const match = [...picker.options].find(
+      (o) => Number(o.value) === Number(record.key));
+    if (match) picker.value = match.value;
+    note.textContent = `Opened "${name}". It is chosen as the insert.`;
+    $('rc-paste-box').open = false;
+    cloningChoice.insert = null;
+    await chooseCloningSet('insert', cloningSet.insert);
+    await rcCut('insert');
+  } catch (err) {
+    note.textContent = String(err.message || err);
+  }
+}
+
+/* ── the stepper ───────────────────────────────────────────────── */
+
+//: What each step needs before the next one means anything.
+function rcStepDone(step) {
+  if (step === 1) {
+    return !!(RC.cut.vector && RC.cut.vector.ready
+              && cloningChoice.vector !== null);
+  }
+  if (step === 2) {
+    return !!(RC.cut.insert && RC.cut.insert.ready
+              && cloningChoice.insert !== null);
+  }
+  return true;
+}
+
+function rcWhyBlocked(step) {
+  const d = RC.cut[step === 1 ? 'vector' : 'insert'];
+  const what = step === 1 ? 'vector' : 'insert';
+  if (!d) return `Choose the ${what} and an enzyme to cut it with.`;
+  if (d.absent.length) {
+    return `${d.absent.join(' and ')} ${d.absent.length === 1 ? 'does' : 'do'}`
+      + ` not cut the ${what}. Choose an enzyme that does.`;
+  }
+  if (!d.fragments.length) return `The ${what} was not cut.`;
+  return `Choose which piece of the ${what} to use.`;
+}
+
+function rcSyncNav() {
+  for (const li of document.querySelectorAll('#rc-steps li')) {
+    const n = Number(li.dataset.step);
+    li.classList.toggle('current', n === RC.step);
+    li.classList.toggle('done', n < RC.step && rcStepDone(n));
+  }
+  for (const section of document.querySelectorAll('.rc-stage')) {
+    section.hidden = Number(section.dataset.step) !== RC.step;
+  }
+  const back = $('rc-back'), next = $('rc-next'), hint = $('rc-hint');
+  if (back) back.disabled = RC.step === 1;
+  if (next) {
+    next.hidden = RC.step === 3;
+    next.disabled = !rcStepDone(RC.step);
+  }
+  if (hint) {
+    hint.textContent = RC.step === 3 ? ''
+      : (rcStepDone(RC.step) ? '' : rcWhyBlocked(RC.step));
+  }
+}
+
+async function rcGoto(step) {
+  RC.step = Math.min(3, Math.max(1, step));
+  rcSyncNav();
+  if (RC.step === 3) await runCloning();
+  if (RC.step === 2 && !RC.cut.insert) await rcCut('insert');
+}
+
+/* ── wiring ────────────────────────────────────────────────────── */
+
 function wireCloning() {
   fillInsertTypes();
+
   for (const side of Object.keys(RC_SIDES)) {
     const picker = $(RC_SIDES[side].picker);
     if (!picker) continue;
@@ -6935,29 +7218,69 @@ function wireCloning() {
     picker.addEventListener('mousedown', () => countCloningEnzymes(side));
     picker.addEventListener('focus', () => countCloningEnzymes(side));
   }
-  for (const id of ['rc-itype', 'rc-ilabel']) {
-    const el = $(id);
-    if (el) el.addEventListener('change', runCloning);
-  }
-  for (const id of ['rc-vector', 'rc-insert', 'rc-venz', 'rc-ienz']) {
+
+  for (const [id, side] of [['rc-venz1', 'vector'], ['rc-venz2', 'vector'],
+                            ['rc-ienz1', 'insert'], ['rc-ienz2', 'insert']]) {
     const el = $(id);
     if (!el) continue;
     el.addEventListener('change', () => {
-      // A different molecule or digest makes the old fragment index
-      // meaningless: fragment 2 of one digest is not fragment 2 of
-      // another, and keeping it would silently clone the wrong piece.
-      if (id === 'rc-vector' || id === 'rc-venz') cloningChoice.vector = null;
-      if (id === 'rc-insert' || id === 'rc-ienz') cloningChoice.insert = null;
-      // A set counted against the old molecule names enzymes that are
-      // unique somewhere else, so the list is rebuilt for the new one.
-      if (id === 'rc-vector') chooseCloningSet('vector', cloningSet.vector);
-      if (id === 'rc-insert') chooseCloningSet('insert', cloningSet.insert);
-      // Product 0 of one ligation is not product 0 of another.
+      // A different digest makes the old fragment index meaningless:
+      // piece 2 of one digest is not piece 2 of another, and keeping
+      // it would silently clone something else.
+      cloningChoice[side] = null;
       cloningChoice.orient = 0;
-      showChosenEnzymes();
-      runCloning();
+      fillCloningList(side);
+      rcCut(side);
     });
   }
+
+  for (const [id, side] of [['rc-vector', 'vector'], ['rc-insert', 'insert']]) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('change', () => {
+      cloningChoice[side] = null;
+      cloningChoice.orient = 0;
+      chooseCloningSet(side, cloningSet[side]);
+      rcCut(side);
+    });
+  }
+
+  for (const id of ['rc-itype', 'rc-ilabel']) {
+    const el = $(id);
+    if (el) el.addEventListener('change', () => {
+      if (RC.step === 3) runCloning();
+    });
+  }
+
+  const same = $('rc-same-enz');
+  if (same) {
+    same.addEventListener('click', () => {
+      const names = rcEnzymes('vector');
+      $('rc-ienz1').value = names[0] || '';
+      $('rc-ienz2').value = names[1] || '';
+      cloningChoice.insert = null;
+      rcCut('insert');
+    });
+  }
+
+  const go = $('rc-paste-go');
+  if (go) go.addEventListener('click', rcPasteInsert);
+  const save = $('rc-save');
+  if (save) save.addEventListener('click', rcSave);
+  const exp = $('rc-export');
+  if (exp) exp.addEventListener('click', rcExport);
+
+  const back = $('rc-back'), next = $('rc-next');
+  if (back) back.addEventListener('click', () => rcGoto(RC.step - 1));
+  if (next) next.addEventListener('click', () => rcGoto(RC.step + 1));
+  for (const li of document.querySelectorAll('#rc-steps li')) {
+    li.addEventListener('click', () => {
+      const n = Number(li.dataset.step);
+      // Forward only as far as the steps before it allow.
+      if (n <= RC.step || rcStepDone(RC.step)) rcGoto(n);
+    });
+  }
+  rcSyncNav();
 }
 
 wireCloning();

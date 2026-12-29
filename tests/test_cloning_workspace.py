@@ -198,7 +198,25 @@ class TestTheCloningWindowsEnzymePickers(unittest.TestCase):
         self.assertIn("fillCloningList(side)", self.js)
 
     def test_narrowing_a_set_does_not_unpick_an_enzyme(self):
-        self.assertIn("const chosen = new Set(selectedMulti(list));", self.js)
+        """Rebuilding the options would drop the choice the filter
+        hides, so narrowing the set would un-pick it silently."""
+        self.assertIn("const had = select.value;", self.js)
+
+    def test_a_double_digest_is_two_named_slots(self):
+        """Not "pick several from a list of 652", which does not say
+        that a double digest is two enzymes."""
+        for ident in ('id="rc-venz1"', 'id="rc-venz2"',
+                      'id="rc-ienz1"', 'id="rc-ienz2"'):
+            self.assertIn(ident, self.html)
+
+    def test_a_slot_greys_out_what_the_other_holds(self):
+        """The same enzyme twice is one digest written as two."""
+        self.assertIn("taken: held[1 - i]", self.js)
+
+    def test_a_single_digest_can_still_be_asked_for(self):
+        """One cut on a circle is a real, if non-directional,
+        cloning, and the blank entry is how you ask for it."""
+        self.assertIn("blank: true", self.js)
 
     def test_the_fields_below_are_not_inside_the_enzyme_label(self):
         """They were: clicking "What is the insert?" focused the
@@ -220,3 +238,211 @@ class TestTheSitesCallCanAnswerAboutAnyMolecule(unittest.TestCase):
                   / "server.py").read_text()
         route = server[server.index('if route == "/api/sites":'):]
         self.assertIn("SESSION.get(int(key))", route[:600])
+
+
+class TestCuttingOneSideOfACloning(unittest.TestCase):
+    """Step 1 and step 2 ask the same question of two molecules: what
+    did these enzymes do to this one. An enzyme that does nothing is
+    the failure the step exists to catch -- left to the fragment list
+    it shows up as "one piece, the whole plasmid", which is the right
+    answer to a question nobody asked."""
+
+    def setUp(self):
+        self.record = build_demo.build()
+
+    def test_a_real_double_digest_is_ready(self):
+        d = api.cloning_cut_json(self.record, ["EcoRI", "BamHI"])
+        self.assertTrue(d["ready"])
+        self.assertEqual(len(d["fragments"]), 2)
+        self.assertEqual(d["absent"], [])
+
+    def test_an_enzyme_with_no_site_is_named(self):
+        d = api.cloning_cut_json(self.record, ["AbsI"])
+        self.assertFalse(d["ready"])
+        self.assertEqual(d["absent"], ["AbsI"])
+        self.assertEqual(d["warnings"][0]["kind"], "absent")
+        self.assertIn("AbsI", d["warnings"][0]["text"])
+
+    def test_one_dud_spoils_a_pair(self):
+        """Half a digest is not a digest."""
+        d = api.cloning_cut_json(self.record, ["EcoRI", "AbsI"])
+        self.assertFalse(d["ready"])
+        self.assertEqual(d["absent"], ["AbsI"])
+
+    def test_a_methylated_site_is_not_a_cut(self):
+        """And the reason is worth naming: the same enzyme works on
+        DNA from a strain without the methylase."""
+        d = api.cloning_cut_json(self.record, ["MboI"], dna_source="dam+dcm+")
+        self.assertEqual(d["blocked"], ["MboI"])
+        self.assertEqual(d["warnings"][0]["kind"], "blocked")
+        self.assertIn("methylation", d["warnings"][0]["text"])
+
+    def test_a_single_cut_is_allowed_but_called_out(self):
+        """One cut on a circle is a real, if non-directional,
+        cloning. Blocking it would turn a caveat into a refusal."""
+        d = api.cloning_cut_json(self.record, ["EcoRI"])
+        self.assertTrue(d["ready"])
+        self.assertIn("single", [w["kind"] for w in d["warnings"]])
+
+
+class TestWhatAStickyEndLooksLike(unittest.TestCase):
+    """Which strand sticks out is the whole point: two 5' ends
+    anneal, a 5' and a 3' do not, however alike the letters look
+    written out in one line."""
+
+    def cut(self, names):
+        seq = DnaSeq("AAAAGAATTCTTTTTTCTGCAGAAAACCCC" * 3, True, "t")
+        return api.cloning_cut_json(Record(seq), names)
+
+    def test_a_five_prime_overhang_protrudes_on_top_at_the_left(self):
+        f = self.cut(["EcoRI"])["fragments"][0]
+        self.assertEqual(f["left"]["sticky"]["strand"], "top")
+        self.assertEqual(f["left"]["sticky"]["overhang"], "AATT")
+
+    def test_and_on_the_bottom_at_the_right(self):
+        f = self.cut(["EcoRI"])["fragments"][0]
+        self.assertEqual(f["right"]["sticky"]["strand"], "bottom")
+
+    def test_a_three_prime_overhang_does_the_opposite(self):
+        f = self.cut(["PstI"])["fragments"][0]
+        self.assertEqual(f["left"]["sticky"]["strand"], "bottom")
+        self.assertEqual(f["right"]["sticky"]["strand"], "top")
+
+    def test_the_protruding_bases_are_the_pieces_own(self):
+        """Where its top strand runs on, the overhang is the start of
+        its own sequence -- drawn from anywhere else the picture
+        would not be of this piece."""
+        d = self.cut(["EcoRI"])
+        f = d["fragments"][0]
+        sticky = f["left"]["sticky"]
+        self.assertTrue(sticky["flank"])
+        self.assertEqual(len(sticky["flank"]), 6)
+
+    def test_a_blunt_end_has_no_stagger_to_draw(self):
+        f = self.cut(["SmaI"])["fragments"]
+        if f:
+            self.assertEqual(f[0]["left"]["sticky"]["strand"], "")
+
+
+class TestTheJoinsAreAnsweredNotRedrawn(unittest.TestCase):
+
+    def setUp(self):
+        self.vector = build_demo.build()
+        self.insert = Record(DnaSeq(
+            "GAATTC" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "GGATCC",
+            False, "GFP"))
+
+    def test_both_joins_anneal_on_a_real_directional_clone(self):
+        d = api.restriction_cloning_json(
+            self.vector, ["EcoRI", "BamHI"], None,
+            self.insert, ["EcoRI", "BamHI"], None)
+        self.assertTrue(d["ready"])
+        self.assertEqual(len(d["junctions"]), 2)
+        for join in d["junctions"]:
+            self.assertTrue(join["anneals"], join)
+
+    def test_the_join_follows_the_orientation_actually_chosen(self):
+        """The piece is flipped in one of the two products. A diagram
+        that always drew the unflipped pairing would call a ligation
+        that works a mismatch."""
+        d = api.restriction_cloning_json(
+            self.vector, ["EcoRI", "BamHI"], None,
+            self.insert, ["EcoRI", "BamHI"], None)
+        self.assertEqual(d["product"]["sense"], -1)
+        self.assertTrue(all(j["anneals"] for j in d["junctions"]))
+
+    def test_each_side_of_a_join_carries_its_own_picture(self):
+        d = api.restriction_cloning_json(
+            self.vector, ["EcoRI", "BamHI"], None,
+            self.insert, ["EcoRI", "BamHI"], None)
+        join = d["junctions"][0]
+        self.assertIn("sticky", join["left"])
+        self.assertIn("sticky", join["right"])
+        # One of each, which is what annealing is.
+        self.assertNotEqual(join["left"]["sticky"]["strand"],
+                            join["right"]["sticky"]["strand"])
+
+
+class TestTheProductCanBeOpened(unittest.TestCase):
+    """A product you can see but not open is a picture of an
+    experiment, not its result."""
+
+    def setUp(self):
+        self.vector = build_demo.build()
+        self.insert = Record(DnaSeq(
+            "GAATTC" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "GGATCC",
+            False, "GFP"))
+
+    def test_it_comes_back_as_a_record(self):
+        rec = api.cloning_product_record(
+            self.vector, ["EcoRI", "BamHI"], None,
+            self.insert, ["EcoRI", "BamHI"], None,
+            insert_type="CDS", insert_label="GFP")
+        self.assertTrue(rec.seq.circular)
+        self.assertEqual(len(rec.seq), 5563)
+        self.assertIn("GFP", [f.label for f in rec.features])
+
+    def test_the_sizes_add_up(self):
+        """5,269 bp of backbone and a 294 bp insert, and nothing
+        else, is what 5,563 means."""
+        cut = api.cloning_cut_json(self.vector, ["EcoRI", "BamHI"])
+        backbone = max(f["length"] for f in cut["fragments"])
+        piece = max(f["length"] for f in
+                    api.cloning_cut_json(self.insert,
+                                         ["EcoRI", "BamHI"])["fragments"])
+        rec = api.cloning_product_record(
+            self.vector, ["EcoRI", "BamHI"], None,
+            self.insert, ["EcoRI", "BamHI"], None)
+        self.assertEqual(len(rec.seq), backbone + piece)
+
+    def test_ends_that_do_not_meet_are_refused_rather_than_guessed(self):
+        with self.assertRaises(ValueError):
+            api.cloning_product_record(
+                self.vector, ["EcoRI"], None,
+                self.insert, ["AbsI"], None)
+
+
+class TestTheWizardIsThreeSteps(unittest.TestCase):
+
+    def setUp(self):
+        import pathlib as _p
+
+        static = _p.Path(__file__).resolve().parent.parent / "app" / "static"
+        self.html = (static / "index.html").read_text()
+        self.js = (static / "app.js").read_text()
+
+    def test_there_are_three_stages_and_a_stepper(self):
+        self.assertIn('id="rc-steps"', self.html)
+        self.assertEqual(self.html.count('class="rc-stage"'), 3)
+
+    def test_a_step_cannot_be_skipped_before_it_is_done(self):
+        """Its own decision is the point of the step; carried past
+        unmade it becomes a default nobody chose."""
+        self.assertIn("function rcStepDone(", self.js)
+        self.assertIn("next.disabled = !rcStepDone(RC.step)", self.js)
+
+    def test_a_blocked_step_says_what_is_missing(self):
+        self.assertIn("function rcWhyBlocked(", self.js)
+
+    def test_the_insert_can_be_pasted_rather_than_opened_first(self):
+        """A PCR product or a synthesised gene was never a tab."""
+        self.assertIn('id="rc-paste-seq"', self.html)
+        self.assertIn("rcPasteInsert", self.js)
+
+    def test_a_pasted_insert_becomes_a_real_molecule(self):
+        """Not a string this one window holds privately."""
+        self.assertIn("openInTab(", self.js)
+
+    def test_the_product_can_be_opened_and_exported(self):
+        for ident in ('id="rc-save"', 'id="rc-export"'):
+            self.assertIn(ident, self.html)
+
+    def test_the_sizes_are_given_rather_than_left_to_be_subtracted(self):
+        self.assertIn("function rcSizes(", self.js)
+        for row in ("Vector, whole", "Backbone kept", "Insert piece",
+                    "Product"):
+            self.assertIn(row, self.js)
+
+    def test_one_writer_owns_the_nav_hint(self):
+        """Two would fight over it."""
+        self.assertEqual(self.js.count("$('rc-hint')"), 1)

@@ -439,19 +439,146 @@ def workbench_json(record: Record, names: list[str],
     }
 
 
+#: How much double-stranded sequence to show either side of an
+#: overhang. Enough to read as DNA, short enough to stay on one line.
+STICKY_FLANK = 6
+
+
+def _sticky(fragment, end, side: str) -> dict[str, Any]:
+    """What to draw for one end of a cut piece.
+
+    A sticky end is a stagger between the two strands, and which
+    strand sticks out is the whole point: two 5' ends anneal, a 5'
+    and a 3' do not, however identical the letters look written out
+    in one line.
+
+    The convention, which the digest confirms: a 5' overhang leaves
+    the TOP strand protruding at a piece's left end and the BOTTOM
+    strand at its right; a 3' overhang does the opposite. The
+    protruding bases belong to this piece's own sequence at the end
+    where its top strand runs on, and to the neighbouring piece at
+    the other, which is why they are given rather than sliced off
+    the sequence by the page.
+    """
+    if end.is_blunt:
+        return {"strand": "", "overhang": "", "flank": "", "kind": "blunt"}
+    top_out = (end.kind == "5'") == (side == "left")
+    seq = fragment.seq
+    n = len(end.overhang)
+    if side == "left":
+        flank = seq[n:n + STICKY_FLANK] if top_out else seq[:STICKY_FLANK]
+    else:
+        flank = seq[-(n + STICKY_FLANK):-n] if top_out else seq[-STICKY_FLANK:]
+    return {
+        "strand": "top" if top_out else "bottom",
+        "overhang": end.overhang,
+        "flank": flank,
+        "kind": end.kind,
+    }
+
+
 def _fragment_summary(fragment, index: int) -> dict[str, Any]:
+    span = fragment.origin
     return {
         "index": index,
         "name": fragment.name,
         "length": len(fragment),
+        # Where it was in the molecule it came from, 1-based, so one
+        # piece of a digest can be told from another by more than
+        # its size.
+        "from": None if span is None else span[0] + 1,
+        "to": None if span is None else span[1],
+        "features": sorted({f.label or f.type for f in fragment.features
+                            if f.label or f.type}),
         "left": {"overhang": fragment.left.overhang,
                  "kind": fragment.left.kind,
                  "enzyme": fragment.left.enzyme,
-                 "label": str(fragment.left)},
+                 "label": str(fragment.left),
+                 "sticky": _sticky(fragment, fragment.left, "left")},
         "right": {"overhang": fragment.right.overhang,
                   "kind": fragment.right.kind,
                   "enzyme": fragment.right.enzyme,
-                  "label": str(fragment.right)},
+                  "label": str(fragment.right),
+                  "sticky": _sticky(fragment, fragment.right, "right")},
+    }
+
+
+def cloning_cut_json(record: Record, names: list[str],
+                     dna_source: str | None = None) -> dict[str, Any]:
+    """One step of the cloning wizard: cut a molecule and show the ends.
+
+    Separate from restriction_cloning_json, which answers about a
+    PAIR. Here there is only one molecule on screen and one question
+    about it -- what did the enzymes do to it -- and the answer has
+    to arrive before the other molecule has been chosen at all.
+
+    An enzyme that does not cut is the failure this step exists to
+    catch. Left to the fragment list it shows up as "one fragment,
+    the whole plasmid", which is the right answer to a question
+    nobody asked.
+    """
+    from plasmid import cloning, methylation as meth
+
+    enzymes = _resolve(names)
+    src = meth.source(dna_source)
+    sites = find_sites(record.seq, enzymes)
+    # Counted per enzyme, and after methylation: a site the host
+    # strain has methylated is not a cut, and an enzyme whose only
+    # site is blocked does not cut this DNA however the map looks.
+    cuts: dict[str, int] = {}
+    for site, verdict in zip(sites, meth.survey(record.seq, sites, src)):
+        if verdict.status in ("cuts", "impaired"):
+            cuts[site.name] = cuts.get(site.name, 0) + 1
+
+    absent = [n for n in names if not cuts.get(n)]
+    blocked = [n for n in absent
+               if any(s.name == n for s in sites)]
+
+    fragments = (cloning.restriction_fragments(record.seq, enzymes, src.key)
+                 if enzymes else [])
+
+    warnings = []
+    for name in absent:
+        if name in blocked:
+            warnings.append({
+                "kind": "blocked",
+                "text": (f"{name} has a site here, but {src.label} "
+                         f"methylation blocks it, so it will not cut. "
+                         f"Grow the DNA in a strain without it, or "
+                         f"choose another enzyme."),
+            })
+        else:
+            warnings.append({
+                "kind": "absent",
+                "text": (f"{name} does not cut {record.seq.name or 'this '
+                         'molecule'}. There is no site for it, so nothing "
+                         f"will happen. Pick an enzyme that cuts."),
+            })
+    if len(names) == 1 and not absent and record.seq.circular:
+        warnings.append({
+            "kind": "single",
+            "text": ("One enzyme opens the circle but leaves both ends the "
+                     "same, so the vector closes on itself and the insert "
+                     "can go in either way round. Two different enzymes "
+                     "give a directional cloning."),
+        })
+
+    return {
+        "name": record.seq.name,
+        "length": len(record.seq),
+        "circular": record.seq.circular,
+        "enzymes": list(names),
+        "cuts": cuts,
+        "absent": absent,
+        "blocked": blocked,
+        "source_label": src.label,
+        "fragments": [_fragment_summary(f, i) for i, f in enumerate(fragments)],
+        # One cut on a circle gives one linear piece, not two, and
+        # that is still a vector you can ligate into -- the warning
+        # above says what it costs. Blocking it would turn a caveat
+        # into a refusal.
+        "ready": bool(fragments) and not absent,
+        "warnings": warnings,
     }
 
 
@@ -650,7 +777,33 @@ def restriction_cloning_json(
             "placed": len(built.placements) == 2,
         }
 
+    # The two joins, for the orientation actually chosen. Worked out
+    # here rather than in the page: the piece is flipped in one of
+    # the two products, and a diagram that always drew the unflipped
+    # pairing would call a ligation that works a mismatch.
+    # Which way the piece actually went in, which the product has
+    # already been asked: +1 the same way it was cut out, -1 turned
+    # round. Re-deriving it here is how the two come to disagree.
+    sense = out.get("product", {}).get("sense", 1)
+    went_in = piece if sense > 0 else flipped
+    joins = []
+    for title, a, b, frag_a, frag_b in [
+        ("The backbone's right end meets the insert",
+         backbone.right, went_in.left, backbone, went_in),
+        ("The insert's right end meets the backbone",
+         went_in.right, backbone.left, went_in, backbone),
+    ]:
+        joins.append({
+            "title": title,
+            "anneals": a.compatible_with(b),
+            "left": {"label": str(a), "enzyme": a.enzyme,
+                     "sticky": _sticky(frag_a, a, "right")},
+            "right": {"label": str(b), "enzyme": b.enzyme,
+                      "sticky": _sticky(frag_b, b, "left")},
+        })
+
     out.update({
+        "junctions": joins,
         "ready": True,
         "directional": forward != reverse,
         "self_ligation": self_closing,
@@ -673,6 +826,44 @@ def restriction_cloning_json(
         ),
     })
     return out
+
+
+def cloning_product_record(
+    vector: Record, vector_names: list[str], vector_piece: int | None,
+    insert: Record, insert_names: list[str], insert_piece: int | None,
+    insert_type: str = "", insert_label: str = "",
+    orientation: int = 0,
+) -> Record:
+    """The construct itself, to be saved as a molecule of its own.
+
+    The same build the window has been drawing all along, handed back
+    as a Record rather than as JSON about one. A product you can see
+    but not open is a picture of an experiment, not its result.
+    """
+    from plasmid import cloning
+
+    vector_cuts = cloning.restriction_fragments(
+        vector.seq, _resolve(vector_names)) if vector_names else []
+    insert_cuts = cloning.restriction_fragments(
+        insert.seq, _resolve(insert_names)) if insert_names else []
+    if not vector_cuts or not insert_cuts:
+        raise ValueError("choose enzymes that cut both molecules")
+
+    backbone_at = _pick(vector_cuts, vector_piece)
+    piece_at = _pick(insert_cuts, insert_piece)
+    if backbone_at is None or piece_at is None:
+        raise ValueError("that fragment is not in the digest")
+
+    backbone, piece = vector_cuts[backbone_at], insert_cuts[piece_at]
+    products = cloning.ligate([backbone, piece], circular=True)
+    if not products:
+        raise ValueError("those ends will not ligate")
+
+    built, _ = _build_construct(vector, backbone, insert, piece, products,
+                                orientation, insert_type, insert_label)
+    if built is None:
+        raise ValueError("the product could not be assembled")
+    return built.record
 
 
 def _build_construct(vector: Record, backbone, insert: Record, piece,

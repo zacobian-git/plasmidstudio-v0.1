@@ -541,6 +541,13 @@ class Handler(BaseHTTPRequestHandler):
                     _dna_source(query),
                 ))
 
+            if route == "/api/clonecut":
+                key = query.get("key", [""])[0]
+                return self._json(api.cloning_cut_json(
+                    SESSION.get(int(key)) if key.isdigit()
+                    else SESSION.require(),
+                    query.get("enzymes", []), _dna_source(query)))
+
             if route == "/api/cloning":
                 def piece(name):
                     raw = query.get(name, [""])[0]
@@ -560,6 +567,36 @@ class Handler(BaseHTTPRequestHandler):
                     insert_label=query.get("ilabel", [""])[0],
                     orientation=int(query.get("orient", ["0"])[0] or 0),
                 ))
+
+            if route == "/api/cloningsave":
+                def piece3(name):
+                    raw = query.get(name, [""])[0]
+                    return int(raw) if raw.lstrip("-").isdigit() else None
+
+                def molecule3(name):
+                    raw = query.get(name, [""])[0]
+                    return (SESSION.get(int(raw)) if raw.isdigit()
+                            else SESSION.require())
+
+                try:
+                    product = api.cloning_product_record(
+                        molecule3("vector"), query.get("venz", []),
+                        piece3("vpiece"),
+                        molecule3("insert"), query.get("ienz", []),
+                        piece3("ipiece"),
+                        insert_type=query.get("itype", [""])[0],
+                        insert_label=query.get("ilabel", [""])[0],
+                        orientation=int(query.get("orient", ["0"])[0] or 0),
+                    )
+                except ValueError as err:
+                    return self._error(str(err))
+                # Opened as a tab of its own, and switched to: the
+                # product is the thing you came here to make, and
+                # leaving it behind the window that built it means
+                # exporting it is a puzzle.
+                new_key = SESSION.set(product, product.seq.name or "product")
+                SESSION.bind(new_key)
+                return self._json(_opened(product, new_key))
 
             if route == "/api/cloningmap":
                 def piece2(name):
