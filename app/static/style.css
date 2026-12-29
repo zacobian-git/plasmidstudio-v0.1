@@ -2375,3 +2375,30 @@ body.in-workspace { overflow: hidden; }
   background: var(--surface);
 }
 .rc-nav .hint { flex: 1; margin: 0; }
+
+
+/* ── the cloning, drawn once, under all three steps ───────────────
+ * The steps are a list of decisions and a list does not show that
+ * the three are one operation. The band does, and it fills in as
+ * they are made rather than appearing finished at the end.
+ */
+.rc-scheme {
+  margin: 0; padding: 14px 18px 6px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #fbfcfd 0%, #f4f7f9 100%);
+  flex: 0 0 auto; overflow-x: auto;
+}
+.rc-scheme[hidden] { display: none; }
+.rc-scheme figcaption {
+  font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 2px;
+}
+#rc-scheme-art { display: flex; justify-content: center; min-height: 170px; }
+#rc-scheme-art svg { max-width: 100%; height: auto; }
+/* The parts appear as they are decided, so each one arriving is
+ * worth a moment of the eye's attention. */
+#rc-scheme-art svg > * { animation: scheme-in 260ms ease-out both; }
+@keyframes scheme-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #rc-scheme-art svg > * { animation: none; }
+}

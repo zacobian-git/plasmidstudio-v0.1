@@ -548,6 +548,12 @@ class Handler(BaseHTTPRequestHandler):
                     else SESSION.require(),
                     query.get("enzymes", []), _dna_source(query)))
 
+            if route == "/api/cloningscheme":
+                return self._send(HTTPStatus.OK,
+                                  api.cloning_scheme_svg(query)
+                                  .encode("utf-8"),
+                                  "image/svg+xml")
+
             if route == "/api/cloning":
                 def piece(name):
                     raw = query.get(name, [""])[0]

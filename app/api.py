@@ -2429,3 +2429,35 @@ def _methylation_json(enzyme) -> dict[str, Any]:
             "not blocking."
         ) if enzyme.methylation else "",
     }
+
+
+def cloning_scheme_svg(query: dict[str, list[str]]) -> str:
+    """The cloning as one picture, from whatever has been decided.
+
+    Takes numbers rather than molecules because the three parts are
+    decided in three different steps, and a step must be able to draw
+    what it knows without waiting for the ones after it.
+    """
+    from plasmid.scheme import Piece, cloning_scheme
+
+    def one(name: str, fallback: str = "") -> str:
+        return query.get(name, [fallback])[0]
+
+    def num(name: str) -> int | None:
+        raw = one(name)
+        return int(raw) if raw.isdigit() else None
+
+    backbone_len = num("blen")
+    if backbone_len is None:
+        return cloning_scheme(None, None)
+    backbone = Piece(backbone_len, one("bleft"), one("bright"),
+                     one("bname"), one("blstrand"), one("brstrand"),
+                     one("blover"), one("brover"))
+
+    insert_len = num("ilen")
+    insert = (None if insert_len is None
+              else Piece(insert_len, one("ileft"), one("iright"),
+                         one("iname"), one("ilstrand"), one("irstrand"),
+                         one("ilover"), one("irover")))
+    return cloning_scheme(backbone, insert, num("plen"),
+                          dropped=num("dropped") or 0)

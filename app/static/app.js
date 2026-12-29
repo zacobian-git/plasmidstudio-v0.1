@@ -6973,6 +6973,7 @@ async function runCloning() {
   renderCloningResult(d);
   rcJunctions(d);
   rcSizes(d);
+  rcScheme();
   await drawProductMap(url.replace('/api/cloning?', '/api/cloningmap?'), d);
   for (const id of ['rc-save', 'rc-export']) {
     if ($(id)) $(id).disabled = !d.ready;
@@ -6980,6 +6981,10 @@ async function runCloning() {
 }
 
 function renderCloningResult(d) {
+  // The band is drawn once before this runs, when the product is
+  // not yet known, and again here once it is. Drawing it only
+  // beforehand left the arrow and the product permanently missing.
+  RC.lastProduct = (d && d.product) || null;
   const compat = $('rc-compat');
   const product = $('rc-product');
   compat.innerHTML = '';
@@ -7056,6 +7061,7 @@ function rcSizes(d) {
   const dl = $('rc-sizes');
   dl.innerHTML = '';
   const v = RC.cut.vector, i = RC.cut.insert, p = d.product;
+  RC.lastProduct = p || null;
   const vf = v && v.fragments.find(f => f.index === cloningChoice.vector);
   const pf = i && i.fragments.find(f => f.index === cloningChoice.insert);
   const bp = (n) => `${Number(n).toLocaleString()} bp`;
@@ -7176,6 +7182,63 @@ function rcWhyBlocked(step) {
   return `Choose which piece of the ${what} to use.`;
 }
 
+/* The whole cloning as one picture, under all three steps.
+
+   The steps are a list of decisions and a list does not show that
+   the three are one operation: a piece comes out of the vector, a
+   piece comes out of the insert, and one goes where the other was.
+   The band fills in as they are decided rather than appearing
+   finished at the end, so the picture is of this experiment at this
+   moment and not of cloning in general. */
+async function rcScheme() {
+  const fig = $('rc-scheme'), art = $('rc-scheme-art');
+  if (!fig || !art) return;
+  const v = RC.cut.vector, i = RC.cut.insert;
+  const vf = v && v.fragments.find(f => f.index === cloningChoice.vector);
+  if (!vf) { fig.hidden = true; art.innerHTML = ''; return; }
+
+  const q = new URLSearchParams();
+  q.set('blen', vf.length);
+  q.set('bleft', vf.left.enzyme || '');
+  q.set('bright', vf.right.enzyme || '');
+  q.set('bname', v.name || '');
+  q.set('dropped', Math.max(0, v.length - vf.length));
+  // Which strand protrudes is already settled where the fragment
+  // was cut. Sent rather than re-derived: a convention worked out
+  // twice is a convention that disagrees with itself.
+  q.set('blstrand', vf.left.sticky.strand);
+  q.set('brstrand', vf.right.sticky.strand);
+  q.set('blover', vf.left.sticky.overhang);
+  q.set('brover', vf.right.sticky.overhang);
+
+  const pf = i && i.fragments.find(f => f.index === cloningChoice.insert);
+  if (pf) {
+    q.set('ilen', pf.length);
+    q.set('ileft', pf.left.enzyme || '');
+    q.set('iright', pf.right.enzyme || '');
+    q.set('iname', $('rc-ilabel') && $('rc-ilabel').value.trim()
+                   || i.name || '');
+    q.set('ilstrand', pf.left.sticky.strand);
+    q.set('irstrand', pf.right.sticky.strand);
+    q.set('ilover', pf.left.sticky.overhang);
+    q.set('irover', pf.right.sticky.overhang);
+    // Only once it is real: a product drawn from the two pieces
+    // before they are known to join would be a promise, not a result.
+    if (RC.step === 3 && RC.lastProduct) {
+      q.set('plen', RC.lastProduct.length);
+    }
+  }
+
+  try {
+    const res = await fetch(`/api/cloningscheme?${q}`);
+    if (!res.ok) { fig.hidden = true; return; }
+    art.innerHTML = await res.text();
+    fig.hidden = false;
+  } catch {
+    fig.hidden = true;
+  }
+}
+
 function rcSyncNav() {
   for (const li of document.querySelectorAll('#rc-steps li')) {
     const n = Number(li.dataset.step);
@@ -7195,6 +7258,7 @@ function rcSyncNav() {
     hint.textContent = RC.step === 3 ? ''
       : (rcStepDone(RC.step) ? '' : rcWhyBlocked(RC.step));
   }
+  rcScheme();
 }
 
 async function rcGoto(step) {
