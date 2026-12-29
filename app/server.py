@@ -409,9 +409,15 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/record":
                 return self._json(_opened(SESSION.require(), SESSION.key))
             if route == "/api/sites":
+                # A key, because the cloning window asks about the
+                # vector and the insert, neither of which need be the
+                # molecule the main window is showing.
+                key = query.get("key", [""])[0]
                 return self._json(
-                    api.sites_json(SESSION.require(), query.get("enzymes"),
-                                   _dna_source(query))
+                    api.sites_json(
+                        SESSION.get(int(key)) if key.isdigit()
+                        else SESSION.require(),
+                        query.get("enzymes"), _dna_source(query))
                 )
             if route == "/api/digest":
                 return self._json(

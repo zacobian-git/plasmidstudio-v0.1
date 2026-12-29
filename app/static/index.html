@@ -1146,6 +1146,11 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       </label>
       <label class="ws-field">
         <span>Vector enzymes</span>
+        <!-- Named sets, as the main window has. Six hundred enzymes
+             in alphabetical order is not a list anyone clones from:
+             the ones worth seeing here are the ones that cut THIS
+             molecule, and how often. -->
+        <select id="rc-vset" class="rc-set"></select>
         <input id="rc-venz-search" type="search" placeholder="search…"
                autocomplete="off">
         <select id="rc-venz" size="6" multiple></select>
@@ -1157,10 +1162,12 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       </label>
       <label class="ws-field">
         <span>Insert enzymes</span>
+        <select id="rc-iset" class="rc-set"></select>
         <input id="rc-ienz-search" type="search" placeholder="search…"
                autocomplete="off">
         <select id="rc-ienz" size="6" multiple></select>
         <span id="rc-ienz-chosen" class="rc-chosen empty">none chosen</span>
+      </label>
 
       <label class="ws-field">
         <span>What is the insert?</span>
@@ -1170,7 +1177,6 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
         <span>Name it</span>
         <input id="rc-ilabel" type="text" placeholder="e.g. GFP"
                autocomplete="off">
-      </label>
       </label>
       <p id="rc-hint" class="hint muted">Open at least two molecules to
         clone one into the other.</p>

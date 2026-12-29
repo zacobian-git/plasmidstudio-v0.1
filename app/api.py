@@ -503,9 +503,27 @@ def restriction_cloning_json(
         },
         "ready": False,
         "why": "",
+        # The same record on both sides. Cutting a piece out of a
+        # plasmid and putting it back is a real experiment, but
+        # choosing it by accident -- because only one molecule is
+        # open -- is the commoner way to arrive here.
+        "same_molecule": vector is insert,
+        # Nothing chosen yet is not the same as a choice that failed,
+        # and a warning shown before the first click reads as one.
+        "waiting": not (vector_names and insert_names),
     }
 
     if not vector_cuts or not insert_cuts:
+        if out["waiting"]:
+            missing = []
+            if not vector_names:
+                missing.append("the vector")
+            if not insert_names:
+                missing.append("the insert")
+            out["why"] = (
+                f"Choose the enzymes to cut {' and '.join(missing)} with."
+            )
+            return out
         out["why"] = (
             "Choose enzymes that cut both molecules. "
             + ("The vector is not cut by what is selected. "

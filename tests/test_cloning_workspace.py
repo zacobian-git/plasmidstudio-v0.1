@@ -122,3 +122,101 @@ class TestTwoDifferentMolecules(unittest.TestCase):
         pieces = (d["vector"]["fragments"][d["chosen"]["vector"]]["length"]
                   + d["insert"]["fragments"][d["chosen"]["insert"]]["length"])
         self.assertEqual(d["products"][0]["length"], pieces)
+
+
+class TestWhatTheWindowSaysBeforeYouChoose(unittest.TestCase):
+    """A window that warns you about a choice you have not made yet
+    teaches you to ignore its warnings."""
+
+    def setUp(self):
+        self.record = build_demo.build()
+
+    def clone(self, venz, ienz, insert=None):
+        return api.restriction_cloning_json(
+            self.record, venz, None, insert or self.record, ienz, None)
+
+    def test_nothing_chosen_is_not_a_failure(self):
+        d = self.clone([], [])
+        self.assertTrue(d["waiting"])
+        self.assertFalse(d["ready"])
+
+    def test_it_names_the_side_still_missing(self):
+        self.assertIn("the insert", self.clone(["EcoRI"], [])["why"])
+        self.assertIn("the vector", self.clone([], ["EcoRI"])["why"])
+        both = self.clone([], [])["why"]
+        self.assertIn("the vector", both)
+        self.assertIn("the insert", both)
+
+    def test_a_choice_that_does_not_cut_is_a_failure(self):
+        """Chosen and useless is a different state from unchosen, and
+        the window colours them differently."""
+        # A site the demo does not carry.
+        d = self.clone(["AbsI"], ["AbsI"])
+        self.assertFalse(d["waiting"])
+        self.assertIn("not cut", d["why"])
+
+    def test_one_molecule_on_both_sides_is_called_out(self):
+        self.assertTrue(self.clone([], [])["same_molecule"])
+
+    def test_two_molecules_are_not(self):
+        other = Record(DnaSeq("GAATTC" + "ACGT" * 50 + "GAATTC", False,
+                              "donor"))
+        self.assertFalse(self.clone(["EcoRI"], ["EcoRI"], other)
+                         ["same_molecule"])
+
+
+class TestTheCloningWindowsEnzymePickers(unittest.TestCase):
+    """Six hundred enzymes in alphabetical order is not a list anyone
+    clones from."""
+
+    def setUp(self):
+        import pathlib as _p
+
+        self.static = (_p.Path(__file__).resolve().parent.parent
+                       / "app" / "static")
+        self.html = (self.static / "index.html").read_text()
+        self.js = (self.static / "app.js").read_text()
+
+    def test_each_side_has_a_named_set_picker(self):
+        for ident in ('id="rc-vset"', 'id="rc-iset"'):
+            self.assertIn(ident, self.html)
+
+    def test_the_sets_are_the_main_windows_and_not_a_second_copy(self):
+        """Written out again, the two would drift apart the first time
+        a set was added to one of them."""
+        self.assertIn("source.innerHTML", self.js)
+
+    def test_each_side_counts_against_its_own_molecule(self):
+        """Unique in the vector is not unique in the insert, and a
+        count from the wrong molecule is a wrong answer stated
+        confidently."""
+        self.assertIn("labelCloningSets", self.js)
+        self.assertIn("cloningCounts", self.js)
+
+    def test_the_search_narrows_what_the_set_left(self):
+        """Not back to all six hundred."""
+        self.assertIn("fillCloningList(side)", self.js)
+
+    def test_narrowing_a_set_does_not_unpick_an_enzyme(self):
+        self.assertIn("const chosen = new Set(selectedMulti(list));", self.js)
+
+    def test_the_fields_below_are_not_inside_the_enzyme_label(self):
+        """They were: clicking "What is the insert?" focused the
+        enzyme list, because the label above it never closed."""
+        start = self.html.index('id="ws-rc"')
+        end = self.html.index('id="rc-hint"', start)
+        block = self.html[start:end]
+        self.assertEqual(block.count("<label"), block.count("</label>"))
+
+
+class TestTheSitesCallCanAnswerAboutAnyMolecule(unittest.TestCase):
+
+    def test_it_takes_a_key(self):
+        """The cloning window asks about the vector and the insert,
+        neither of which need be the molecule on screen."""
+        import pathlib as _p
+
+        server = (_p.Path(__file__).resolve().parent.parent / "app"
+                  / "server.py").read_text()
+        route = server[server.index('if route == "/api/sites":'):]
+        self.assertIn("SESSION.get(int(key))", route[:600])

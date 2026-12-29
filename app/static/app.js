@@ -5531,7 +5531,8 @@ async function refreshWorkspaceMolecules() {
 /* The enzyme lists are long -- 652 -- so each has a search box over
    it. A dropdown of 652 names is a list you scroll past, not one you
    choose from. */
-function enzymeOptionsFor(select, filter, { blank = false, taken = '' } = {}) {
+function enzymeOptionsFor(select, filter,
+                          { blank = false, taken = '', keep = null } = {}) {
   const want = (filter || '').trim().toLowerCase();
   const had = select.value;
   select.innerHTML = '';
@@ -5543,6 +5544,9 @@ function enzymeOptionsFor(select, filter, { blank = false, taken = '' } = {}) {
     select.append(none);
   }
   for (const e of state.enzymes) {
+    // A named set narrows the list before the search box does. Same
+    // exemption as the search: what is chosen stays on the list.
+    if (keep && !keep(e) && e.name !== had) continue;
     // What is chosen here stays on the list whatever the search says,
     // or typing in the box would quietly un-pick it.
     if (want && !e.name.toLowerCase().includes(want) && e.name !== had) continue;
@@ -5565,12 +5569,124 @@ function enzymeOptionsFor(select, filter, { blank = false, taken = '' } = {}) {
   return shown;
 }
 
-function fillWorkspaceEnzymes() {
-  for (const [list, box] of [['rc-venz', 'rc-venz-search'],
-                             ['rc-ienz', 'rc-ienz-search']]) {
-    const select = $(list);
-    if (select) enzymeOptionsFor(select, $(box) ? $(box).value : '');
+/* Named sets in the cloning window.
+ *
+ * The main window has had these since the enzyme list grew past what
+ * anyone scrolls. The cloning window asks the same question twice --
+ * which enzymes are worth considering -- about two DIFFERENT
+ * molecules, so the counts behind "Unique Cutters" cannot be the
+ * main window's: they have to be counted against the vector and the
+ * insert separately, or the list would name enzymes that are unique
+ * somewhere else. */
+
+const cloningSet = { vector: 'all', insert: 'all' };
+
+//: Cuts per enzyme, per molecule key. One request per molecule.
+const cloningCounts = new Map();
+
+const RC_SIDES = {
+  vector: { picker: 'rc-vset', list: 'rc-venz', search: 'rc-venz-search',
+            molecule: 'rc-vector' },
+  insert: { picker: 'rc-iset', list: 'rc-ienz', search: 'rc-ienz-search',
+            molecule: 'rc-insert' },
+};
+
+function cloningKey(side) {
+  const el = $(RC_SIDES[side].molecule);
+  return el && el.value !== '' ? el.value : null;
+}
+
+/* The set dropdowns are the main window's, copied. Written out twice
+   more by hand, the three would drift apart the first time a set was
+   added to one of them. */
+function fillCloningSets() {
+  const source = $('enzyme-set');
+  if (!source) return;
+  for (const side of Object.keys(RC_SIDES)) {
+    const picker = $(RC_SIDES[side].picker);
+    if (!picker || picker.options.length) continue;
+    picker.innerHTML = source.innerHTML;
+    picker.value = cloningSet[side];
+    labelCloningSets(side);
   }
+}
+
+/* The counts beside each set, for THIS side's molecule.
+ *
+ * The labels arrive carrying the main window's numbers, and those
+ * are about the molecule the main window is showing. Next to an
+ * insert that is a different molecule they would be a wrong answer
+ * stated confidently, so they are stripped and recomputed here. */
+function labelCloningSets(side) {
+  const picker = $(RC_SIDES[side].picker);
+  if (!picker) return;
+  const counts = cloningCounts.get(cloningKey(side));
+  for (const option of picker.options) {
+    const set = ENZYME_SETS[option.value];
+    if (!set) continue;
+    if (set.needsCounts && !counts) {
+      option.textContent = set.label;
+      continue;
+    }
+    const n = state.enzymes.filter(
+      (e) => set.keep(e, counts ? (counts[e.name] || 0) : 0)).length;
+    option.textContent = `${set.label}  (${n.toLocaleString()})`;
+  }
+}
+
+async function countCloningEnzymes(side) {
+  const key = cloningKey(side);
+  if (key === null || cloningCounts.has(key)) return;
+  try {
+    const data = await getJSON(
+      `/api/sites?enzymes=*&key=${encodeURIComponent(key)}`
+      + (state.dnaSource ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''));
+    const counts = {};
+    for (const site of data.sites || []) {
+      counts[site.name] = (counts[site.name] || 0) + 1;
+    }
+    cloningCounts.set(key, counts);
+  } catch (err) {
+    toast(err.message);
+  }
+  labelCloningSets(side);
+}
+
+/** The predicate one side's list is filtered by, or null for all. */
+function cloningKeep(side) {
+  const set = ENZYME_SETS[cloningSet[side]];
+  if (!set || cloningSet[side] === 'all') return null;
+  const counts = cloningCounts.get(cloningKey(side)) || {};
+  return (e) => set.keep(e, counts[e.name] || 0);
+}
+
+function fillCloningList(side) {
+  const { list, search } = RC_SIDES[side];
+  const select = $(list);
+  if (!select) return;
+  // Rebuilding the options would drop a selection the filter hides,
+  // so narrowing the set would quietly un-pick an enzyme.
+  const chosen = new Set(selectedMulti(list));
+  enzymeOptionsFor(select, $(search) ? $(search).value : '',
+                   { keep: cloningKeep(side) });
+  for (const option of select.options) {
+    if (chosen.has(option.value)) option.selected = true;
+  }
+  showChosenEnzymes();
+}
+
+async function chooseCloningSet(side, value) {
+  cloningSet[side] = ENZYME_SETS[value] ? value : 'all';
+  if (ENZYME_SETS[cloningSet[side]].needsCounts) {
+    await countCloningEnzymes(side);
+  }
+  labelCloningSets(side);
+  fillCloningList(side);
+}
+
+function fillWorkspaceEnzymes() {
+  fillCloningSets();
+  for (const side of Object.keys(RC_SIDES)) fillCloningList(side);
   // Nothing is chosen to begin with. A digest that runs itself on two
   // enzymes you did not pick is a result you have to check before you
   // can trust, and the first thing it teaches is to ignore it.
@@ -6394,20 +6510,11 @@ function wireWorkspaces() {
     });
   }
   setWorkbenchDouble(false);
-  for (const [box, list] of [['rc-venz-search', 'rc-venz'],
-                             ['rc-ienz-search', 'rc-ienz']]) {
-    const input = $(box);
-    if (input) {
-      input.addEventListener('input', () => {
-        // Rebuilding the options would drop a selection the filter
-        // hides, so a search for "hind" would quietly un-pick EcoRI.
-        const keep = new Set(selectedMulti(list));
-        enzymeOptionsFor($(list), input.value);
-        for (const option of $(list).options) {
-          if (keep.has(option.value)) option.selected = true;
-        }
-      });
-    }
+  for (const side of Object.keys(RC_SIDES)) {
+    const input = $(RC_SIDES[side].search);
+    // Through fillCloningList, so the search narrows what the set
+    // left rather than going back to all six hundred.
+    if (input) input.addEventListener('input', () => fillCloningList(side));
   }
   const ladder = $('ws-ladder');
   if (ladder) {
@@ -6509,10 +6616,25 @@ function renderCloningResult(d) {
   compat.innerHTML = '';
   product.innerHTML = '';
 
+  /* A line the colour of a failure, shown before the first choice,
+     reads as one. Amber is for a choice that did not work. */
   if (d.why) {
     const p = document.createElement('p');
-    p.className = d.ready ? 'muted' : 'dd-verdict none';
+    p.className = (d.ready || d.waiting) ? 'muted' : 'dd-verdict none';
     p.textContent = d.why;
+    compat.append(p);
+  }
+
+  /* Only one molecule open, so both dropdowns hold it. Worth saying:
+     the window will happily take a piece out of a plasmid and put it
+     straight back, and the result looks like a success. */
+  if (d.same_molecule) {
+    const p = document.createElement('p');
+    p.className = 'warn-line';
+    p.textContent =
+      'The vector and the insert are the same molecule. Open the other '
+      + 'one in a tab and pick it above, unless you really mean to move '
+      + 'a piece of this plasmid within itself.';
     compat.append(p);
   }
 
@@ -6599,11 +6721,28 @@ function showChosenEnzymes() {
   }
 }
 
+/** What is still missing, in the order it has to be supplied. */
+function cloningNextStep(d) {
+  if (!d.vector.enzymes.length || !d.insert.enzymes.length) {
+    return 'Pick the enzymes for both molecules, and the product '
+      + 'appears here.';
+  }
+  if (!d.vector.fragments.length || !d.insert.fragments.length) {
+    const which = !d.vector.fragments.length ? 'vector' : 'insert';
+    return `Those enzymes do not cut the ${which}. Try the "Unique `
+      + 'Cutters" set above, which lists only the ones that do.';
+  }
+  if (!d.chosen) return 'Choose which fragment to use from each digest.';
+  return d.why || 'Those ends will not ligate.';
+}
+
 async function drawProductMap(url, d) {
   const box = $('rc-pmap'), note = $('rc-pmap-note');
   if (!d.ready) {
     box.innerHTML = '';
-    note.textContent = 'No product yet.';
+    // "No product yet" is true of every state before the last one.
+    // Which step is outstanding is the thing worth saying.
+    note.textContent = cloningNextStep(d);
     return;
   }
   try {
@@ -6787,6 +6926,15 @@ async function fillInsertTypes() {
 
 function wireCloning() {
   fillInsertTypes();
+  for (const side of Object.keys(RC_SIDES)) {
+    const picker = $(RC_SIDES[side].picker);
+    if (!picker) continue;
+    picker.addEventListener('change', () => chooseCloningSet(side, picker.value));
+    // Counted when the list is opened, so the sets about this
+    // molecule are ready rather than arriving after the choice.
+    picker.addEventListener('mousedown', () => countCloningEnzymes(side));
+    picker.addEventListener('focus', () => countCloningEnzymes(side));
+  }
   for (const id of ['rc-itype', 'rc-ilabel']) {
     const el = $(id);
     if (el) el.addEventListener('change', runCloning);
@@ -6800,6 +6948,10 @@ function wireCloning() {
       // another, and keeping it would silently clone the wrong piece.
       if (id === 'rc-vector' || id === 'rc-venz') cloningChoice.vector = null;
       if (id === 'rc-insert' || id === 'rc-ienz') cloningChoice.insert = null;
+      // A set counted against the old molecule names enzymes that are
+      // unique somewhere else, so the list is rebuilt for the new one.
+      if (id === 'rc-vector') chooseCloningSet('vector', cloningSet.vector);
+      if (id === 'rc-insert') chooseCloningSet('insert', cloningSet.insert);
       // Product 0 of one ligation is not product 0 of another.
       cloningChoice.orient = 0;
       showChosenEnzymes();
