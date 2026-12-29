@@ -151,19 +151,40 @@
     <p id="dna-note" class="hint muted"></p>
     <div id="meth-warning" class="meth-warning" hidden></div>
     <input id="enzyme-filter" class="filter" placeholder="Filter enzymes…">
+    <!-- Which enzymes the list offers at all. The chips below TICK
+         enzymes; this decides what there is to tick. Two jobs, so two
+         controls: "Only ones you can buy" used to be a toggle here and
+         is now the first entry of the commercial group. -->
+    <label class="enzyme-set" for="enzyme-set">
+      <span>Show</span>
+      <select id="enzyme-set">
+        <option value="all">All enzymes</option>
+        <optgroup label="Commercial">
+          <option value="commercial">All Commercial</option>
+          <option value="nonredundant">Nonredundant Commercial</option>
+          <option value="neb">New England Biolabs</option>
+          <option value="thermo">Thermo Fisher (Fermentas)</option>
+        </optgroup>
+        <optgroup label="Cutting this molecule">
+          <option value="unique">Unique Cutters</option>
+          <option value="unique-dual">Unique &amp; Dual Cutters</option>
+          <option value="six-plus">6+ Cutters</option>
+          <option value="unique-six">Unique 6+ Cutters</option>
+        </optgroup>
+        <optgroup label="By type">
+          <option value="type-iis">Type IIS Enzymes</option>
+          <option value="golden-gate">Golden Gate Enzymes</option>
+          <option value="nicking">Nicking Endonucleases</option>
+        </optgroup>
+      </select>
+    </label>
+    <p id="enzyme-set-note" class="hint muted" hidden></p>
     <div class="chip-row">
       <button class="chip" data-preset="common">Common set</button>
       <button class="chip" data-preset="unique">Unique cutters</button>
       <button class="chip" data-preset="unique-all" id="chip-unique-all"
               title="Scan every enzyme in the table, not only the selected ones">Unique in all</button>
       <button class="chip" data-preset="none">Clear</button>
-    </div>
-    <div class="chip-row">
-      <button class="chip toggle" id="chip-buyable" type="button"
-              aria-pressed="false"
-              title="Hide the enzymes that exist in the literature but are not sold">
-        Only ones you can buy
-      </button>
     </div>
     <ul id="enzyme-list" class="enzyme-list"></ul>
   </aside>
@@ -855,8 +876,19 @@ tells you what it added.</p>
 against REBASE. Tick an enzyme and its sites appear on the map, in the
 sequence, and in every tool that reads the selection. The buttons above
 the list tick the common set, the unique cutters, or the enzymes unique in
-every open molecule; <strong>Only ones you can buy</strong> hides the ones
-no supplier sells.</p>
+every open molecule.</p>
+<p><strong>Show</strong> decides what there is to tick at all. It offers
+the whole table; the ones you can buy, either all of them or one enzyme
+per cut (<em>Nonredundant Commercial</em>, which drops the isoschizomers
+— BsmBI and Esp3I cut identically, so you see one of them); a single
+supplier's catalogue; the enzymes that cut <em>this</em> molecule once,
+once or twice, or with a site of six bases or more; and the Type&nbsp;IIS
+enzymes, the Golden Gate subset of those, and the nicking endonucleases.
+The number beside each set is how many enzymes it holds. The sets about
+the open molecule need every enzyme in the table counted against it,
+which happens the moment you open the list. An enzyme you have already
+ticked stays on the list whatever the set, so a choice you made cannot
+vanish where you cannot untick it.</p>
 <p>The map labels single cutters outside the ring, each on its own row, in
 the order the sites come round — so no two names touch and no leader
 crosses another. Double-click a name for the enzyme: its site, its

@@ -588,8 +588,46 @@ molecule.
 it came from. Of the 6,113 enzymes REBASE lists, 590 are sold by anyone
 at all; of the 652 in this table, 208. A list that does not say which is
 which sends people hunting for a catalogue number that was never
-issued, so the ones nobody sells are dimmed, and **Only ones you can
-buy** hides them.
+issued, so the ones nobody sells are dimmed, and the **Show** dropdown
+above the list can hide them.
+
+### Which enzymes the list offers
+
+The filter box narrows by name and the chips tick enzymes. **Show** does
+neither: it decides what there is to tick, and its sets are the ones a
+bench scientist actually asks for.
+
+| Set | What it holds |
+| --- | --- |
+| All enzymes | the whole table |
+| All Commercial | every enzyme some supplier sells |
+| Nonredundant Commercial | one commercial enzyme per cut — isoschizomers collapsed |
+| New England Biolabs · Thermo Fisher (Fermentas) | one supplier's catalogue |
+| Unique Cutters | cuts this molecule exactly once |
+| Unique & Dual Cutters | once or twice |
+| 6+ Cutters | a recognition site of six bases or more |
+| Unique 6+ Cutters | both of the two above |
+| Type IIS Enzymes | cut outside the site they recognise |
+| Golden Gate Enzymes | the Type IIS enzymes Golden Gate assembly uses |
+| Nicking Endonucleases | cut one strand only |
+
+*Nonredundant* is the one worth explaining. BsmBI and Esp3I recognise
+the same site and cut it in the same place; a list showing both makes
+you compare two rows to learn nothing. The set keeps one per
+`(site, top cut, bottom cut)`, preferring the enzyme the most suppliers
+sell, and ties go alphabetically — so the choice does not move about
+between runs. 208 commercial enzymes become 201.
+
+Four of the sets are about the molecule rather than the enzyme, so they
+cannot be counted until every enzyme in the table has been run against
+the open sequence. That happens once, the moment the list is opened,
+and is cached until the molecule or the host strain changes — the host
+matters, because a methylation-blocked site is not a cut and an enzyme
+with one blocked site is not a unique cutter.
+
+Whatever set is showing, an enzyme you have ticked stays on the list.
+Hiding a ticked enzyme would leave sites on the map with no row to
+untick, which is a worse failure than a slightly longer list.
 
 **What to set the reaction up with** — the buffer each supplier
 recommends, for the 174 enzymes that have one on record, and what is

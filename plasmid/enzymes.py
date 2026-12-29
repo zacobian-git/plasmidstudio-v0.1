@@ -140,6 +140,19 @@ class Enzyme:
         return min(self.cut_top, self.cut_bottom) >= self.site_length
 
     @property
+    def is_nicking(self) -> bool:
+        """A nicking endonuclease: it cuts one strand, not both.
+
+        Read from the name, because that is where REBASE puts it --
+        Nb. nicks the bottom strand, Nt. the top -- and because this
+        table's cut model has a position for each strand and no way to
+        say "this one does not happen".  The curated table has none of
+        them today; the test is here so that the day one arrives it is
+        recognised rather than listed as an ordinary cutter.
+        """
+        return self.name.startswith(("Nb.", "Nt."))
+
+    @property
     def is_degenerate(self) -> bool:
         return any(len(IUPAC[b]) > 1 for b in self.site.upper())
 
@@ -329,6 +342,54 @@ IDENTITY_FIELDS = frozenset({"name", "site", "cut_top", "cut_bottom",
 #: records Dam, which REBASE has never tested.  Preferring either one
 #: wholesale drops a real hazard that the other knows about.
 UNION_FIELDS = frozenset({"blocked_by"})
+
+
+#: The Type IIS enzymes that Golden Gate is actually run with.
+#:
+#: Not every Type IIS enzyme: there are 107 in this table and nobody
+#: assembles with most of them.  What puts an enzyme on this list is
+#: that kits and published standards use it -- BsaI for MoClo and
+#: Golden Braid, BsmBI (and its isoschizomer Esp3I) for the level
+#: above, BbsI for domesticating parts, SapI and AarI for three- and
+#: four-base overhangs.  It is a judgement, so it is written down in
+#: one place rather than inferred somewhere in the interface.
+GOLDEN_GATE = (
+    "AarI",
+    "BbsI",
+    "BsaI",
+    "BsmAI",
+    "BsmBI",
+    "BspMI",
+    "BtgZI",
+    "Esp3I",
+    "SapI",
+)
+
+
+def golden_gate_set() -> list[Enzyme]:
+    """Those of GOLDEN_GATE that this table actually holds."""
+    table = all_enzymes()
+    return [table[name] for name in GOLDEN_GATE if name in table]
+
+
+def nonredundant(commercial_only: bool = True) -> list[Enzyme]:
+    """One enzyme per distinct behaviour: same site, same two cuts.
+
+    Isoschizomers are the same reagent under different labels -- BsmBI
+    and Esp3I cut identically -- and a list that shows all of them
+    spends its length saying one thing several times.  Where several
+    match, the one with the most suppliers wins, because a name you
+    can order from four companies is more use than one you cannot
+    order at all; ties go alphabetically, so the answer does not
+    change between runs.
+    """
+    table = all_enzymes().values()
+    pool = [e for e in table if e.available] if commercial_only else list(table)
+    best: dict[tuple[str, int, int], Enzyme] = {}
+    for enzyme in sorted(pool, key=lambda e: (-len(e.suppliers), e.name)):
+        best.setdefault((enzyme.site, enzyme.cut_top, enzyme.cut_bottom),
+                        enzyme)
+    return sorted(best.values(), key=lambda e: e.name.lower())
 
 
 def all_enzymes() -> dict[str, Enzyme]:

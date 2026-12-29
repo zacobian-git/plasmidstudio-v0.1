@@ -218,10 +218,59 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
 
         saved = re.search(r"localStorage\.setItem\(UI_KEY, JSON\.stringify\(\{(.*?)\}\)",
                           self.js, re.S).group(1)
+        # enzymeSet replaced buyableOnly: the toggle became one entry
+        # of a dropdown that offers a dozen ways to narrow the list.
         for key in ("view", "panels", "rotation", "enzymes", "tool",
-                    "buyableOnly"):
+                    "enzymeSet"):
             with self.subTest(key=key):
                 self.assertIn(f"{key}:", saved)
+
+    def test_the_show_dropdown_offers_every_set_the_code_knows(self):
+        """The markup and ENZYME_SETS have to list the same values. An
+        option with no set behind it silently shows everything; a set
+        with no option is unreachable."""
+        import re
+
+        body = re.search(r"const ENZYME_SETS = \{(.*?)\n\};",
+                         self.js, re.S).group(1)
+        coded = set(re.findall(r"^  '?([a-z-]+)'?: \{", body, re.M))
+        picker = re.search(r'<select id="enzyme-set">(.*?)</select>',
+                           self.html, re.S).group(1)
+        offered = set(re.findall(r'<option value="([a-z-]+)">', picker))
+        self.assertTrue(coded)
+        self.assertEqual(coded, offered)
+
+    def test_the_sets_about_the_molecule_say_they_need_counting(self):
+        """Four of them ask how often an enzyme cuts what is open, which
+        no catalogue field can answer. Marked needsCounts, they wait for
+        the scan rather than filtering on a count of zero."""
+        import re
+
+        body = re.search(r"const ENZYME_SETS = \{(.*?)\n\};",
+                         self.js, re.S).group(1)
+        for name in ("unique", "unique-dual", "unique-six"):
+            with self.subTest(set=name):
+                entry = re.search(
+                    r"^  '?" + name + r"'?: \{(.*?)^  \},",
+                    body, re.S | re.M).group(1)
+                self.assertIn("needsCounts: true", entry)
+
+    def test_a_ticked_enzyme_survives_a_change_of_set(self):
+        """Hiding one would leave sites on the map with no row to
+        untick them from."""
+        import re
+
+        body = re.search(r"function renderEnzymes\(\) \{(.*?)\n\}",
+                         self.js, re.S).group(1)
+        self.assertIn("state.selected.has(enzyme.name) && !inEnzymeSet", body)
+
+    def test_the_whole_table_scan_is_cached_against_what_it_counted(self):
+        """652 enzymes against the sequence is one request, and the
+        answer changes with the molecule and with the host strain --
+        methylation decides whether a site is a cut at all."""
+        self.assertIn("state.allCountsFor", self.js)
+        self.assertIn("state.dnaSource", self.js)
+        self.assertIn("/api/sites?enzymes=*", self.js)
 
     def test_the_start_screen_offers_both_ways_in(self):
         self.assertIn('id="start-open"', self.html)

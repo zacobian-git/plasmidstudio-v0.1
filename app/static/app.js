@@ -25,7 +25,16 @@ const state = {
   window: null,         // stretch the linear map shows; null is all of it
   mapMetrics: null,     // last circular map's geometry, for the unroll
   canUndo: false,       // the server holds the history; this mirrors it
-  buyableOnly: false,   // hide the enzymes no supplier sells
+  buyableOnly: false,   // kept: the old toggle is now a set, below
+  // Which enzymes the list offers at all. Not which are ticked: that
+  // is state.selected, and the chips under the dropdown do it.
+  enzymeSet: 'all',
+  // How often every enzyme in the table cuts the open molecule, which
+  // the sets about cutting need and nothing else does. Scanned once
+  // per molecule, on demand, and thrown away when the molecule or the
+  // host strain changes -- methylation changes the answer.
+  allCounts: null,
+  allCountsFor: null,
   // Where the DNA came from. It decides which recognition sites are
   // methylated, and a methylated site is not a cut -- so it changes the
   // map, the unique-cutter list and the gel, not just a note somewhere.
@@ -132,6 +141,8 @@ async function loadEnzymes() {
     ? `${data.curated_total} curated and checked by hand; the rest generated `
       + `from ${data.expanded_source}`
     : data.validated_against;
+  // Now the catalogue is here, the sets have something to count.
+  labelEnzymeSets();
 
   // The README is explicit that an unverified cut position must not be
   // hidden: a wrong one yields a map that looks right and a ligation that
@@ -191,6 +202,100 @@ async function loadEnzymes() {
   renderEnzymes();
 }
 
+/* ── which enzymes the list offers ────────────────────────────────
+ *
+ * Two kinds of set. Some are facts about the enzyme -- who sells it,
+ * what type it is -- and are answerable from the catalogue the moment
+ * it loads. The rest are facts about the open molecule, and need a
+ * count of how often each of the 652 cuts it, which costs a scan.
+ * They are marked `needsCounts` so the scan happens when one is asked
+ * for and not before.
+ */
+const ENZYME_SETS = {
+  all: { label: 'All enzymes', keep: () => true },
+
+  commercial: {
+    label: 'All Commercial',
+    // A name you cannot order is still worth having in the table -- it
+    // is how you recognise a site in someone else's map -- but it is
+    // not worth scrolling past when choosing what to cut with.
+    keep: (e) => e.available,
+  },
+  nonredundant: {
+    label: 'Nonredundant Commercial',
+    keep: (e) => e.nonredundant,
+    note: 'One name per distinct behaviour: isoschizomers such as BsmBI '
+      + 'and Esp3I are the same reagent under two labels.',
+  },
+  neb: {
+    label: 'New England Biolabs',
+    keep: (e) => e.suppliers.includes('New England Biolabs'),
+  },
+  thermo: {
+    label: 'Thermo Fisher (Fermentas)',
+    keep: (e) => e.suppliers.includes('Thermo Fisher Scientific'),
+  },
+
+  unique: {
+    label: 'Unique Cutters',
+    needsCounts: true,
+    keep: (e, cuts) => cuts === 1,
+  },
+  'unique-dual': {
+    label: 'Unique & Dual Cutters',
+    needsCounts: true,
+    keep: (e, cuts) => cuts === 1 || cuts === 2,
+  },
+  'six-plus': {
+    label: '6+ Cutters',
+    needsCounts: true,
+    // Six or more bases recognised, and it has to cut here: a long
+    // site that is absent is not a cutter of this molecule.
+    keep: (e, cuts) => e.site.length >= 6 && cuts > 0,
+  },
+  'unique-six': {
+    label: 'Unique 6+ Cutters',
+    needsCounts: true,
+    keep: (e, cuts) => e.site.length >= 6 && cuts === 1,
+    note: 'The usual place to cut a plasmid once: a six-base site is '
+      + 'rare enough to be unique and long enough to clone into.',
+  },
+
+  'type-iis': {
+    label: 'Type IIS Enzymes',
+    keep: (e) => e.type_iis,
+    note: 'They cut outside the site they recognise, which is what '
+      + 'lets the overhang be anything you like.',
+  },
+  'golden-gate': {
+    label: 'Golden Gate Enzymes',
+    keep: (e) => e.golden_gate,
+    note: 'The Type IIS enzymes kits and published standards actually '
+      + 'assemble with, not all 107 in the table.',
+  },
+  nicking: {
+    label: 'Nicking Endonucleases',
+    keep: (e) => e.nicking,
+    note: 'They cut one strand, not both. This table holds none today '
+      + '-- the set is here so that one would be recognised rather '
+      + 'than listed as an ordinary cutter.',
+  },
+};
+
+/** How often this enzyme cuts the open molecule, or undefined. */
+function cutsHere(name) {
+  if (state.allCounts) return state.allCounts[name] || 0;
+  const live = state.liveCounts[name];
+  return live !== undefined ? live : state.counts[name];
+}
+
+/** Whether the chosen set lets this enzyme through. */
+function inEnzymeSet(enzyme) {
+  const set = ENZYME_SETS[state.enzymeSet] || ENZYME_SETS.all;
+  if (set.needsCounts && !state.allCounts) return true;
+  return set.keep(enzyme, cutsHere(enzyme.name) || 0);
+}
+
 function renderEnzymes() {
   const filter = $('enzyme-filter').value.trim().toLowerCase();
   const list = $('enzyme-list');
@@ -199,11 +304,9 @@ function renderEnzymes() {
   for (const enzyme of state.enzymes) {
     if (filter && !enzyme.name.toLowerCase().includes(filter)
         && !enzyme.site.toLowerCase().includes(filter)) continue;
-    // A name you cannot order is still worth having in the table -- it
-    // is how you recognise a site in someone else's map -- but it is
-    // not worth scrolling past when you are choosing what to cut with.
-    if (state.buyableOnly && !enzyme.available
-        && !state.selected.has(enzyme.name)) continue;
+    // Whatever the set, an enzyme you have ticked stays on the list:
+    // hiding it would leave a selection you cannot see or undo.
+    if (!state.selected.has(enzyme.name) && !inEnzymeSet(enzyme)) continue;
 
     const count = state.counts[enzyme.name];
     const li = document.createElement('li');
@@ -403,6 +506,9 @@ function leaveTab() {
 
 /** Put a molecule the server has just handed over in front. */
 function enterTab(record, fallback = {}) {
+  // A different molecule, or the same one after an edit: the count of
+  // how often each enzyme cuts it is no longer about this sequence.
+  state.allCounts = null;
   const was = tabViews.get(record.key)
     || { view: state.view, rotation: 0, zoom: 1, window: null, selection: null,
       selectedFeature: null, editLog: [], scroll: 0, ...fallback };
@@ -2929,7 +3035,7 @@ function saveUiState() {
       panels: state.panels,
       rotation: state.rotation,
       enzymes: [...state.selected],
-      buyableOnly: state.buyableOnly,
+      enzymeSet: state.enzymeSet,
       tool: state.tool,
       dnaSource: state.dnaSource,
       showOrfs: state.showOrfs,
@@ -2951,14 +3057,16 @@ function restoreUiState() {
   if (['high', 'medium', 'low'].includes(saved.orfConfidence)) {
     state.orfConfidence = saved.orfConfidence;
   }
-  if (typeof saved.buyableOnly === 'boolean') {
-    state.buyableOnly = saved.buyableOnly;
-    const chip = $('chip-buyable');
-    if (chip) {
-      chip.setAttribute('aria-pressed', String(state.buyableOnly));
-      chip.classList.toggle('on', state.buyableOnly);
-    }
+  // buyableOnly was the toggle this dropdown replaced. A layout saved
+  // before the change still means "show me what I can order".
+  if (typeof saved.enzymeSet === 'string' && ENZYME_SETS[saved.enzymeSet]) {
+    state.enzymeSet = saved.enzymeSet;
+  } else if (saved.buyableOnly === true) {
+    state.enzymeSet = 'commercial';
   }
+  state.buyableOnly = state.enzymeSet === 'commercial';
+  const picker = $('enzyme-set');
+  if (picker) picker.value = state.enzymeSet;
   // The remembered tool sets which pane is current, but it does not
   // reopen the workspace: a page that opens into a tool you chose
   // some other day is a page that hides the plasmid you just opened.
@@ -3008,6 +3116,7 @@ function showNothingOpen() {
   state.zoom = 1;
   state.window = null;
   state.counts = {};
+  state.allCounts = null;
   tabViews.clear();
   viewTicket++;                       // a map still on its way is not wanted
   clearEditLog();
@@ -4882,23 +4991,86 @@ async function openEnzymeDialog(name, at) {
   }
 }
 
-function wireBuyableFilter() {
-  const chip = $('chip-buyable');
-  if (!chip) return;
-  const sync = () => {
-    chip.setAttribute('aria-pressed', String(state.buyableOnly));
-    chip.classList.toggle('on', state.buyableOnly);
-  };
-  chip.addEventListener('click', () => {
-    state.buyableOnly = !state.buyableOnly;
-    sync();
-    saveUiState();
-    renderEnzymes();
-  });
-  sync();
+/* The counts beside each set in the dropdown. The ones about the
+   molecule can only be counted once the scan has run, so they appear
+   when it has rather than being guessed at beforehand. */
+function labelEnzymeSets() {
+  const picker = $('enzyme-set');
+  if (!picker || !state.enzymes.length) return;
+  for (const option of picker.options) {
+    const set = ENZYME_SETS[option.value];
+    if (!set) continue;
+    if (set.needsCounts && !state.allCounts) {
+      option.textContent = set.label;
+      continue;
+    }
+    const n = state.enzymes.filter(
+      (e) => set.keep(e, cutsHere(e.name) || 0)).length;
+    option.textContent = `${set.label}  (${n.toLocaleString()})`;
+  }
 }
 
-wireBuyableFilter();
+/** Count how often each of the 652 cuts the open molecule.
+ *
+ *  One request, cached until the molecule or the host strain changes,
+ *  because methylation changes the answer -- a blocked site is not a
+ *  cut and an enzyme with one blocked site is not a unique cutter.
+ */
+async function countEveryEnzyme() {
+  const stamp = `${state.key}|${state.dnaSource || ''}`;
+  if (state.allCounts && state.allCountsFor === stamp) return;
+  if (state.key === null) return;
+  const picker = $('enzyme-set');
+  if (picker) picker.disabled = true;
+  try {
+    const data = await getJSON('/api/sites?enzymes=*');
+    const counts = {};
+    for (const site of data.sites || []) {
+      counts[site.name] = (counts[site.name] || 0) + 1;
+    }
+    state.allCounts = counts;
+    state.allCountsFor = stamp;
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    if (picker) picker.disabled = false;
+  }
+  labelEnzymeSets();
+}
+
+function showEnzymeSetNote() {
+  const note = $('enzyme-set-note');
+  const set = ENZYME_SETS[state.enzymeSet];
+  if (!note) return;
+  note.textContent = (set && set.note) || '';
+  note.hidden = !note.textContent;
+}
+
+async function chooseEnzymeSet(value) {
+  state.enzymeSet = ENZYME_SETS[value] ? value : 'all';
+  // Kept in step for anything still reading it, and for a saved
+  // layout written before the dropdown existed.
+  state.buyableOnly = state.enzymeSet === 'commercial';
+  showEnzymeSetNote();
+  saveUiState();
+  if (ENZYME_SETS[state.enzymeSet].needsCounts) await countEveryEnzyme();
+  labelEnzymeSets();
+  renderEnzymes();
+}
+
+function wireEnzymeSet() {
+  const picker = $('enzyme-set');
+  if (!picker) return;
+  picker.value = state.enzymeSet;
+  picker.addEventListener('change', () => chooseEnzymeSet(picker.value));
+  // Counted when the list is opened, so the numbers are there to read
+  // rather than appearing after the set has been chosen.
+  picker.addEventListener('mousedown', countEveryEnzyme);
+  picker.addEventListener('focus', countEveryEnzyme);
+  showEnzymeSetNote();
+}
+
+wireEnzymeSet();
 
 function wireEnzymeDialog() {
   const dialog = $('enzyme-dialog');

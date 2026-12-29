@@ -23,11 +23,13 @@ from plasmid import (
 from plasmid.digest import gel_band_groups
 from plasmid.enzymes import (
     ENZYMES,
+    GOLDEN_GATE,
     VALIDATED_AGAINST,
     all_enzymes,
     common_set,
     expanded_source,
     get as get_enzyme,
+    nonredundant,
     unverified,
 )
 from plasmid import __version__
@@ -750,6 +752,8 @@ def insert_types_json() -> list[dict[str, str]]:
 def enzyme_catalogue() -> dict[str, Any]:
     """Every enzyme, with the verification state the README insists we show."""
     table = all_enzymes()
+    nonredundant_names = {e.name for e in nonredundant()}
+    golden_gate_names = set(GOLDEN_GATE)
     return {
         "enzymes": [
             {
@@ -770,6 +774,17 @@ def enzyme_catalogue() -> dict[str, Any]:
                 # sends people looking for a catalogue number that was
                 # never issued.
                 "available": e.available,
+                # Who sells it, so the panel can be narrowed to one
+                # company's catalogue without the page guessing from a
+                # name. Sent in full rather than as two flags: thirteen
+                # suppliers are on record and the interface should not
+                # be the thing that decides only two of them exist.
+                "suppliers": list(e.suppliers),
+                # One name per distinct behaviour. BsmBI and Esp3I are
+                # the same reagent under two labels.
+                "nonredundant": e.name in nonredundant_names,
+                "golden_gate": e.name in golden_gate_names,
+                "nicking": e.is_nicking,
             }
             for e in sorted(table.values(), key=lambda x: x.name.lower())
         ],

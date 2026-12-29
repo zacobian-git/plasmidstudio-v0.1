@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "demo"))
 import build_demo  # noqa: E402
 from app import api  # noqa: E402
 from app.server import SESSION, Handler  # noqa: E402
+from plasmid import enzymes  # noqa: E402
 from plasmid.io_genbank import read_genbank, write_genbank  # noqa: E402
 
 
@@ -87,6 +88,32 @@ class TestApi(unittest.TestCase):
             data["unverified_count"],
             sum(not e["verified"] for e in data["enzymes"]),
         )
+
+    def test_catalogue_says_which_sets_each_enzyme_is_in(self):
+        """The "Show" dropdown narrows the list in the browser, from one
+        catalogue fetched once. Anything it filters on has to travel
+        with the enzyme, or every change of set is a round trip."""
+        data = api.enzyme_catalogue()
+        for enzyme in data["enzymes"]:
+            with self.subTest(name=enzyme["name"]):
+                for field in ("suppliers", "nonredundant", "golden_gate",
+                              "nicking", "type_iis"):
+                    self.assertIn(field, enzyme)
+                self.assertIsInstance(enzyme["suppliers"], list)
+
+    def test_the_catalogue_agrees_with_the_engine_about_the_sets(self):
+        data = api.enzyme_catalogue()
+        said = {e["name"]: e for e in data["enzymes"]}
+        for enzyme in enzymes.golden_gate_set():
+            with self.subTest(name=enzyme.name):
+                self.assertTrue(said[enzyme.name]["golden_gate"])
+                # Golden Gate is a subset of Type IIS, and the browser
+                # relies on that rather than re-deriving it.
+                self.assertTrue(said[enzyme.name]["type_iis"])
+        kept = {e.name for e in enzymes.nonredundant()}
+        for name, enzyme in said.items():
+            with self.subTest(name=name):
+                self.assertEqual(enzyme["nonredundant"], name in kept)
 
     def test_sequence_window_is_clamped_to_the_molecule(self):
         data = api.sequence_json(self.record, -50, 10 ** 9)

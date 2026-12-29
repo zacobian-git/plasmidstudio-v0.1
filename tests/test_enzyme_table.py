@@ -408,5 +408,80 @@ class TestTheReferenceFormats(unittest.TestCase):
             build_enzyme_table.read_reference_file(SAMPLE), {})
 
 
+class TestTheSetsTheListCanShow(unittest.TestCase):
+    """The groups behind the enzyme panel's "Show" dropdown.
+
+    Each is a question somebody asks at the bench -- what can I buy,
+    what cuts outside its site, what will Golden Gate take -- and the
+    answer has to come from the table rather than from a hand-kept
+    list that drifts away from it.
+    """
+
+    def test_golden_gate_names_are_all_in_the_table(self):
+        have = set(enzymes.all_enzymes())
+        for name in enzymes.GOLDEN_GATE:
+            with self.subTest(name=name):
+                self.assertIn(name, have)
+
+    def test_every_golden_gate_enzyme_cuts_outside_its_site(self):
+        """Which is the whole reason Golden Gate can use them: the
+        overhang is sequence you chose, not sequence the enzyme
+        recognises."""
+        for enzyme in enzymes.golden_gate_set():
+            with self.subTest(name=enzyme.name):
+                self.assertTrue(enzyme.cuts_outside_site)
+
+    def test_the_golden_gate_set_is_the_named_enzymes(self):
+        self.assertEqual(
+            sorted(e.name for e in enzymes.golden_gate_set()),
+            sorted(enzymes.GOLDEN_GATE))
+
+    def test_nonredundant_keeps_one_enzyme_per_cut(self):
+        seen = {}
+        for enzyme in enzymes.nonredundant():
+            key = (enzyme.site, enzyme.cut_top, enzyme.cut_bottom)
+            self.assertNotIn(key, seen, f"{enzyme.name} repeats {seen.get(key)}")
+            seen[key] = enzyme.name
+
+    def test_nonredundant_is_a_subset_of_the_commercial_enzymes(self):
+        kept = {e.name for e in enzymes.nonredundant()}
+        sold = {e.name for e in enzymes.all_enzymes().values() if e.suppliers}
+        self.assertTrue(kept <= sold)
+        self.assertLess(len(kept), len(sold))
+
+    def test_nonredundant_covers_every_commercial_cut(self):
+        """Collapsing isoschizomers must not lose a cut. Every way of
+        cutting that you can buy is still offered, by one enzyme."""
+        kept = {(e.site, e.cut_top, e.cut_bottom)
+                for e in enzymes.nonredundant()}
+        for enzyme in enzymes.all_enzymes().values():
+            if not enzyme.suppliers:
+                continue
+            with self.subTest(name=enzyme.name):
+                self.assertIn(
+                    (enzyme.site, enzyme.cut_top, enzyme.cut_bottom), kept)
+
+    def test_isoschizomers_collapse_to_one(self):
+        kept = {e.name for e in enzymes.nonredundant()}
+        pair = {"BsmBI", "Esp3I"} & set(enzymes.all_enzymes())
+        if len(pair) == 2:
+            self.assertEqual(len(pair & kept), 1)
+
+    def test_nonredundant_does_not_move_about_between_runs(self):
+        once = [e.name for e in enzymes.nonredundant()]
+        again = [e.name for e in enzymes.nonredundant()]
+        self.assertEqual(once, again)
+
+    def test_a_nicking_enzyme_is_named_as_one(self):
+        """REBASE spells them Nb.BsrDI and Nt.BbvCI: one strand, and
+        which strand, in the name itself."""
+        for name, nicking in (("Nb.BsrDI", True), ("Nt.BbvCI", True),
+                              ("BsrDI", False), ("EcoRI", False),
+                              ("NotI", False)):
+            with self.subTest(name=name):
+                enzyme = enzymes.Enzyme(name, "GANTC", 1, 4)
+                self.assertEqual(enzyme.is_nicking, nicking)
+
+
 if __name__ == "__main__":
     unittest.main()
