@@ -219,7 +219,11 @@ class TestAbout(unittest.TestCase):
             rc._fetch = real
         self.assertEqual(called, [], "About went to the network")
         self.assertEqual(data["name"], "PlasmidStudio")
-        self.assertEqual(data["enzymes"]["total"], 71)
+        # Counted, not written down: the curated set grows whenever a
+        # name a bench types turns out to be missing, and a literal
+        # here would fail for that rather than for anything About did.
+        from plasmid import enzymes as _ez
+        self.assertEqual(data["enzymes"]["total"], len(_ez.ENZYMES))
         self.assertIn("REBASE", data["enzymes"]["validated_against"])
         self.assertIn("REBASE", data["citation"])
         self.assertIsNone(data["open"])

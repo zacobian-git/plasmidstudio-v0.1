@@ -588,6 +588,62 @@ def _digest_tips(names: list[str], circular: bool, absent: list[str],
     return tips
 
 
+def compatible_partners(record: Record, wanted: list[str],
+                        dna_source: str | None = None) -> list[dict[str, Any]]:
+    """Enzymes that cut *this* molecule and leave the wanted ends.
+
+    An insert without the vector's sites is where a cloning usually
+    stops, and it does not have to: ligation cares about the
+    overhang, not the name above it. A BamHI vector takes a BglII,
+    BclI or Sau3AI insert, because all four leave GATC.
+
+    Worked out from the overhangs the enzymes actually produce
+    rather than from a table of pairs, so it covers every enzyme
+    here and not only the ones somebody charted. Only enzymes with
+    a site on this molecule are offered: a compatible end you
+    cannot make is not a route.
+    """
+    from plasmid import enzymes as _ez
+    from plasmid.digest import find_sites
+
+    def ends_of(name: str) -> set[tuple[str, int]]:
+        e = _ez.get(name)
+        over = e.cut_bottom - e.cut_top
+        if over == 0:
+            return {("", 0)}
+        lo, hi = sorted((e.cut_top, e.cut_bottom))
+        return {(e.site[lo:hi], 1 if over > 0 else -1)}
+
+    target: set[tuple[str, int]] = set()
+    for name in wanted:
+        try:
+            target |= ends_of(name)
+        except KeyError:
+            continue
+    if not target:
+        return []
+
+    out = []
+    for name in _ez.all_enzymes():
+        if name in wanted:
+            continue
+        try:
+            shared = ends_of(name) & target
+        except KeyError:
+            continue
+        if not shared:
+            continue
+        hits = find_sites(record.seq, [name], dna_source)
+        if not hits:
+            continue
+        over, kind = next(iter(shared))
+        out.append({"name": name, "cuts": len(hits), "overhang": over,
+                    "kind": "5'" if kind > 0 else "3'"})
+    # One site is what a cloning wants; two is usable, more is noise.
+    out.sort(key=lambda d: (d["cuts"], d["name"]))
+    return [d for d in out if d["cuts"] <= 3][:8]
+
+
 def cloning_cut_json(record: Record, names: list[str],
                      dna_source: str | None = None,
                      side: str = "vector") -> dict[str, Any]:
@@ -634,11 +690,25 @@ def cloning_cut_json(record: Record, names: list[str],
                          f"choose another enzyme."),
             })
         else:
+            # Not a dead end if something here leaves the same ends:
+            # ligation cares about the overhang, not the name above it.
+            partners = compatible_partners(record, [name], dna_source)
+            if partners:
+                offer = ", ".join(
+                    f"{x['name']} ({x['cuts']})" for x in partners[:4])
+                article = "an" if name[0] in "AEIOU" else "a"
+                tail = (f" These cut it and leave the same "
+                        f"{partners[0]['overhang']} "
+                        f"{partners[0]['kind']} end, so they ligate to "
+                        f"{article} {name} cut just as well: {offer}. The "
+                        f"number is how many sites each has here.")
+            else:
+                tail = " Pick an enzyme that cuts."
             warnings.append({
                 "kind": "absent",
                 "text": (f"{name} does not cut {record.seq.name or 'this '
                          'molecule'}. There is no site for it, so nothing "
-                         f"will happen. Pick an enzyme that cuts."),
+                         f"will happen.{tail}"),
             })
     if len(names) == 1 and not absent and record.seq.circular:
         warnings.append({
@@ -678,10 +748,68 @@ LIGATION_RATIO = 3
 LIGATION_VECTOR_NG = 50
 
 
+def _junction_check(built, names: list[str], backbone_len: int,
+                    piece_len: int) -> tuple[bool, list[str]]:
+    """Does the digest you cut with still cut the clone you made?
+
+    Not always, and the answer decides whether the standard check
+    works. BamHI and BglII both leave GATC, so a BglII insert goes
+    happily into a BamHI vector -- and the junction reads GGATCT,
+    which neither enzyme recognises. Told to check that clone with
+    BamHI you get one band, and throw away a correct construct.
+
+    The question is about the two junctions, not the molecule. An
+    enzyme can have plenty of sites elsewhere on the product and
+    still not cut the insert back out, so counting sites anywhere
+    answers a different question and answers it reassuringly.
+
+    Worked out from the product rather than looked up, so it holds
+    for any pair and uses the real flanking bases: whether a site
+    survives depends on what sits either side of the overhang.
+
+    Where the original enzymes no longer work, the enzymes offered
+    instead are those cutting once inside the insert and once
+    outside it. That is what makes a digest diagnostic -- two bands
+    whose sizes differ between the clone and the empty vector. An
+    enzyme that merely happens to cut twice tells you nothing about
+    whether the insert went in.
+    """
+    from plasmid import enzymes as _ez
+    from plasmid.digest import find_sites
+
+    record = built.to_record("product") if hasattr(built, "to_record") \
+        else built
+    seq = record.seq
+    n = len(seq)
+    # The backbone is laid down first, so the insert follows it and
+    # the second junction falls on the origin.
+    joins = (backbone_len % n, 0)
+
+    def covers(site, at: int) -> bool:
+        """Does this site's recognition sequence straddle the join?"""
+        width = len(site.enzyme.site)
+        for offset in (0, n, -n):          # the origin join wraps
+            if site.start + offset < at < site.start + offset + width:
+                return True
+        return False
+
+    found = find_sites(seq, list(names))
+    if all(any(covers(x, j) for x in found) for j in joins):
+        return True, []
+
+    lo, hi = backbone_len, backbone_len + piece_len
+    useful = []
+    for name in _ez.all_enzymes():
+        cuts = [c.start for c in find_sites(seq, [name])]
+        if len(cuts) == 2 and len({lo <= c < hi for c in cuts}) == 2:
+            useful.append(name)
+    return False, sorted(useful)[:6]
+
+
 def _protocol(backbone, piece, vector_names: list[str],
               insert_names: list[str], self_closing: bool,
               product_len: int, vector_len: int,
-              insert_len: int) -> list[dict[str, Any]]:
+              insert_len: int, built=None) -> list[dict[str, Any]]:
     """The bench steps for the cloning just designed.
 
     Everything here is a standard recipe, not a finding about these
@@ -738,11 +866,37 @@ def _protocol(backbone, piece, vector_names: list[str],
                  f"T4 DNA ligase, 16 \u00b0C overnight or room temperature "
                  f"for an hour."),
     })
+    # Whether the digest you cut with still cuts the clone is asked
+    # of the product, not assumed. Two enzymes leaving the same
+    # overhang ligate happily and can leave a junction neither one
+    # reads; told to check with them you get one band and bin a
+    # correct construct.
+    survives, instead = (True, [])
+    if built is not None:
+        survives, instead = _junction_check(
+            built, sorted(set(vector_names) | set(insert_names)),
+            back_len, ins_len)
+
+    if survives:
+        check = (f"A digest with {' + '.join(vector_names)} should give the "
+                 f"backbone and the insert back as two bands.")
+    elif instead:
+        check = (f"{' + '.join(sorted(set(vector_names) | set(insert_names)))}"
+                 f" will not cut this clone back open: the junctions they "
+                 f"make are not their own sites any more. Check with "
+                 f"{', '.join(instead[:3])}, which "
+                 f"{'cuts' if len(instead[:3]) == 1 else 'each cut'} once "
+                 f"inside the insert and once outside it.")
+    else:
+        check = (f"{' + '.join(sorted(set(vector_names) | set(insert_names)))}"
+                 f" will not cut this clone back open: the junctions they "
+                 f"make are not their own sites any more, and nothing in "
+                 f"the table gives a clean two-band digest. Check by colony "
+                 f"PCR across a junction, or by sequencing.")
+
     steps.append({
         "title": "Transform and check",
-        "text": (f"The clone you want is {product_len:,} bp. A digest with "
-                 f"{' + '.join(vector_names)} should give the backbone and "
-                 f"the insert back as two bands."),
+        "text": f"The clone you want is {product_len:,} bp. {check}",
     })
     return steps
 
@@ -971,7 +1125,8 @@ def restriction_cloning_json(
         "protocol": _protocol(backbone, piece, list(vector_names),
                               list(insert_names), self_closing,
                               out["product"]["length"],
-                              len(vector.seq), len(insert.seq)),
+                              len(vector.seq), len(insert.seq),
+                              products[at] if products else None),
         "junctions": joins,
         "ready": True,
         "directional": forward != reverse,

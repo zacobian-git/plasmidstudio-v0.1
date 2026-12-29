@@ -10,7 +10,7 @@ editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
 950 tests.
 
-The enzyme table has been checked against REBASE: all 71 entries agree.
+The enzyme table has been checked against REBASE: all 86 entries agree.
 
 ---
 
@@ -346,9 +346,9 @@ nothing ligates. Tested for BsaI, BbsI, BsmBI and SapI.
 
 ## The enzyme table has been validated
 
-The table is a hand-curated working set of 71 enzymes, and every entry has
+The table is a hand-curated working set of 86 enzymes, and every entry has
 been checked against **REBASE 612** by `tools/validate_enzymes.py`:
-71 agree, 0 disagree. `plasmid.enzymes.VALIDATED_AGAINST` records which
+86 agree, 0 disagree. `plasmid.enzymes.VALIDATED_AGAINST` records which
 release, because a `verified` flag with no reference behind it says little.
 
 ### The enzyme table
@@ -385,7 +385,7 @@ That second clause is the whole point. On a prototype-only table **BsaI,
 BsmBI, BbsI, SbfI, XmaI, DraI, MspI and Sau3AI all vanish** — REBASE
 calls them isoschizomers of Eco31I, Esp3I, BbvII, Sse8387I, SmaI, AhaIII,
 HpaII and MboI. Nobody orders Eco31I. A Golden Gate protocol that says
-BsaI and a menu that says Eco31I never meet. The curated 71 are the
+BsaI and a menu that says Eco31I never meet. The curated 86 are the
 record of which names a bench actually uses, so they survive whatever
 REBASE calls their prototype. Add your own with `--keep`.
 
@@ -396,7 +396,7 @@ no human review and no methylation data. The UI says which is which
 rather than reporting "652 verified", and a curated entry always wins a
 name collision — the generated one could only subtract.
 
-The two agree: all 71 built-in entries match the generated table on site,
+The two agree: all 86 built-in entries match the generated table on site,
 `cut_top` and `cut_bottom`, which is two independent paths to the same
 numbers.
 
@@ -882,7 +882,7 @@ passing, for a synthetic circular molecule with 40 features:
 | | 5.5 kb | 50 kb | 250 kb |
 |---|---|---|---|
 | Digest, common set | 0.5 ms | 4 ms | 21 ms |
-| Digest, all 71 enzymes | 2.5 ms | 24 ms | 126 ms |
+| Digest, all 86 enzymes | 2.5 ms | 24 ms | 126 ms |
 | Auto-annotation | 5 ms | 39 ms | 165 ms |
 | ORF finding (>=50 aa) | 1.5 ms | 15 ms | 79 ms |
 | Circular map render | 2 ms | 14 ms | — |

@@ -557,3 +557,129 @@ class TestTheSuggestedProtocol(unittest.TestCase):
         js = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
               / "app.js").read_text()
         self.assertIn("not a validated protocol", js)
+
+
+class TestWhetherTheCheckDigestWillWork(unittest.TestCase):
+    """Two enzymes leaving the same overhang ligate happily and can
+    leave a junction neither one reads. Told to check such a clone
+    with the enzyme you cut with, you get one band and bin a correct
+    construct."""
+
+    def setUp(self):
+        self.vector = build_demo.build()
+
+    def clone(self, venz, ienz, insert_seq):
+        return api.restriction_cloning_json(
+            self.vector, venz, None,
+            Record(DnaSeq(insert_seq, False, "GFP")), ienz, None)
+
+    def check_step(self, d):
+        return [s for s in d["protocol"]
+                if s["title"] == "Transform and check"][0]["text"]
+
+    def test_a_surviving_junction_gets_the_ordinary_advice(self):
+        """The plasmid's own two halves go back together as they
+        came apart."""
+        d = api.restriction_cloning_json(
+            self.vector, ["EcoRI", "BamHI"], 0,
+            self.vector, ["EcoRI", "BamHI"], 1)
+        self.assertIn("two bands", self.check_step(d))
+
+    def test_a_destroyed_junction_says_so(self):
+        """BamHI and BglII both leave GATC; the junction reads
+        GGATCT, which is neither of them."""
+        d = self.clone(["BamHI"], ["BglII"],
+                       "AGATCT" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "AGATCT")
+        text = self.check_step(d)
+        self.assertNotIn("two bands", text)
+        self.assertIn("will not cut this clone back open", text)
+
+    def test_it_asks_about_the_junctions_not_the_molecule(self):
+        """An enzyme can have sites elsewhere on the product and
+        still not cut the insert out. Counting sites anywhere
+        answers a different question, reassuringly."""
+        d = self.clone(["BamHI"], ["BglII"],
+                       "AGATCT" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "AGATCT")
+        self.assertNotIn("two bands", self.check_step(d))
+
+    def test_with_nothing_usable_it_sends_you_to_pcr(self):
+        d = self.clone(["BamHI"], ["BglII"],
+                       "AGATCT" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "AGATCT")
+        self.assertIn("colony PCR", self.check_step(d))
+
+
+class TestAnEnzymeWithNoSiteIsNotADeadEnd(unittest.TestCase):
+    """Ligation cares about the overhang, not the name above it."""
+
+    INSERT = Record(DnaSeq(
+        "TTAGATCTAA" + "ATGGCTAGCAAAGGTGAAGAACTG" * 12 + "TTTGATCAAA",
+        False, "GFP"))
+
+    def test_it_offers_what_leaves_the_same_end(self):
+        found = api.compatible_partners(self.INSERT, ["BamHI"])
+        names = [r["name"] for r in found]
+        for partner in ("BglII", "BclI"):
+            self.assertIn(partner, names)
+
+    def test_every_one_of_them_actually_cuts_this_molecule(self):
+        """A compatible end you cannot make is not a route."""
+        for r in api.compatible_partners(self.INSERT, ["BamHI"]):
+            self.assertGreater(r["cuts"], 0)
+
+    def test_the_overhang_is_what_they_share(self):
+        for r in api.compatible_partners(self.INSERT, ["BamHI"]):
+            self.assertEqual(r["overhang"], "GATC")
+            self.assertEqual(r["kind"], "5'")
+
+    def test_the_fewest_sites_come_first(self):
+        """One site is what a cloning wants; a six-cutter is noise."""
+        counts = [r["cuts"] for r in api.compatible_partners(
+            self.INSERT, ["BamHI"])]
+        self.assertEqual(counts, sorted(counts))
+
+    def test_a_three_prime_end_is_not_offered_for_a_five_prime_one(self):
+        """They look alike written in one line and do not anneal."""
+        for r in api.compatible_partners(self.INSERT, ["KpnI"]):
+            self.assertEqual(r["kind"], "3'")
+
+    def test_the_warning_carries_the_offer(self):
+        d = api.cloning_cut_json(self.INSERT, ["BamHI"], side="insert")
+        text = [w for w in d["warnings"] if w["kind"] == "absent"][0]["text"]
+        self.assertIn("BglII", text)
+        self.assertIn("GATC", text)
+
+    def test_an_enzyme_nothing_matches_still_says_pick_another(self):
+        found = api.compatible_partners(
+            Record(DnaSeq("ATGC" * 60, False, "flat")), ["NotI"])
+        self.assertEqual(found, [])
+
+
+class TestTheNamesABenchTypes(unittest.TestCase):
+    """REBASE files one enzyme per specificity as the prototype, so a
+    table built from prototypes drops whichever name people use."""
+
+    def test_the_restored_names_are_there(self):
+        from plasmid import enzymes
+
+        for name in ("DpnII", "AlwI", "NsiI", "KasI", "NciI", "BanI"):
+            self.assertIsNotNone(enzymes.get(name))
+
+    def test_each_agrees_with_the_enzyme_that_displaced_it(self):
+        """DpnII lost to MboI, and they cut the same site the same
+        way -- which is why one of them vanished."""
+        from plasmid import enzymes
+
+        a, b = enzymes.get("DpnII"), enzymes.get("MboI")
+        self.assertEqual((a.site, a.cut_top, a.cut_bottom),
+                         (b.site, b.cut_top, b.cut_bottom))
+
+    def test_the_curated_set_is_one_you_can_buy(self):
+        """TliI and Tsp509I are on NEB's chart and have no supplier
+        in REBASE 612, so they are not here."""
+        from plasmid import enzymes
+
+        every = enzymes.all_enzymes()
+        if not any(e.suppliers for e in enzymes._REBASE.values()):
+            self.skipTest("table built without --with-references")
+        for name in enzymes.ENZYMES:
+            self.assertTrue(every[name].available, name)

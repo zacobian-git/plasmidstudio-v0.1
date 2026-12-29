@@ -246,6 +246,50 @@ _ENZYME_LIST: list[Enzyme] = [
     _e("NlaIII", "CATG", 4, 0, verified=True),
     _e("BfaI", "CTAG", 1, 3, verified=True),
     _e("HhaI", "GCGC", 3, 1, verified=True),
+
+    # ---- names the generated table loses to a prototype --------------
+    # REBASE names one enzyme per specificity as the prototype and files
+    # the rest as isoschizomers, so a table built from prototypes alone
+    # drops whichever name a bench happens to use. This list is here for
+    # exactly the reason the curated set exists: it is the record of
+    # which names people type. Each lost out to the enzyme named beside
+    # it, and every one appears on NEB's compatible-ends chart, which is
+    # how the gap was found.
+    #
+    # Cut positions parsed from REBASE 612 and checked by
+    # tools/validate_enzymes.py, not typed from memory.
+    _e("DpnII", "GATC", 0, 4, isoschizomers=("MboI", "Sau3AI"),
+       verified=True),                                       # to MboI
+    _e("AlwI", "GGATC", 9, 10, isoschizomers=("BinI",),
+       verified=True),                                       # to BinI
+    _e("AseI", "ATTAAT", 2, 4, isoschizomers=("VspI",),
+       verified=True),                                       # to VspI
+    _e("NsiI", "ATGCAT", 5, 1, verified=True),
+    _e("KasI", "GGCGCC", 1, 5, verified=True),
+    _e("NciI", "CCSGG", 2, 3, isoschizomers=("CauII",),
+       verified=True),                                       # to CauII
+    _e("BanI", "GGYRCC", 1, 5, isoschizomers=("HgiCI",),
+       verified=True),                                       # to HgiCI
+    _e("BanII", "GRGCYC", 5, 1, isoschizomers=("HgiJII",),
+       verified=True),                                       # to HgiJII
+    _e("Bsp1286I", "GDGCHC", 5, 1, isoschizomers=("SduI",),
+       verified=True),                                       # to SduI
+    _e("Bsp120I", "GGGCCC", 1, 5, verified=True),
+    _e("Csp6I", "GTAC", 1, 3, verified=True),
+    _e("EaeI", "YGGCCR", 1, 5, isoschizomers=("CfrI",),
+       verified=True),                                       # to CfrI
+    _e("FatI", "CATG", 0, 4, verified=True),
+    _e("Sau96I", "GGNCC", 1, 4, isoschizomers=("AsuI",),
+       verified=True),                                       # to AsuI
+    _e("SfcI", "CTRYAG", 1, 5, isoschizomers=("SfeI",),
+       verified=True),                                       # to SfeI
+    # NEB's chart also lists TliI, Tsp509I and TaqI-v2, which are not
+    # here. REBASE 612 records no supplier for the first two: they
+    # cannot be bought, and the curated set is the practical one. Their
+    # specificities are covered anyway, by XhoI and TspEI. TaqI-v2 is
+    # NEB's recombinant TaqI and not a REBASE name at all: adding it
+    # would mean inventing an entry rather than restoring one, and TaqI
+    # itself is in the table and cuts the same site.
 ]
 
 ENZYMES: dict[str, Enzyme] = {e.name: e for e in _ENZYME_LIST}
