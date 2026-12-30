@@ -59,6 +59,37 @@ class TestTheBarIsThere(unittest.TestCase):
         self.assertIn(".measured", CSS)
 
 
+class TestTheHighlightCanBeSeen(unittest.TestCase):
+    """A selection you have to look for is one you stop trusting."""
+
+    def test_all_three_views_use_one_colour(self):
+        """The maps draw it, the sequence paints it, and the two
+        drifting apart would be the same selection in two colours."""
+        render = (ROOT / "plasmid" / "render.py").read_text(encoding="utf-8")
+        colour = re.search(r'^SELECTION = "(#[0-9a-f]{6})"', render,
+                           re.M).group(1)
+        self.assertIn(f"--selection:   {colour};", CSS)
+        self.assertIn("background: var(--selection)", CSS)
+
+    def test_the_band_clears_the_feature_track_it_sits_under(self):
+        """Centred on the backbone and narrower than a feature, it
+        vanished the moment one sat on it -- which on a real plasmid
+        is most of the way round."""
+        from plasmid.render import MapStyle
+
+        st = MapStyle()
+        self.assertGreater(st.selection_width, st.feature_thickness)
+
+    def test_the_axis_band_is_narrower_than_the_circles(self):
+        """The linear map has its features in rows below the axis, so
+        there is no track to clear; at the circle's width the band
+        swallowed the base numbers printed under it."""
+        from plasmid.render import MapStyle
+
+        st = MapStyle()
+        self.assertLess(st.axis_selection_width, st.selection_width)
+
+
 class TestWhatCountsAsAThing(unittest.TestCase):
 
     def test_a_cut_site_is_read_as_a_bond_not_a_base(self):

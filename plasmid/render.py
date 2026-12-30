@@ -60,7 +60,11 @@ BACKBONE = "#333333"
 # Without it the two views disagree about what is selected, and
 # the map -- the view people navigate by -- is the one that is
 # silent.
-SELECTION = "#2f6f4f"
+# Darker and more saturated than the accent it started as. At 0.3
+# opacity over a 1.6px backbone the old one was a tint you had to look
+# for, and a selection you have to look for is one you stop trusting
+# the moment the map gets busy.
+SELECTION = "#17513a"
 #: Behind the bases of whatever is pointed at on a zoomed linear map, and
 #: the line an enzyme cuts along. Neither is a colour the map uses already.
 GLOW = "#ffd54a"
@@ -147,6 +151,26 @@ class MapStyle:
     #: any less and neighbouring letters touch.
     min_base_width: float = 7.0
     base_font_size: float = 12.0
+    #: The selected span, as a band under everything on the backbone.
+    #:
+    #: Wider than the inner feature track, deliberately. Centred on the
+    #: backbone and narrower than ``feature_thickness`` it vanished the
+    #: moment a feature sat on it, which on a real plasmid is most of
+    #: the way round -- you saw the selection in the gaps and nowhere
+    #: else. Wider, it reads as a wash behind the annotation, which is
+    #: what a highlight should look like, and its two ends are visible
+    #: whatever they land on.
+    selection_width: float = 31.0
+    #: The same band on the linear map, which needs less of it. There
+    #: the features are in rows below the axis rather than on it, so
+    #: nothing has to be cleared; at the circle's width it swallowed
+    #: the base numbers printed under the axis.
+    axis_selection_width: float = 15.0
+    selection_opacity: float = 0.7
+    #: A caret is a position, so it is drawn across the backbone rather
+    #: than along it, and long enough to find.
+    caret_reach: float = 10.0
+    caret_width: float = 2.6
 
 
 def _esc(text: str) -> str:
@@ -497,17 +521,21 @@ class CircularMap:
         n = self.n
         if not (0 <= start <= n and 0 <= end <= n):
             return ""
-        r = self.st.backbone_radius
+        st = self.st
+        r = st.backbone_radius
         if start == end:
-            inner, outer = self.point(start, r - 7), self.point(start, r + 7)
+            reach = st.caret_reach
+            inner = self.point(start, r - reach)
+            outer = self.point(start, r + reach)
             return (f'<line class="selection-caret" x1="{inner[0]:.2f}" '
                     f'y1="{inner[1]:.2f}" x2="{outer[0]:.2f}" y2="{outer[1]:.2f}" '
-                    f'stroke="{SELECTION}" stroke-width="2"/>')
+                    f'stroke="{SELECTION}" stroke-width="{st.caret_width}"/>')
         extent = (end - start) % n or n
         large = 1 if extent > n / 2 else 0
         p1, p2 = self.point(start, r), self.point(end, r)
         return (f'<path class="selection" fill="none" stroke="{SELECTION}" '
-                f'stroke-width="7" stroke-opacity="0.3" stroke-linecap="butt" '
+                f'stroke-width="{st.selection_width:g}" '
+                f'stroke-opacity="{st.selection_opacity:g}" stroke-linecap="butt" '
                 f'd="M {p1[0]:.2f} {p1[1]:.2f} '
                 f'A {r:.2f} {r:.2f} 0 {large} 1 {p2[0]:.2f} {p2[1]:.2f}"/>')
 
@@ -1482,12 +1510,14 @@ class LinearMap:
         if selection is not None:
             start, end = selection
             if 0 <= start <= n and 0 <= end <= n:
+                reach = st.caret_reach
+                half = st.axis_selection_width / 2
                 if start == end:
                     body.append(
                         f'<line class="selection-caret" x1="{x(start):.1f}" '
-                        f'y1="{axis_y - 8 - strand:.1f}" x2="{x(start):.1f}" '
-                        f'y2="{axis_y + 8 + strand:.1f}" stroke="{SELECTION}" '
-                        f'stroke-width="2"/>')
+                        f'y1="{axis_y - reach - strand:.1f}" x2="{x(start):.1f}" '
+                        f'y2="{axis_y + reach + strand:.1f}" stroke="{SELECTION}" '
+                        f'stroke-width="{st.caret_width}"/>')
                 else:
                     pieces = ([(start, end)] if end > start
                               else [(start, n), (0, end)])
@@ -1496,10 +1526,11 @@ class LinearMap:
                             continue
                         body.append(
                             f'<rect class="selection" x="{x(from_):.1f}" '
-                            f'y="{axis_y - 5 - strand:.1f}" '
+                            f'y="{axis_y - half - strand:.1f}" '
                             f'width="{x(to) - x(from_):.1f}" '
-                            f'height="{10 + 2 * strand:.0f}" fill="{SELECTION}" '
-                            f'fill-opacity="0.3"/>')
+                            f'height="{st.axis_selection_width + 2 * strand:.1f}" '
+                            f'fill="{SELECTION}" '
+                            f'fill-opacity="{st.selection_opacity:g}"/>')
         if zoomed or lettered:
             # A number names a base, so it stands under the middle of one.
             step = _tick_step(scale)
