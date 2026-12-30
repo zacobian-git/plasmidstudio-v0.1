@@ -7,6 +7,7 @@ it. There was no way into any of it from the page.
 """
 
 import pathlib
+import re
 import sys
 import unittest
 
@@ -144,12 +145,61 @@ class TestTheVerdict(unittest.TestCase):
 class TestTheChromatogram(unittest.TestCase):
 
     def test_a_difference_can_be_looked_at(self):
-        self.assertIn("/api/trace.svg?read=", JS)
-        self.assertIn("mark=", JS)
+        self.assertIn("/api/trace.svg?", JS)
+        self.assertIn("query.set('mark'", JS)
 
     def test_it_comes_from_the_trace_that_reported_it(self):
         """Not a second upload that may not be the same file."""
         self.assertIn("data-read=", JS)
+
+    def test_it_asks_for_the_molecule_whose_tab_is_in_front(self):
+        """The window drew its own peaks at first, from a second copy
+        of the request that left scoped() off. With several plasmids
+        open that asks for whichever molecule the session was last
+        told about."""
+        self.assertIn("scoped(`/api/trace.svg", JS)
+
+    def test_a_wall_of_differences_is_capped(self):
+        """A read taken off the wrong reference disagrees in hundreds
+        of places, and printing them all pushes the other colonies off
+        the screen."""
+        self.assertIn("const SHOWN = 12", JS)
+        self.assertIn("and ${over} more", JS)
+
+    def test_and_the_noisy_ones_are_counted_not_listed(self):
+        self.assertIn("low-quality mismatch", JS)
+
+
+class TestNoSecondCopy(unittest.TestCase):
+    """The panel had its own clone checker, reached from the File
+    menu, that knew nothing of coverage, pasted reads or which
+    construct you meant to check against -- and the Tools menu
+    offered its stub under the same name, so "Clone check" appeared
+    twice and one of the two only said to use the File menu."""
+
+    def test_the_tools_menu_says_it_once(self):
+        self.assertEqual(
+            len(re.findall(r"<button[^>]*>Clone check", HTML)), 1)
+
+    def test_the_old_pane_is_gone(self):
+        self.assertNotIn('data-tool="clone"', HTML)
+        self.assertNotIn("clone-results", HTML)
+        self.assertNotIn("clone-results", JS)
+
+    def test_the_file_menu_opens_the_window(self):
+        """Its traces used to render into the panel."""
+        self.assertIn("openWorkspace('cc')", JS)
+        self.assertNotIn("checkClones", JS)
+
+    def test_one_function_reads_a_file_as_base64(self):
+        self.assertEqual(JS.count("function readAsBase64"), 1)
+        self.assertNotIn("function ccEncode", JS)
+
+    def test_the_css_for_the_old_one_went_with_it(self):
+        for gone in (".clone.pass", ".coverage-note",
+                     "button.diff.trace-link", ".trace-holder"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, CSS)
 
     def test_a_pasted_read_offers_no_peaks(self):
         self.assertIn("r.has_trace ?", JS)

@@ -106,7 +106,6 @@
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="orfs">Open reading frames</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="edit">Edit sequence</button></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="clone">Clone check</button></li>
       </ul>
     </div>
 
@@ -378,20 +377,6 @@
 
     <div id="sequence-holder" class="sequence-holder" hidden></div>
 
-    <!-- The trace gets the canvas, not the 280px panel: the panel is
-         where you pick a disputed base, this is where you look at it. -->
-    <div id="trace-holder" class="trace-holder" hidden>
-      <div class="trace-bar">
-        <span id="trace-title"></span>
-        <span class="trace-actions">
-          <button id="trace-narrower" class="btn ghost small">Fewer bases</button>
-          <button id="trace-wider" class="btn ghost small">More bases</button>
-          <button id="trace-close" class="btn ghost small">Close</button>
-        </span>
-      </div>
-      <div id="trace-canvas" class="trace-canvas"></div>
-    </div>
-
     <!-- How big the thing you picked is, under whichever view is
          showing. A map answers "where" by drawing; "how many bases"
          it can only answer in words, and counting them off a ruler
@@ -509,19 +494,16 @@
         <div id="edit-results"></div>
       </section>
 
-      <section class="tool-pane" data-tool="clone" hidden>
-        <p class="hint muted">Open <code>.ab1</code> reads from the File menu,
-          then the differences appear here.</p>
-        <div id="clone-results"><p class="muted">No traces loaded.</p></div>
-      </section>
-
     </div>
 
     <details class="section" id="features-section" open>
       <summary><h3>Features</h3></summary>
-      <p class="muted hint">Click to select, double-click for the sequence.
-         In the Sequence view, click to place a cursor, drag to select, and
-         type to edit.</p>
+      <!-- Three lines of standing instruction sat here above every
+           feature list, on screen whether or not anyone had ever
+           needed them. What a click does belongs on the thing you
+           click. -->
+      <p class="muted hint">Click to select · double-click for the
+        sequence</p>
       <ul id="feature-list" class="feature-list"></ul>
     </details>
   </aside>
@@ -1375,7 +1357,21 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       of a read generate mismatches that are artefacts of the chemistry
       and would otherwise swamp the real ones.</p>
     <div id="cc-results"><p class="muted">No reads yet.</p></div>
-    <div id="cc-peaks" class="cc-peaks" hidden></div>
+    <!-- The peaks go beside the difference that sent you here, not in
+         a panel somewhere else: you are comparing one peak with its
+         neighbours, and the list you came from is the context. -->
+    <div id="cc-peaks" class="cc-peaks" hidden>
+      <div class="trace-bar">
+        <span id="cc-trace-title"></span>
+        <span class="trace-actions">
+          <button id="cc-narrower" class="btn ghost small" type="button">
+            Fewer bases</button>
+          <button id="cc-wider" class="btn ghost small" type="button">
+            More bases</button>
+        </span>
+      </div>
+      <div id="cc-canvas" class="trace-canvas"></div>
+    </div>
   </div>
 </div>
 

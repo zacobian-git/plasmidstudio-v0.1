@@ -371,75 +371,99 @@ function renderEnzymes() {
   const list = $('enzyme-list');
   list.innerHTML = '';
 
-  for (const enzyme of state.enzymes) {
-    if (filter && !enzyme.name.toLowerCase().includes(filter)
-        && !enzyme.site.toLowerCase().includes(filter)) continue;
+  // Ticked first. Alphabetical, the table runs AarI, AatII, Aba1056II,
+  // Aba13301I -- names nobody has asked for -- for sixteen thousand
+  // pixels, and the two dozen enzymes actually on the map are scattered
+  // down the whole of it. What you have chosen is what you came to
+  // look at, so it goes at the top, and the rest follows.
+  const shown = state.enzymes.filter(e =>
+    (!filter || e.name.toLowerCase().includes(filter)
+     || e.site.toLowerCase().includes(filter))
     // Whatever the set, an enzyme you have ticked stays on the list:
     // hiding it would leave a selection you cannot see or undo.
-    if (!state.selected.has(enzyme.name) && !inEnzymeSet(enzyme)) continue;
+    && (state.selected.has(e.name) || inEnzymeSet(e)));
+  const picked = shown.filter(e => state.selected.has(e.name));
+  const rest = shown.filter(e => !state.selected.has(e.name));
 
-    const count = state.counts[enzyme.name];
+  const heading = (text) => {
     const li = document.createElement('li');
-    li.dataset.enzyme = enzyme.name;
-    const label = document.createElement('label');
-    label.className = 'enzyme-row';
-    // Double-click opens the details; a plain click still ticks the box,
-    // so the gesture adds a way in without taking one away.
-    label.title = `Double-click for ${enzyme.name} in detail`;
-
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = state.selected.has(enzyme.name);
-    box.addEventListener('change', () => {
-      if (box.checked) state.selected.add(enzyme.name);
-      else state.selected.delete(enzyme.name);
-      saveUiState();
-      refreshAnalysis();
-    });
-
-    const name = document.createElement('span');
-    name.className = 'nm';
-    name.textContent = enzyme.name;
-    if (!enzyme.available) {
-      name.classList.add('unsold');
-      label.title = `${enzyme.name} is not sold by any supplier REBASE `
-        + 'lists. Double-click for the detail.';
-    }
-
-    label.append(box, name);
-
-    if (count !== undefined && count > 0) {
-      // The count is sequence matches; what matters is cuts. An enzyme
-      // with one match that host methylation blocks is not a unique
-      // cutter, and a badge reading "unique" there is the exact mistake
-      // this is here to stop.
-      const live = state.liveCounts[enzyme.name];
-      const badge = document.createElement('span');
-      badge.className = 'count';
-      if (live === 0) {
-        badge.classList.add('blocked');
-        badge.textContent = count === 1 ? 'methylated' : `${count}× methylated`;
-        label.title = `${enzyme.name} matches ${count} time`
-          + `${count === 1 ? '' : 's'} here, but host methylation blocks `
-          + 'every one. Double-click for the detail.';
-      } else if (live !== undefined && live < count) {
-        badge.textContent = live === 1 ? 'unique' : `${live}×`;
-        badge.classList.add('partly-blocked');
-        badge.title = `${count} matches, ${count - live} blocked by `
-          + 'methylation';
-      } else {
-        badge.textContent = count === 1 ? 'unique' : `${count}×`;
-      }
-      label.append(badge);
-    }
-
-    const site = document.createElement('span');
-    site.className = 'site';
-    site.textContent = enzyme.site;
-    label.append(site);
-
-    li.append(label);
+    li.className = 'enzyme-group';
+    li.textContent = text;
     list.append(li);
+  };
+
+  for (const [group, enzymes] of [['chosen', picked], ['rest', rest]]) {
+    if (!enzymes.length) continue;
+    if (picked.length && rest.length) {
+      heading(group === 'chosen'
+        ? `On the map — ${picked.length}`
+        : `Everything else — ${rest.length}`);
+    }
+    for (const enzyme of enzymes) {
+
+      const count = state.counts[enzyme.name];
+      const li = document.createElement('li');
+      li.dataset.enzyme = enzyme.name;
+      const label = document.createElement('label');
+      label.className = 'enzyme-row';
+      // Double-click opens the details; a plain click still ticks the box,
+      // so the gesture adds a way in without taking one away.
+      label.title = `Double-click for ${enzyme.name} in detail`;
+
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = state.selected.has(enzyme.name);
+      box.addEventListener('change', () => {
+        if (box.checked) state.selected.add(enzyme.name);
+        else state.selected.delete(enzyme.name);
+        saveUiState();
+        refreshAnalysis();
+      });
+
+      const name = document.createElement('span');
+      name.className = 'nm';
+      name.textContent = enzyme.name;
+      if (!enzyme.available) {
+        name.classList.add('unsold');
+        label.title = `${enzyme.name} is not sold by any supplier REBASE `
+          + 'lists. Double-click for the detail.';
+      }
+
+      label.append(box, name);
+
+      if (count !== undefined && count > 0) {
+        // The count is sequence matches; what matters is cuts. An enzyme
+        // with one match that host methylation blocks is not a unique
+        // cutter, and a badge reading "unique" there is the exact mistake
+        // this is here to stop.
+        const live = state.liveCounts[enzyme.name];
+        const badge = document.createElement('span');
+        badge.className = 'count';
+        if (live === 0) {
+          badge.classList.add('blocked');
+          badge.textContent = count === 1 ? 'methylated' : `${count}× methylated`;
+          label.title = `${enzyme.name} matches ${count} time`
+            + `${count === 1 ? '' : 's'} here, but host methylation blocks `
+            + 'every one. Double-click for the detail.';
+        } else if (live !== undefined && live < count) {
+          badge.textContent = live === 1 ? 'unique' : `${live}×`;
+          badge.classList.add('partly-blocked');
+          badge.title = `${count} matches, ${count - live} blocked by `
+            + 'methylation';
+        } else {
+          badge.textContent = count === 1 ? 'unique' : `${count}×`;
+        }
+        label.append(badge);
+      }
+
+      const site = document.createElement('span');
+      site.className = 'site';
+      site.textContent = enzyme.site;
+      label.append(site);
+
+      li.append(label);
+      list.append(li);
+    }
   }
 }
 
@@ -502,7 +526,6 @@ function adoptRecord(record) {
   $('primer-end').value = Math.min(500, record.length);
   $('primer-start').max = record.length;
   $('primer-end').max = record.length;
-  $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   $('primer-results').innerHTML = '';
   state.primerDesign = null;
   // ORFs belong to the molecule that was open, not to this one.
@@ -1521,7 +1544,6 @@ async function renderView() {
   // The open and paste screens are in front; closing them draws the view.
   if (!$('start-screen').hidden || !$('paste-screen').hidden) return;
   // Choosing a view means leaving the trace; the canvas shows one thing.
-  if (trace.read !== null) { trace.read = null; $('trace-holder').hidden = true; }
 
   if (state.view === 'sequence') {
     mapHolder.hidden = true;
@@ -2043,6 +2065,10 @@ function renderFeatureList() {
     const li = document.createElement('li');
     li.dataset.index = String(index);
     if (index === state.selectedFeature) li.classList.add('selected');
+    // What a click does belongs on the thing you click, not in three
+    // lines of standing instruction above the list.
+    li.title = `${feature.label} — click to select, double-click for `
+      + 'its sequence';
 
     const swatch = document.createElement('span');
     swatch.className = 'swatch';
@@ -3396,7 +3422,6 @@ function showNothingOpen() {
   $('feature-list').innerHTML = '';
   $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
   $('primer-results').innerHTML = '';
-  $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
   renderEnzymes();
   renderTabs();
   syncMenuState();
@@ -3982,21 +4007,6 @@ function readAsBase64(file) {
   });
 }
 
-async function checkClones(files) {
-  const holder = $('clone-results');
-  holder.innerHTML = `<p class="muted">Reading ${files.length} trace(s)…</p>`;
-  try {
-    const reads = [];
-    for (const file of files) {
-      reads.push({ name: file.name, data: await readAsBase64(file) });
-    }
-    renderClones(await postJSON('/api/validate', { reads }));
-  } catch (err) {
-    holder.innerHTML = '';
-    toast(err.message);
-  }
-}
-
 /* A difference is a claim about one base; this is the evidence for it.
  * The window is drawn by the server, like the map, so the peak-to-base
  * arithmetic lives in Python where it is tested.
@@ -4010,22 +4020,17 @@ const trace = { read: null, at: 0, mark: null, bases: 41 };
 const TRACE_MIN = 11;
 const TRACE_MAX = 201;
 
-async function showTrace(readIndex, at, mark) {
-  trace.read = readIndex;
-  trace.at = at;
-  trace.mark = mark === undefined ? null : mark;
-  await drawTrace();
-}
+/** Draws the window of peaks held in `trace` into `canvas`, and puts
+    what the renderer called it into `title`.
 
-async function drawTrace() {
-  const holder = $('trace-holder');
-  const canvas = $('trace-canvas');
-  if (trace.read === null) { holder.hidden = true; return; }
-
-  // The canvas shows one thing at a time.
-  $('map-holder').hidden = true;
-  $('sequence-holder').hidden = true;
-  holder.hidden = false;
+    There were two of these. This one knew about scoped(), so it asked
+    for the trace of the molecule whose tab is in front; the copy in
+    the clone window did not, and in a session with several plasmids
+    open would have drawn peaks from whichever molecule the session
+    had last been told about. It also knew to scroll the marked base
+    to the middle, which is the whole reason for opening it. */
+async function drawTraceInto(canvas, title) {
+  if (trace.read === null) return;
   canvas.innerHTML = '<p class="muted">Loading trace…</p>';
 
   const query = new URLSearchParams({
@@ -4040,8 +4045,10 @@ async function drawTrace() {
     }
     canvas.innerHTML = await response.text();
     const svg = canvas.querySelector('svg');
-    $('trace-title').textContent = svg
-      ? svg.getAttribute('aria-label') : 'Sanger trace';
+    if (title) {
+      title.textContent = svg ? svg.getAttribute('aria-label')
+                              : 'Sanger trace';
+    }
     const markX = svg && svg.dataset.markX;
     if (markX) {
       // Put the base that was clicked in the middle of the visible strip.
@@ -4049,97 +4056,8 @@ async function drawTrace() {
     }
   } catch (err) {
     canvas.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
-    $('trace-title').textContent = '';
+    if (title) title.textContent = '';
   }
-}
-
-function closeTrace() {
-  trace.read = null;
-  $('trace-holder').hidden = true;
-  renderView();
-}
-
-function zoomTrace(factor) {
-  if (trace.read === null) return;
-  trace.bases = Math.max(TRACE_MIN,
-    Math.min(TRACE_MAX, Math.round(trace.bases * factor)));
-  drawTrace();
-}
-
-function wireTraceLinks(holder) {
-  for (const button of holder.querySelectorAll('.trace-link')) {
-    button.addEventListener('click', () => {
-      const at = Number(button.dataset.at);
-      const isDifference = button.classList.contains('diff');
-      showTrace(Number(button.dataset.read), at, isDifference ? at : null);
-    });
-  }
-}
-
-function renderClones(data) {
-  const holder = $('clone-results');
-  const blocks = [];
-
-  for (const result of data.results) {
-    if (!result.aligned) {
-      blocks.push(`
-        <div class="clone unknown">
-          <div><span class="verdict">?</span> ${result.name}</div>
-          <div class="meta muted">${result.note}</div>
-        </div>`);
-      continue;
-    }
-    const confident = result.differences.filter((d) => d.confident);
-    const faint = result.differences.filter((d) => !d.confident);
-    const strand = result.strand > 0 ? '+' : '−';
-    // A read off the wrong reference disagrees in hundreds of places; the
-    // first dozen say everything the rest would, and printing them all
-    // pushes the other colonies off the screen.
-    const SHOWN = 12;
-    const listed = confident.slice(0, SHOWN);
-    const hidden = confident.length - listed.length;
-    blocks.push(`
-      <div class="clone ${result.passed ? 'pass' : 'fail'}">
-        <div><span class="verdict">${result.passed ? '✓' : '✗'}</span>
-          ${result.name}</div>
-        <div class="muted">${result.ref_start + 1}..${result.ref_end}${strand} ·
-          ${(result.identity * 100).toFixed(1)}% ·
-          ${result.trimmed_length} nt after trimming ·
-          mean Q ${result.mean_quality.toFixed(0)}</div>
-        ${result.note ? `<div class="meta muted">${result.note}</div>` : ''}
-        ${listed.map((d) => (result.has_trace && d.read_index !== null
-          ? `<button class="diff trace-link" data-read="${result.index}"
-                     data-at="${d.read_index}"
-                     title="Show the trace under this base">${d.describe}</button>`
-          : `<div class="diff">${d.describe}</div>`)).join('')}
-        ${hidden > 0 ? `<div class="diff">and ${hidden} more</div>` : ''}
-        ${faint.length ? `<div class="diff faint">${faint.length} low-quality
-          mismatch${faint.length === 1 ? '' : 'es'} ignored as sequencing
-          error</div>` : ''}
-        ${result.has_trace ? `<button class="btn ghost small trace-link"
-            data-read="${result.index}" data-at="${(result.trim_start || 0)
-              + Math.round((result.trimmed_length || 0) / 2)}">Show trace</button>` : ''}
-      </div>`);
-  }
-
-  for (const bad of data.unreadable || []) {
-    blocks.push(`
-      <div class="clone fail">
-        <div><span class="verdict">✗</span> ${bad.name}</div>
-        <div class="muted">${bad.error}</div>
-      </div>`);
-  }
-
-  // Coverage is part of the verdict: a clone is not verified where nobody
-  // looked, so never let a row of ticks imply the whole construct is right.
-  const percent = (data.coverage * 100).toFixed(1);
-  blocks.push(data.coverage < 1
-    ? `<div class="coverage-note">${percent}% of the construct was read.
-        The rest was not checked.</div>`
-    : `<p class="muted">Whole construct covered.</p>`);
-
-  holder.innerHTML = blocks.join('');
-  wireTraceLinks(holder);
 }
 
 /* ── wiring ───────────────────────────────────────────────────── */
@@ -4151,9 +4069,6 @@ function init() {
     e.target.value = '';
   });
 
-  $('trace-close').addEventListener('click', closeTrace);
-  $('trace-wider').addEventListener('click', () => zoomTrace(1.6));
-  $('trace-narrower').addEventListener('click', () => zoomTrace(1 / 1.6));
 
   $('btn-demo').addEventListener('click',
     () => openInTab(() => getJSON('/api/demo')));
@@ -4193,9 +4108,20 @@ function init() {
     queueEdit(() => applyEdit({ op: 'set_origin', origin }));
   });
 
+  // Traces opened from the File menu land in the Clone check window.
+  // They used to render into a pane of the right-hand panel, from a
+  // second copy of the same work that knew nothing of coverage, of
+  // pasted reads, or of which construct you meant to check against.
+  // The Tools menu offered that pane under the same name, so "Clone
+  // check" appeared twice and one of the two only said to use the
+  // File menu.
   $('btn-traces').addEventListener('click', () => $('trace-input').click());
   $('trace-input').addEventListener('change', (e) => {
-    if (e.target.files.length) checkClones([...e.target.files]);
+    if (e.target.files.length) {
+      openWorkspace('cc');
+      ccAdd(e.target.files);
+      ccRun();
+    }
     e.target.value = '';
   });
 
@@ -4433,7 +4359,6 @@ function showStart() {
   $('paste-screen').hidden = true;
   $('map-holder').hidden = true;
   $('sequence-holder').hidden = true;
-  $('trace-holder').hidden = true;
   // Fetched each time rather than once: the list is about what has
   // been opened, and that changes while the program is running.
   loadRecent();
@@ -6368,25 +6293,12 @@ function ccAdd(files) {
   ccNote();
 }
 
-/** A file as base64, because the traces are binary and the route
-    carries them in JSON. */
-function ccEncode(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`${file.name} could not be read`));
-    reader.onload = () => {
-      const text = String(reader.result);
-      resolve({ name: file.name, data: text.slice(text.indexOf(',') + 1) });
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 async function ccRun() {
   const holder = $('cc-results');
   holder.innerHTML = '<p class="muted">Aligning…</p>';
   try {
-    const reads = await Promise.all(ccFiles.map(ccEncode));
+    const reads = await Promise.all(ccFiles.map(
+      async f => ({ name: f.name, data: await readAsBase64(f) })));
     const pasted = ($('cc-paste') && $('cc-paste').value) || '';
     const d = await postJSON('/api/validate', { reads, pasted });
     ccRender(d);
@@ -6419,6 +6331,12 @@ function ccRender(d) {
       : 'did not align';
     const confident = r.differences.filter(x => x.confident);
     const noisy = r.differences.filter(x => !x.confident);
+    // A read taken off the wrong reference disagrees in hundreds of
+    // places. The first dozen say everything the rest would, and
+    // printing them all pushes the other colonies off the screen.
+    const SHOWN = 12;
+    const listed = confident.slice(0, SHOWN);
+    const over = confident.length - listed.length;
 
     /* describe() ends in the base's quality score. A pasted read
        has none, and "(Q?)" beside every difference is a question
@@ -6446,8 +6364,17 @@ function ccRender(d) {
           ${r.has_trace ? '' : '· no chromatogram'}</p>
         ${r.note ? `<p class="cc-note-line">${escapeHtml(r.note)}</p>` : ''}
         ${confident.length || noisy.length
-          ? `<ul class="cc-diffs">${confident.map(row).join('')}
-             ${noisy.map(row).join('')}</ul>`
+          ? `<ul class="cc-diffs">${listed.map(row).join('')}
+             ${over > 0 ? `<li class="sure"><code>and ${over} more</code>
+                <em>too many to list — check the read is off the right
+                reference</em></li>` : ''}
+             ${noisy.length ? `<li class="noisy"><code>${noisy.length}
+                low-quality mismatch${noisy.length === 1 ? '' : 'es'}</code>
+                <em>set aside as sequencing error, not the clone</em>
+                ${r.has_trace ? `<button type="button"
+                   class="btn ghost small" data-read="${r.index}"
+                   data-at="${noisy[0].read_index}">Peaks</button>` : ''}
+                </li>` : ''}</ul>`
           : '<p class="muted small">No differences in what it read.</p>'}
       </section>`;
   }).join('');
@@ -6477,7 +6404,9 @@ function ccRender(d) {
   // leaves no stale peaks from the last one on screen.
   const peaks = $('cc-peaks');
   peaks.hidden = true;
-  peaks.innerHTML = '';
+  $('cc-canvas').innerHTML = '';
+  $('cc-trace-title').textContent = '';
+  trace.read = null;
 
   for (const button of holder.querySelectorAll('[data-read]')) {
     button.addEventListener('click', () => ccPeaks(
@@ -6486,20 +6415,29 @@ function ccRender(d) {
 }
 
 /** The chromatogram behind one difference, from the very trace that
-    reported it. */
+    reported it -- not a second upload that may not be the same file. */
 async function ccPeaks(read, at) {
+  trace.read = read;
+  trace.at = at;
+  trace.mark = at;
   const box = $('cc-peaks');
   box.hidden = false;
-  box.innerHTML = '<p class="muted">Drawing…</p>';
-  try {
-    const svg = await fetch(
-      `/api/trace.svg?read=${read}&at=${at}&mark=${at}&bases=40`);
-    if (!svg.ok) throw new Error(await svg.text());
-    box.innerHTML = await svg.text();
-  } catch (err) {
-    box.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
-  }
+  await ccDrawPeaks();
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function ccDrawPeaks() {
+  await drawTraceInto($('cc-canvas'), $('cc-trace-title'));
+}
+
+/** Wider or narrower. A difference is called by comparing a peak with
+    its neighbours, so how many fit across the strip is the one setting
+    that matters. */
+function ccZoom(factor) {
+  if (trace.read === null) return;
+  trace.bases = Math.max(TRACE_MIN,
+    Math.min(TRACE_MAX, Math.round(trace.bases * factor)));
+  ccDrawPeaks();
 }
 
 function wireCloneCheck() {
@@ -6540,6 +6478,9 @@ function wireCloneCheck() {
   if (paste) paste.addEventListener('input', ccSyncButton);
   const go = $('cc-run');
   if (go) go.addEventListener('click', ccRun);
+  const wider = $('cc-wider'), narrower = $('cc-narrower');
+  if (wider) wider.addEventListener('click', () => ccZoom(1.6));
+  if (narrower) narrower.addEventListener('click', () => ccZoom(1 / 1.6));
   const sel = $('cc-molecule');
   if (sel) sel.addEventListener('change', async () => {
     await pdPick(sel.value);

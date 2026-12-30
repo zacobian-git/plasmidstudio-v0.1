@@ -8,6 +8,7 @@ coming back.
 from __future__ import annotations
 
 import sys
+import pathlib
 import unittest
 from pathlib import Path
 
@@ -183,7 +184,11 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         import re
 
         tags = re.findall(r'<section class="tool-pane"[^>]*>', self.html)
-        self.assertGreaterEqual(len(tags), 7)
+        # Some, so a regex that has stopped matching is not read as
+        # a clean bill of health. Not a count: how many panes there
+        # are keeps changing as tools grow into windows of their own,
+        # and this test is about whether any of them ships open.
+        self.assertTrue(tags, "no tool panes found at all")
         visible = [t for t in tags if "hidden" not in t]
         self.assertEqual(visible, [], f"visible on load: {visible}")
 
@@ -304,7 +309,32 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
 
         body = re.search(r"function renderEnzymes\(\) \{(.*?)\n\}",
                          self.js, re.S).group(1)
-        self.assertIn("state.selected.has(enzyme.name) && !inEnzymeSet", body)
+        self.assertIn("state.selected.has(e.name) || inEnzymeSet(e)", body)
+
+    def test_the_ones_you_ticked_come_first(self):
+        """Alphabetical, the table opens AarI, AatII, Aba1056II --
+        names nobody has asked for -- and runs for sixteen thousand
+        pixels with the two dozen enzymes actually on the map
+        scattered down the whole of it."""
+        import re
+
+        body = re.search(r"function renderEnzymes\(\) \{(.*?)\n\}",
+                         self.js, re.S).group(1)
+        self.assertIn("const picked = shown.filter", body)
+        self.assertIn("['chosen', picked], ['rest', rest]", body)
+        self.assertIn("On the map", body)
+
+    def test_and_the_list_scrolls_inside_the_panel(self):
+        """Otherwise the panel itself is the scroller, and the source,
+        the filter and the presets you reach for while reading the
+        list have gone off the top of the screen."""
+        import re
+
+        css = (pathlib.Path(__file__).resolve().parent.parent
+               / "app" / "static" / "style.css").read_text()
+        rule = re.search(r"\.enzyme-list \{(.*?)\}", css, re.S).group(1)
+        self.assertIn("overflow-y: auto", rule)
+        self.assertIn(".panel-left {", css)
 
     def test_the_whole_table_scan_is_cached_against_what_it_counted(self):
         """652 enzymes against the sequence is one request, and the
@@ -358,10 +388,23 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         """A display rule once beat the attribute and showed a dead toolbar."""
         self.assertIn("[hidden] { display: none !important; }", self.css)
 
-    def test_the_trace_has_the_canvas_not_the_panel(self):
-        self.assertIn('id="trace-holder"', self.html)
-        self.assertIn('id="trace-canvas"', self.html)
+    def test_the_trace_sits_under_the_difference_that_opened_it(self):
+        """It used to take over the main canvas, reached from a pane
+        of the right-hand panel. Clone check is a window now, and you
+        work down a list of differences: the peaks belong beside the
+        row you clicked, with the list still in front of you."""
+        self.assertNotIn('id="trace-holder"', self.html)
+        self.assertIn('id="cc-canvas"', self.html)
+        self.assertIn('id="cc-peaks"', self.html)
         self.assertNotIn("class=\"chromatogram\"", self.js)
+
+    def test_there_is_one_function_that_draws_a_trace(self):
+        """There were two. Only one of them knew about scoped(), so
+        with several plasmids open the other would have drawn peaks
+        against whichever molecule the session was last told about."""
+        self.assertEqual(self.js.count("async function drawTraceInto"), 1)
+        self.assertNotIn("function drawTrace(", self.js)
+        self.assertNotIn("function renderClones", self.js)
 
     def test_every_element_the_script_wires_exists_in_the_markup(self):
         """A typo'd id is a silent no-op until somebody clicks it."""

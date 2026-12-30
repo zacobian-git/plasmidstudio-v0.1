@@ -31,9 +31,9 @@
 }
 
 /* `hidden` means not rendered, and no layout rule gets to disagree.
-   Learned the hard way: .trace-holder { display: flex } quietly beat the
-   attribute and put a toolbar for a trace nobody had opened on the
-   canvas.  A rule per element would be one more thing to forget, so this
+   Learned the hard way, on the holder the chromatogram used to live
+   in: a { display: flex } on it quietly beat the attribute and put a
+   toolbar for a trace nobody had opened on the canvas.  A rule per element would be one more thing to forget, so this
    is global -- the one place !important is the correct answer, because
    the whole point is that nothing may override it. */
 [hidden] { display: none !important; }
@@ -217,6 +217,12 @@ html, body {
   overflow-y: auto;
   padding: 12px;
 }
+/* A column, so the enzyme list below the controls takes what is left
+   and scrolls on its own. */
+.panel-left {
+  display: flex; flex-direction: column; min-height: 0;
+  overflow: hidden;
+}
 .panel-centre { padding: 0; display: flex; flex-direction: column; }
 
 .panel-head {
@@ -259,7 +265,25 @@ html, body {
 }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
 
-.enzyme-list { list-style: none; margin: 0; padding: 0; }
+/* The list scrolls inside the panel rather than making the panel
+   sixteen thousand pixels tall: the source, the filter, the set and
+   the presets above it are what you reach for while reading it, and
+   they have to stay where they are. */
+.enzyme-list {
+  list-style: none; margin: 0; padding: 0;
+  flex: 1; min-height: 160px; overflow-y: auto;
+}
+/* Which of the two stretches you are in, and how long it is. */
+.enzyme-group {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--surface);
+  padding: 7px 6px 4px;
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.enzyme-group:hover { background: var(--surface); }
+.enzyme-group + li { margin-top: 2px; }
 .enzyme-list li { border-radius: 6px; }
 .enzyme-list li:hover { background: var(--surface-2); }
 
@@ -605,27 +629,6 @@ table.data td.num { text-align: right; }
    not look like a finished gene. */
 .warn-inline { color: var(--warn-text); font-size: 11px; }
 
-/* ── clone check ──────────────────────────────────────────────── */
-
-.clone {
-  border-left: 3px solid var(--border);
-  padding: 5px 0 5px 8px;
-  margin-bottom: 6px;
-  font-size: 12px;
-}
-.clone.pass { border-left-color: var(--accent); }
-.clone.fail { border-left-color: var(--danger); }
-.clone.unknown { border-left-color: var(--warn-border); }
-.clone .verdict { font-weight: 600; }
-.clone.pass .verdict { color: var(--accent); }
-.clone.fail .verdict { color: var(--danger); }
-.clone .diff {
-  font-family: var(--mono); font-size: 10.5px;
-  color: var(--danger); margin-top: 2px;
-}
-.clone .diff.faint { color: var(--muted); }
-.coverage-note { font-size: 11px; color: var(--warn-text); margin-top: 6px; }
-
 /* ── feature sequence dialog ──────────────────────────────────── */
 
 /* Double-clicking a feature should not leave a blue text selection
@@ -806,20 +809,6 @@ table.data td.num { text-align: right; }
   .map-holder svg { transition: none; }
 }
 
-/* ── chromatogram ─────────────────────────────────────────────── */
-
-/* A difference is a claim; clicking it shows the evidence.  It is a
-   button rather than a line of text so it says so without a legend. */
-button.diff.trace-link {
-  display: block; width: 100%; text-align: left;
-  background: none; border: 0; padding: 1px 0;
-  font: inherit; color: inherit; cursor: pointer;
-  border-bottom: 1px dotted var(--muted);
-}
-button.diff.trace-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
-
-/* The trace lives on the main canvas; see .trace-holder below. */
-
 /* ── primer specificity ───────────────────────────────────────── */
 
 .ok-inline { color: var(--accent); }
@@ -968,15 +957,12 @@ details.section > summary:focus-visible {
 .orf-why .orf-inframe { color: #41506b; }
 .orf-floor { font-size: 11px; margin: 0 0 4px; }
 
-/* ── the trace on the canvas ──────────────────────────────────── */
+/* ── the chromatogram ─────────────────────────────────────────── */
 
-.trace-holder {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--surface);
-}
+/* It used to take over the main canvas, reached from the right-hand
+   panel. It now sits under the difference that sent you there, in
+   the Clone check window, so the list you are working down stays in
+   front of you. */
 .trace-bar {
   display: flex;
   align-items: center;
@@ -989,9 +975,8 @@ details.section > summary:focus-visible {
 }
 .trace-actions { display: flex; gap: 6px; }
 .trace-canvas {
-  flex: 1;
   overflow: auto;        /* a long window still scrolls, but now it fits */
-  padding: 12px;
+  padding: 12px 0;
 }
 .trace-canvas svg { display: block; }
 .trace-canvas p { margin: 12px; }
@@ -2862,5 +2847,8 @@ body.in-workspace { overflow: hidden; }
 .cc-diffs .noisy code { color: var(--muted); }
 .cc-diffs em { font-style: normal; font-size: 11.5px; color: var(--muted); }
 .cc-diffs .btn { margin-left: auto; }
-.cc-peaks { margin: 14px 0 0; max-width: 760px; }
-.cc-peaks svg { width: 100%; height: auto; }
+.cc-peaks {
+  margin: 14px 0 0; max-width: 760px;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+}
+.cc-peaks .trace-bar { padding: 7px 11px; }
