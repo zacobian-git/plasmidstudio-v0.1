@@ -1470,10 +1470,15 @@ class LinearMap:
             + f'{n:,} bp  {rec.seq.gc_fraction * 100:.1f}% GC</text>',
         ]
 
-        # The selection, over the axis and under everything else.  A
-        # linear molecule has no origin to wrap around, so a span given
-        # backwards is a caller's mistake rather than a wrap, and is
-        # drawn as the empty thing it describes.
+        # The selection, over the axis and under everything else.
+        #
+        # A span given backwards is the origin crossing: this view is a
+        # circle unrolled at base 1, and a stretch that runs past the
+        # end and back in is two pieces here, not one. It used to be
+        # drawn as nothing, which left the map saying "no selection"
+        # about a span the rest of the window was reporting the length
+        # of -- most easily reached by measuring between two cut sites
+        # the short way round.
         if selection is not None:
             start, end = selection
             if 0 <= start <= n and 0 <= end <= n:
@@ -1483,11 +1488,18 @@ class LinearMap:
                         f'y1="{axis_y - 8 - strand:.1f}" x2="{x(start):.1f}" '
                         f'y2="{axis_y + 8 + strand:.1f}" stroke="{SELECTION}" '
                         f'stroke-width="2"/>')
-                elif end > start:
-                    body.append(
-                        f'<rect class="selection" x="{x(start):.1f}" '
-                        f'y="{axis_y - 5 - strand:.1f}" width="{x(end) - x(start):.1f}" '
-                        f'height="{10 + 2 * strand:.0f}" fill="{SELECTION}" fill-opacity="0.3"/>')
+                else:
+                    pieces = ([(start, end)] if end > start
+                              else [(start, n), (0, end)])
+                    for from_, to in pieces:
+                        if to <= from_:
+                            continue
+                        body.append(
+                            f'<rect class="selection" x="{x(from_):.1f}" '
+                            f'y="{axis_y - 5 - strand:.1f}" '
+                            f'width="{x(to) - x(from_):.1f}" '
+                            f'height="{10 + 2 * strand:.0f}" fill="{SELECTION}" '
+                            f'fill-opacity="0.3"/>')
         if zoomed or lettered:
             # A number names a base, so it stands under the middle of one.
             step = _tick_step(scale)

@@ -561,6 +561,51 @@ away.
 and copies on your own disk, in a folder you can clear from the screen
 that shows them, do not change it.
 
+## Measuring
+
+A map answers *where* by drawing. It cannot answer *how many bases* by
+drawing, and counting them off the ruler by eye is how people arrive at
+a primer in the wrong place. So whatever is selected, a bar along the
+foot of the canvas says how big it is — under the circular map, the
+linear map and the sequence alike, because the question is the same in
+all three and an answer that moves between views is one you hunt for.
+
+Click a feature for its length. Click an enzyme's name on the map for
+the base it cuts at. Shift-click a second one and the bar measures
+between them:
+
+```
+EcoRI (2,247) → BamHI (2,016)   5,269 bp   · 231 bp the other way round
+```
+
+That is the fragment you would get between those two cuts. With two
+features it is the stretch the pair brackets; with a feature and a site,
+likewise.
+
+Three things the bar is careful about.
+
+**It names both ends.** Two numbers cannot say "EcoRI to BamHI", and
+that, not a pair of numbers, was the question. The names are kept with
+the span rather than guessed back out of it afterwards.
+
+**Forward means forward.** Measuring runs in the direction the numbering
+goes, so EcoRI at 2,247 to BamHI at 2,016 is 5,269 bases, not 231. On a
+circle there are two answers and only one of them is on screen, so the
+bar states the other too. A clause costs nothing; a cloning designed
+around the wrong one costs a week.
+
+**A cut site is a bond, not a base.** It sits *between* base 2,246 and
+base 2,247, which is why the map draws 2,247 beside the tick. Read as a
+base number it would put every measurement one base short — and the bar
+would disagree with the label the reader had just clicked.
+
+A span that crosses the origin is drawn crossing it: as an arc on the
+circle, and on the linear map as the two pieces the origin cuts it into.
+The linear view used to draw nothing there, which left the map saying
+"nothing selected" about a span the bar was reporting the length of —
+exactly what you get measuring between two cut sites the short way
+round. `Escape`, or **Clear**, lets go.
+
 ## Looking an enzyme up
 
 Double-click a cut site on either map, or an enzyme in the list on the

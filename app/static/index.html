@@ -376,6 +376,20 @@
       </div>
       <div id="trace-canvas" class="trace-canvas"></div>
     </div>
+
+    <!-- How big the thing you picked is, under whichever view is
+         showing. A map answers "where" by drawing; "how many bases"
+         it can only answer in words, and counting them off a ruler
+         by eye is how people arrive at the wrong primer. -->
+    <div id="measure" class="measure" hidden>
+      <span id="measure-what" class="measure-what"></span>
+      <strong id="measure-size" class="measure-size"></strong>
+      <span id="measure-extra" class="measure-extra"></span>
+      <span class="measure-spacer"></span>
+      <span id="measure-tip" class="measure-tip"></span>
+      <button id="measure-clear" class="btn ghost small" type="button"
+              title="Drop the selection (Escape)">Clear</button>
+    </div>
   </section>
 
   <!-- ── right: details ────────────────────────────────────────── -->
@@ -844,6 +858,22 @@ caret — a position — and is drawn as a tick rather than as nothing.</p>
 <p>On a circular molecule a selection may cross the origin, and is drawn
 crossing it. <strong>Edit → Copy</strong> takes the selected bases, or
 their reverse complement, to the clipboard.</p>
+<h3>How many bases is that?</h3>
+<p>Whatever is selected, the bar along the foot of the canvas says how big
+it is, under the map and under the sequence alike. A map answers
+<em>where</em> by drawing; <em>how many bases</em> it cannot draw, and
+counting them off the ruler by eye is how people arrive at a primer in the
+wrong place.</p>
+<p>Click a feature for its length. Click an enzyme's name on the map for
+the base it cuts at. Then <strong>shift-click</strong> a second one and the
+bar measures between them: <em>EcoRI (2,247) → BamHI (2,016) · 5,269 bp</em>
+— how long the fragment between two cuts would be, or, with two features,
+the stretch the pair brackets.</p>
+<p>Measuring runs forward, in the direction the numbering goes. On a
+circle that means there are two answers, so the bar gives the other as
+well: <em>231 bp the other way round</em>. Both stretches are drawn, on the
+circle as an arc and on the linear map as the two pieces the origin cuts
+it into. <kbd>Escape</kbd>, or <strong>Clear</strong>, lets go.</p>
       </section>
       <section class="help-topic" id="help-features">
         <h2>Features and annotation</h2>

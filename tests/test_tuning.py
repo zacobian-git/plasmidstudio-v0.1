@@ -80,11 +80,34 @@ class TestTheSelectionIsOnTheMap(unittest.TestCase):
         svg = LinearMap(record).render(selection=(100, 300))
         self.assertIn('class="selection"', svg)
 
-    def test_a_backwards_linear_selection_is_not_a_wrap(self):
-        """A linear molecule has no origin to go round."""
+    def test_a_backwards_linear_selection_is_the_origin_crossing(self):
+        """This view is a circle unrolled at base 1, so a stretch that
+        runs off the end and back in is two pieces here rather than
+        none. Drawn as none, the map said "nothing selected" about a
+        span the rest of the window was reporting the length of --
+        which is what you get measuring between two cut sites the
+        short way round."""
         record = Record(DnaSeq("ACGTAGGCTA" * 50, circular=False, name="l"))
         svg = LinearMap(record).render(selection=(300, 100))
-        self.assertNotIn('class="selection"', svg)
+        self.assertEqual(svg.count('class="selection"'), 2)
+
+    def test_the_two_pieces_are_the_right_way_round(self):
+        """Origin to the end of the span, and the start of it to the
+        far end -- not the stretch in between, which is the bit that
+        is NOT selected."""
+        import re
+
+        record = Record(DnaSeq("ACGTAGGCTA" * 50, circular=False, name="l"))
+        wrapped = LinearMap(record).render(selection=(300, 100))
+        inner = LinearMap(record).render(selection=(100, 300))
+        widths = [float(w) for w in re.findall(
+            r'class="selection"[^>]*width="([\d.]+)"', wrapped)]
+        one = [float(w) for w in re.findall(
+            r'class="selection"[^>]*width="([\d.]+)"', inner)]
+        self.assertEqual(len(widths), 2)
+        self.assertEqual(len(one), 1)
+        # 300 bases selected against 200, so the pair is the wider.
+        self.assertGreater(sum(widths), one[0])
 
     def test_the_api_passes_it_through(self):
         self.assertIn('class="selection"',

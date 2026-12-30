@@ -1,0 +1,174 @@
+"""How many bases is that?
+
+A map answers "where" by drawing. It cannot answer "how many bases"
+by drawing, and counting them off the ruler by eye is how people
+arrive at a primer in the wrong place. Pick a thing and the bar at
+the foot of the canvas says how big it is; shift-pick a second and
+it says how far apart they are.
+
+These are about the page: the markup the gesture needs, and the
+arithmetic behind the number. The drawing of the span itself is
+tested with the rest of the renderer.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+HTML = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+JS = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+CSS = (ROOT / "app" / "static" / "style.css").read_text(encoding="utf-8")
+
+
+def body_of(name: str) -> str:
+    """One function out of app.js, by name."""
+    head = f"function {name}("
+    at = JS.index(head)
+    return JS[at:JS.index("\n}", at)]
+
+
+class TestTheBarIsThere(unittest.TestCase):
+
+    def test_the_canvas_has_a_measure_bar(self):
+        for ident in ("measure", "measure-what", "measure-size",
+                      "measure-extra", "measure-tip", "measure-clear"):
+            with self.subTest(ident=ident):
+                self.assertIn(f'id="{ident}"', HTML)
+
+    def test_it_starts_hidden(self):
+        """Nothing is selected when the page opens, and a bar reporting
+        on nothing is a row of furniture."""
+        tag = re.search(r'<div id="measure"[^>]*>', HTML)
+        self.assertIsNotNone(tag)
+        self.assertIn("hidden", tag.group(0))
+
+    def test_it_is_under_the_canvas_and_not_in_a_tool_panel(self):
+        """The question is the same under the map and under the
+        sequence, and an answer that moves between views is one you
+        hunt for. It used to live inside the Edit pane, where you saw
+        it only if you had opened Edit."""
+        canvas = HTML[HTML.index('class="panel panel-centre"'):
+                      HTML.index('class="panel panel-right"')]
+        self.assertIn('id="measure"', canvas)
+
+    def test_the_bar_is_styled_not_just_present(self):
+        self.assertIn(".measure {", CSS)
+        self.assertIn(".measured", CSS)
+
+
+class TestWhatCountsAsAThing(unittest.TestCase):
+
+    def test_a_cut_site_is_read_as_a_bond_not_a_base(self):
+        """data-site is the number of bases before the cut, so the cut
+        sits between base `at` and `at + 1` and the map draws `at + 1`
+        beside the tick. Read as a base number, every measurement came
+        out one base short and the bar disagreed with the label the
+        reader had just clicked."""
+        body = body_of("measurePoint")
+        self.assertIn("Number(el.dataset.site)", body)
+        self.assertNotIn("Number(el.dataset.site) - 1", body)
+
+    def test_a_site_is_a_point_and_a_feature_is_a_span(self):
+        body = body_of("measurePoint")
+        self.assertIn("kind: 'site'", body)
+        self.assertIn("kind: 'feature'", body)
+        # A point has no length of its own: both ends are the same base.
+        self.assertIn("at, to: at", body)
+
+    def test_the_name_is_carried_with_the_position(self):
+        """Two numbers cannot say "EcoRI to BamHI", and that, not a
+        pair of numbers, was the question."""
+        body = body_of("measurePoint")
+        self.assertIn("name:", body)
+        self.assertIn("dataset.enzyme", body)
+
+
+class TestTheArithmetic(unittest.TestCase):
+    """spanForward in Python, so the wrap is checked and not assumed."""
+
+    @staticmethod
+    def forward(frm: int, to: int, n: int) -> int:
+        return ((to - frm) % n + n) % n
+
+    def test_the_short_way_and_the_long_way_add_up_to_the_molecule(self):
+        n = 5500
+        for frm, to in ((2246, 2015), (0, 1), (100, 4000), (4000, 100)):
+            with self.subTest(frm=frm, to=to):
+                there = self.forward(frm, to, n)
+                back = self.forward(to, frm, n)
+                self.assertEqual(there + back, n)
+
+    def test_going_forward_past_the_origin_is_the_long_way(self):
+        """EcoRI at 2247 to BamHI at 2016 on a 5,500 bp circle is 5,269
+        bases forward, not 231: forward means forward."""
+        self.assertEqual(self.forward(2246, 2015, 5500), 5269)
+        self.assertEqual(self.forward(2015, 2246, 5500), 231)
+
+    def test_the_js_does_the_same_thing(self):
+        body = body_of("spanForward")
+        self.assertIn("((to - from) % n + n) % n", body)
+
+
+class TestTheGestures(unittest.TestCase):
+
+    def test_a_cut_site_can_be_clicked_on_the_map(self):
+        """It could not before: only features answered to a click, so
+        a map could tell you where EcoRI cuts and not how far that was
+        from anything."""
+        body = body_of("wireMapFeatures")
+        self.assertIn(".site-label", body)
+
+    def test_shift_measures_from_what_is_already_picked(self):
+        body = body_of("wireMapFeatures")
+        self.assertIn("event.shiftKey", body)
+        self.assertIn("extend: event.shiftKey", body)
+
+    def test_the_sequence_view_takes_the_same_two_gestures(self):
+        """One gesture that works on the map and not in the sequence
+        is a gesture nobody trusts."""
+        body = body_of("wireSequenceAnnotations")
+        self.assertIn("seq-site", body)
+        self.assertIn("extend: event.shiftKey", body)
+
+    def test_a_dragged_span_drops_the_names(self):
+        """It was dragged, not picked, so there is no "EcoRI to BamHI"
+        behind it; the old names left up would caption the new span."""
+        body = body_of("setSelection")
+        self.assertIn("state.measure = null", body)
+
+    def test_escape_and_clear_both_let_go(self):
+        self.assertIn("clearMeasure", body_of("wireMeasureBar"))
+        self.assertIn("measure-clear", body_of("wireMeasureBar"))
+
+    def test_the_far_end_is_marked_again_after_a_redraw(self):
+        """The map is replaced wholesale on every redraw, so the ring
+        on the second thing goes with it."""
+        self.assertIn("markMeasured();", body_of("renderView"))
+
+
+class TestWhatTheBarSays(unittest.TestCase):
+
+    def test_a_circle_is_told_about_both_ways_round(self):
+        """There are two answers and only one is on screen. Saying the
+        other costs a clause and saves a cloning."""
+        body = body_of("renderMeasureBar")
+        self.assertIn("the other way round", body)
+        self.assertIn("state.record.circular", body)
+
+    def test_a_lone_cut_site_says_what_to_do_next(self):
+        """One cut has no length. Left saying "0 bp" it reads as a
+        measurement that failed."""
+        body = body_of("renderMeasureBar")
+        self.assertIn("cuts at", body)
+        self.assertIn("Shift-click another", body)
+
+    def test_it_hides_itself_when_nothing_is_selected(self):
+        body = body_of("renderMeasureBar")
+        self.assertIn("bar.hidden = true", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

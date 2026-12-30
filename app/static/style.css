@@ -1068,6 +1068,49 @@ details.section > summary:focus-visible {
 .sc-sub { color: var(--muted); font-size: 12px; }
 .sc-sub code { font-size: 11px; }
 
+/* ── how big what you picked is ──────────────────────────────────
+ *
+ * A status bar along the foot of the canvas, under the map and under
+ * the sequence alike, because the question is the same in both and an
+ * answer that moves is an answer you hunt for. It never pushes the
+ * view about: it is the last row of the column and the view above it
+ * scrolls.
+ */
+.measure {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.measure-what { color: var(--muted); }
+.measure-what b { color: var(--text); font-weight: 600; }
+.measure-size {
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.measure-extra { color: var(--muted); font-size: 12px; }
+.measure-spacer { flex: 1 1 auto; }
+.measure-tip { color: var(--muted); font-size: 11.5px; }
+/* The second end of a measurement, once there is one. Marked so the
+   pair reads as one span and not as two things that happen to be
+   lit at the same time. */
+.map-holder .measured,
+.sequence-holder .measured {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.map-holder text.measured {
+  outline: none;
+  fill: var(--accent);
+  font-weight: 700;
+}
+
 /* ── which enzymes the list offers ───────────────────────────────
  *
  * Above the chips, because it decides what there is to tick and they

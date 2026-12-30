@@ -19,6 +19,11 @@ const state = {
   counts: {},           // enzyme name -> number of sites in this record
   view: 'circular',
   selectedFeature: null,
+  /* What the selection is OF, when it came from clicking something:
+     {from, to} where each is {at, name, kind}. A span dragged out in
+     the sequence has neither, which is why they are kept apart from
+     the selection itself rather than guessed back out of it. */
+  measure: null,
   panels: { left: true, right: true },
   rotation: 0,          // degrees; a property of the view, not the molecule
   zoom: 1,              // magnification of the circular map
@@ -968,7 +973,13 @@ function setSelection(start, end, { fromFeature = false } = {}) {
     ? { start: clamp(start), end: clamp(end) }
     : { start: clamp(Math.min(start, end)), end: clamp(Math.max(start, end)) };
   state.selection = sel;
-  if (!fromFeature) state.selectedFeature = null;
+  if (!fromFeature) {
+    state.selectedFeature = null;
+    // Dragged out, not picked: there is no "EcoRI to BamHI" behind it,
+    // and leaving the old names up would caption the new span wrongly.
+    state.measure = null;
+    markMeasured();
+  }
   renderSelection();
   pushSelectionToForms();
 }
@@ -1011,6 +1022,163 @@ function renderSelectionReadout() {
     + `${bp(length)} bp${wraps}`;
 }
 
+/* ── how many bases is that? ──────────────────────────────────────
+ *
+ * The map answers "where" by drawing. It cannot answer "how many
+ * bases" by drawing, and counting them off the ruler by eye is how
+ * people arrive at a primer in the wrong place. So: pick a thing and
+ * the bar says how big it is; shift-pick a second and it says how far
+ * apart they are.
+ *
+ * The two ends are remembered as well as the span, because the span
+ * alone cannot say "EcoRI to BamHI" -- and that, not a pair of
+ * numbers, is what the question was.
+ */
+
+/** Where a clicked thing sits, and what to call it. */
+function measurePoint(el) {
+  if (!el || !state.record) return null;
+  if (el.dataset.feature !== undefined && el.dataset.feature !== '') {
+    const index = Number(el.dataset.feature);
+    const f = state.record.features[index];
+    if (!f) return null;
+    return { at: f.start, to: f.end, kind: 'feature', index,
+             name: f.label || f.type };
+  }
+  if (el.dataset.site !== undefined && el.dataset.site !== '') {
+    /* data-site is the bond the enzyme cuts, counted as the number of
+       bases before it -- so the cut sits between base `at` and base
+       `at + 1`, and the map draws `at + 1` beside the tick. Reading it
+       as a base number would put every measurement one base short. */
+    const at = Number(el.dataset.site);
+    if (!Number.isFinite(at)) return null;
+    return { at, to: at, kind: 'site', name: el.dataset.enzyme || 'cut' };
+  }
+  return null;
+}
+
+/** Bases going forward from `from` to `to`, the long way round if need be. */
+function spanForward(from, to) {
+  const n = state.record ? state.record.length : 0;
+  if (!n) return 0;
+  return ((to - from) % n + n) % n;
+}
+
+/* Pick one thing, or measure from the one already picked to this one.
+   Returns false if there was nothing to pick, so the caller can leave
+   the selection alone rather than clearing it on a stray click. */
+function measureTo(el, { extend = false } = {}) {
+  const point = measurePoint(el);
+  if (!point) return false;
+  const anchor = extend && state.measure ? state.measure.from : null;
+
+  if (!anchor) {
+    state.measure = { from: point, to: null };
+    setSelection(point.at, point.to, { fromFeature: true });
+    state.selectedFeature = point.kind === 'feature' ? point.index : null;
+  } else {
+    // Forward from the first to the end of the second, which for two
+    // cut sites is the distance between them and for two features is
+    // the stretch the pair brackets.
+    state.measure = { from: anchor, to: point };
+    setSelection(anchor.at, point.to, { fromFeature: true });
+    state.selectedFeature = null;
+  }
+  highlightSelection();
+  markSelectedFeature();
+  markMeasured();
+  syncMenuState();
+  renderSelection();
+  return true;
+}
+
+function clearMeasure() {
+  state.measure = null;
+  state.selectedFeature = null;
+  clearSelection();
+  highlightSelection();
+  markSelectedFeature();
+  markMeasured();
+  syncMenuState();
+}
+
+/** Ring the far end of a measurement, so the pair reads as one span. */
+function markMeasured() {
+  const far = state.measure && state.measure.to;
+  for (const el of document.querySelectorAll('.measured')) {
+    el.classList.remove('measured');
+  }
+  if (!far) return;
+  const pick = far.kind === 'feature'
+    ? `[data-feature="${CSS.escape(String(far.index))}"]`
+    : `[data-site="${CSS.escape(String(far.at))}"]`;
+  for (const el of document.querySelectorAll(
+    `#map-holder ${pick}, #sequence-holder ${pick}`)) {
+    el.classList.add('measured');
+  }
+}
+
+function measureName(point) {
+  if (!point) return '';
+  return point.kind === 'site'
+    ? `${point.name} (${bp(point.at + 1)})`
+    : `${point.name} (${bp(point.at + 1)}–${bp(point.to)})`;
+}
+
+function renderMeasureBar() {
+  const bar = $('measure');
+  if (!bar) return;
+  const sel = state.selection;
+  if (!state.record || !sel) { bar.hidden = true; return; }
+  bar.hidden = false;
+
+  const m = state.measure;
+  const n = state.record.length;
+  const length = selectionLength();
+  const what = $('measure-what');
+  const size = $('measure-size');
+  const extra = $('measure-extra');
+  const tip = $('measure-tip');
+  extra.textContent = '';
+  tip.textContent = '';
+
+  if (m && m.to) {
+    what.innerHTML = `<b>${escapeHtml(measureName(m.from))}</b> → `
+      + `<b>${escapeHtml(measureName(m.to))}</b>`;
+    size.textContent = `${bp(length)} bp`;
+    // On a circle there are two answers and only one of them is on
+    // screen. Saying the other costs a clause and saves a cloning.
+    if (state.record.circular && length) {
+      extra.textContent = `· ${bp(n - length)} bp the other way round`;
+    }
+    return;
+  }
+
+  if (m && m.from) {
+    const one = m.from;
+    what.innerHTML = `<b>${escapeHtml(one.name)}</b>`;
+    if (one.kind === 'site') {
+      size.textContent = `cuts at ${bp(one.at + 1)}`;
+      tip.textContent = 'Shift-click another to measure between them.';
+    } else {
+      size.textContent = `${bp(length)} bp`;
+      extra.textContent = `· ${bp(one.at + 1)}–${bp(one.to)}`;
+      tip.textContent = 'Shift-click another to measure across both.';
+    }
+    return;
+  }
+
+  // Dragged out in the sequence view: no names, only the span.
+  what.textContent = length ? 'Selected' : 'Cursor';
+  size.textContent = length
+    ? `${bp(length)} bp`
+    : `before base ${bp(sel.start + 1)}`;
+  if (length) {
+    extra.textContent = `· ${bp(sel.start + 1)}–${bp(sel.end)}`
+      + (sel.start > sel.end ? ' · crosses the origin' : '');
+  }
+}
+
 /* Repaint the highlight without re-fetching or rebuilding the lines: a
  * drag fires this on every pointer move.
  *
@@ -1026,6 +1194,7 @@ let redrawingMap = false;
 
 function renderSelection() {
   renderSelectionReadout();
+  renderMeasureBar();
   const holder = $('sequence-holder');
   if (holder.hidden) {
     // The map is showing, and the selection is drawn into the SVG by the
@@ -1176,7 +1345,7 @@ function onSequenceKey(event) {
   if (event.key === 'Escape') {
     event.preventDefault();
     flushTyping();
-    clearSelection();
+    clearMeasure();
     return;
   }
   if (!sel) return;
@@ -1344,6 +1513,7 @@ async function renderView() {
   }
   mapMetrics();            // remember this map's geometry for the unroll
   highlightSelection();
+  markMeasured();          // the SVG is new, so the far end lost its ring
 }
 
 /* Click a feature on the map to select it, double-click for its details.
@@ -1355,19 +1525,28 @@ async function renderView() {
 function wireMapFeatures() {
   const holder = $('map-holder');
   let armed = null;                 // index of the feature pressed on
+  let aimed = null;                 // the element itself, feature or site
   let pressed = { x: 0, y: 0 };
   holder.addEventListener('mousedown', (event) => {
     pressed = { x: event.clientX, y: event.clientY };
     // Both the drawn arrow and the name that labels it answer to the same
     // feature: aiming at a 20 bp sliver is hard, and its name is a much
-    // bigger target.
-    const part = event.target.closest('.feature, .feature-label');
+    // bigger target. A cut site is only ever its name: the tick itself
+    // is a hairline nobody can hit.
+    const part = event.target.closest('.feature, .feature-label, .site-label');
     const index = part ? Number(part.dataset.feature) : -1;
     armed = Number.isInteger(index) && index >= 0 ? index : null;
+    aimed = part;
   }, true);
   holder.addEventListener('click', (event) => {
     // The second click of a pair must not undo the selection the first made.
-    if (armed !== null && event.detail < 2) selectFeature(armed);
+    if (event.detail >= 2) return;
+    // Shift measures from what is already picked; a plain click on a
+    // cut site picks it, which a map could not say before.
+    if (aimed && (event.shiftKey || aimed.classList.contains('site-label'))) {
+      if (measureTo(aimed, { extend: event.shiftKey })) return;
+    }
+    if (armed !== null) selectFeature(armed);
   });
   // The second release rather than dblclick: when the redraw lands while
   // the button is down the browser sends no dblclick at all, so a quick
@@ -1381,6 +1560,23 @@ function wireMapFeatures() {
 }
 
 wireMapFeatures();
+
+function wireMeasureBar() {
+  const clear = $('measure-clear');
+  if (clear) clear.addEventListener('click', clearMeasure);
+  // Escape anywhere, not only in the sequence view: the bar is under
+  // the map too, and a key that works in one view and not the other
+  // is a key nobody trusts.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !state.selection) return;
+    if (!$('workspace').hidden) return;          // a window is in front
+    const where = document.activeElement;
+    if (where && where.closest('input, textarea, select, dialog')) return;
+    clearMeasure();
+  });
+}
+
+wireMeasureBar();
 
 /* Numbered, grouped sequence lines -- one implementation, used by the
  * Sequence tab and by the feature dialog, so the two cannot drift. Residues
@@ -1598,8 +1794,13 @@ function annotateSequence(holder, record, sites) {
  * double-click a feature or an enzyme for its details. */
 function wireSequenceAnnotations(holder) {
   holder.addEventListener('click', (event) => {
+    if (event.detail >= 2) return;
     const part = event.target.closest('.seq-feat');
-    if (part && event.detail < 2) selectFeature(Number(part.dataset.feature));
+    const site = event.target.closest('.seq-site');
+    if (site || (part && event.shiftKey)) {
+      if (measureTo(site || part, { extend: event.shiftKey })) return;
+    }
+    if (part) selectFeature(Number(part.dataset.feature));
   });
   holder.addEventListener('dblclick', (event) => {
     const part = event.target.closest('.seq-feat');
@@ -1834,6 +2035,13 @@ function featureColors() {
 
 function selectFeature(index) {
   const chosen = (index === state.selectedFeature) ? null : index;
+  // Picking one thing ends whatever was being measured. A measurement
+  // left standing beside a selection that is no longer its own would
+  // be a number about something else.
+  state.measure = chosen === null ? null
+    : { from: measurePoint({ dataset: { feature: String(chosen) } }),
+        to: null };
+  markMeasured();
   if (chosen === null) {
     state.selectedFeature = null;
     clearSelection();
