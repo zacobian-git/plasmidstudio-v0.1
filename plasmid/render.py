@@ -131,6 +131,16 @@ class MapStyle:
     margin: float = 16.0
     #: Row pitch for outside labels: a line of text and a hair of air.
     min_label_gap: float = 15.5
+    #: How far out a label's tip must be, as a share of the map's own
+    #: radius, before it joins its side's column rather than sitting
+    #: over the top or bottom of the map.  Measured against the circle
+    #: rather than the outline the labels sit on, because the question
+    #: is whether the name is beside the drawing or above it, and the
+    #: outline grows when the labels are crowded.  One half is sin 30
+    #: degrees: the band within thirty degrees of twelve and of six
+    #: o'clock goes above and below, and the other two thirds of the
+    #: circle goes into the columns.
+    pole_fraction: float = 0.5
     #: A feature gets its name set along its own arc only if the arc is this
     #: much longer than the text; otherwise the name goes in the label rows.
     inline_label_min_fraction: float = 0.03
@@ -293,6 +303,10 @@ class _Label:
     width: float = 0.0
     x: float = 0.0          # where the text is anchored
     y: float = 0.0
+    #: True for a label over the top or bottom of the map rather than
+    #: in one of the side columns: it keeps the x its own leader
+    #: reached instead of being squared up with the rest.
+    polar: bool = False
     tip_x: float = 0.0      # where the leader meets the label
     tip_y: float = 0.0
     x0: float = 0.0         # text box
@@ -861,9 +875,6 @@ class CircularMap:
             swing = math.atan2(out, -y)
             lab.angle = swing if side > 0 else TAU - swing
             lab.x = lab.tip_x + side * (st.label_shoulder + st.label_pad)
-            half = st.label_font_size * 0.62
-            lab.y0, lab.y1 = y - half, y + half
-            lab.x0, lab.x1 = sorted((lab.x, lab.x + side * lab.width))
 
             sx, sy = self.point(lab.pos, self.stub_radius)
             dx, dy = lab.tip_x - sx, lab.tip_y - sy
@@ -874,6 +885,35 @@ class CircularMap:
             clear = (clear and nearest >= self.outer_radius
                      and not (previous and _cross(previous, run)))
             previous = run
+
+        # One column per side.  Each label's own tip sits where the
+        # outline put it, so left to themselves the names start at a
+        # different x each and the column's inner edge comes out
+        # ragged -- the thing that makes a figure look computed rather
+        # than drawn.  Squaring them off costs only a longer horizontal
+        # run on the leader, which already ends with one.
+        #
+        # Except at the poles.  A label near twelve or six o'clock has
+        # its tip near the middle, because that is where the outline
+        # is narrowest.  Pushed out to the column it trails a long
+        # horizontal line past the whole drawing to reach text that
+        # is nowhere near the thing it names.  Those are centred above
+        # or below the map, over their own feature, which is both
+        # shorter and where a reader looks for them.
+        if seq:
+            edge = max(lab.x * side for lab in seq)
+            half = st.label_font_size * 0.62
+            for lab in seq:
+                if abs(lab.tip_x) >= self.outer_radius * st.pole_fraction:
+                    lab.x = side * edge
+                else:
+                    # Over the pole, and still anchored to its side, so
+                    # two neighbours there lean away from each other.
+                    # Centring them on their own tips put both over the
+                    # middle and printed one on top of the other.
+                    lab.polar = True
+                lab.y0, lab.y1 = lab.y - half, lab.y + half
+                lab.x0, lab.x1 = sorted((lab.x, lab.x + side * lab.width))
         return clear
 
     def _place_labels(self, labels: list[_Label]) -> list[_Label]:
