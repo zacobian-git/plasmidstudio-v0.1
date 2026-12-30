@@ -93,11 +93,13 @@ class TestTheMenuBar(unittest.TestCase):
                 if ident:
                     self.assertIn(f"'{ident.group(1)}'", js)
 
-    def test_the_two_primer_entries_open_the_window_that_exists(self):
+    def test_each_primer_entry_opens_the_thing_that_exists(self):
         """Not a second copy of it: two implementations of one
-        question is how the two come to disagree."""
+        question is how the two come to disagree. PCR has a window of
+        its own; Mutagenesis is still a tab of Primer design."""
         js = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("['open-pcr', 'pcr'], ['open-mut', 'mutagenesis']", js)
+        self.assertIn("pcr: { pane: 'ws-pcr'", js)
+        self.assertIn("pdShow('mutagenesis')", js)
         self.assertIn("openWorkspace('pd')", js)
 
     def test_a_gathered_pane_is_not_also_an_action_entry(self):

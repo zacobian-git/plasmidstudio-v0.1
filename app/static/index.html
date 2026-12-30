@@ -441,17 +441,6 @@
         <div id="oligo-results"><p class="muted">Nothing pasted yet.</p></div>
       </section>
 
-      <section class="tool-pane" data-tool="pcr" hidden>
-        <div class="tool-form stacked">
-          <input id="pcr-forward" class="edit-bases" spellcheck="false"
-                 placeholder="forward primer, 5'&rarr;3'">
-          <input id="pcr-reverse" class="edit-bases" spellcheck="false"
-                 placeholder="reverse primer, 5'&rarr;3'">
-          <button id="btn-pcr" class="btn ghost small" disabled>Predict</button>
-        </div>
-        <div id="pcr-results"><p class="muted">No primers entered.</p></div>
-      </section>
-
       <section class="tool-pane" data-tool="mutagenesis" hidden>
         <div class="tool-form">
           <select id="mut-kind" aria-label="Kind of change">
@@ -984,11 +973,28 @@ reports, for each, the length, Tm, GC, 3' clamp, self-dimer and hairpin
 scores, and anywhere else on the molecule the pair could prime.
 <strong>Add to map</strong> puts a pair on the molecule as two
 <code>primer_bind</code> features.</p>
-<p><strong>Action → PCR product</strong> takes two oligos and predicts
-every product they can make on the open molecule, not only the one you
-meant — more than one band is the thing worth knowing.
-Its <strong>Mutagenesis</strong> tab designs the oligos for one change and
-shows the plasmid they are meant to produce.</p>
+<p>Its <strong>Mutagenesis</strong> tab designs the oligos for one change
+and shows the plasmid they are meant to produce.</p>
+<h3>Checking a pair</h3>
+<p><strong>Action → PCR</strong> opens a window of its own. Paste both
+oligos as you ordered them, 5'→3' — the reverse one is not reverse
+complemented here. It reports every product the pair can make on the
+template, not only the one you meant: more than one band is the thing
+worth knowing, and each one is listed so you can look at it.</p>
+<p>The <strong>amplicon</strong> bar shows the product with its 5' tails
+in blue at either end. A tail is in the product but not on the plasmid,
+which is why it is drawn apart. Features that fall inside come along and
+are named underneath; any the primers cut through are called out, because
+half a gene in an amplicon is invisible on a gel.</p>
+<p><strong>How the primers sit</strong> draws each oligo against the
+template, base over base. Both rows read 5'→3' along the oligo, so the
+3' end is on the right for the reverse primer too — it is boxed, because
+that is where the polymerase starts. A mismatch four bases from the 3'
+end kills the reaction; the same mismatch four bases from the 5' end does
+nothing at all, and no count of mismatches can tell you which you have.
+The melting temperature quoted is of the annealed part only: a tail does
+not pair in the first cycles, and including it is the usual reason a
+cloning PCR designed on paper fails on the block.</p>
       </section>
       <section class="help-topic" id="help-edit">
         <h2>Editing the sequence</h2>
@@ -1171,6 +1177,77 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
     </aside>
   </div>
 
+  <!-- PCR.
+
+     Three questions, asked together because each one changes the
+     answer to the others: what comes out of the tube, how many bands
+     it will be, and whether each primer sits where you think it
+     does. The old version answered the first in a list of lengths in
+     a side pane, which is the one of the three you can guess.
+
+     The annealing diagram is the part that could not fit anywhere
+     else. A mismatch four bases from the 3' end kills a PCR and a
+     mismatch four bases from the 5' end does nothing at all, and no
+     count of mismatches can tell you which you have. -->
+  <div id="ws-pcr" class="ws-body" hidden>
+    <div class="ws-controls">
+      <label class="ws-field">
+        <span>Template</span>
+        <select id="pcr-molecule"></select>
+      </label>
+
+      <!-- Boxes rather than lines: a cloning primer with a tail runs
+           past 50 bases, and a single-line field scrolls the 5' end
+           out of sight -- which is exactly where the tail is. -->
+      <div class="ws-field">
+        <span id="pcr-fwd-label">Forward primer</span>
+        <textarea id="pcr-fwd" class="oligo-input" rows="2" spellcheck="false"
+                  autocomplete="off" aria-labelledby="pcr-fwd-label"
+                  placeholder="5'&rarr;3'"></textarea>
+        <p id="pcr-fwd-strip" class="oligo-strip"></p>
+      </div>
+
+      <div class="ws-field">
+        <span id="pcr-rev-label">Reverse primer</span>
+        <textarea id="pcr-rev" class="oligo-input" rows="2" spellcheck="false"
+                  autocomplete="off" aria-labelledby="pcr-rev-label"
+                  placeholder="5'&rarr;3', as ordered"></textarea>
+        <p id="pcr-rev-strip" class="oligo-strip"></p>
+      </div>
+
+      <div class="ws-row">
+        <button id="pcr-swap" class="btn ghost small" type="button"
+                title="Exchange the two oligos">Swap</button>
+        <button id="pcr-clear" class="btn ghost small" type="button"
+                >Clear</button>
+      </div>
+
+      <p id="pcr-hint" class="hint muted">Paste both primers as you
+        ordered them, 5'&rarr;3'. The reverse one is not reverse
+        complemented here &mdash; it is typed the way it arrives.</p>
+    </div>
+
+    <div class="ws-main">
+      <section class="ws-panel">
+        <h2>Amplicon</h2>
+        <div id="pcr-verdict" class="pcr-verdict" hidden></div>
+        <div id="pcr-ribbon"></div>
+      </section>
+
+      <section class="ws-panel">
+        <h2>How the primers sit</h2>
+        <div id="pcr-anneal"></div>
+      </section>
+    </div>
+
+    <aside class="ws-side">
+      <section class="ws-panel">
+        <h2>Products</h2>
+        <div id="pcr-products"></div>
+      </section>
+    </aside>
+  </div>
+
   <!-- Restriction cloning.
 
      Three steps, because the experiment has three: cut the vector,
@@ -1192,10 +1269,6 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       <button type="button" role="tab" data-pd="inspect" aria-selected="false">
         <b>Inspect an oligo</b>
         <span>One primer you already have</span>
-      </button>
-      <button type="button" role="tab" data-pd="pcr" aria-selected="false">
-        <b>Check a pair</b>
-        <span>Every product it can make</span>
       </button>
       <button type="button" role="tab" data-pd="mutagenesis"
               aria-selected="false">

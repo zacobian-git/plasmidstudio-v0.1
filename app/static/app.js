@@ -594,7 +594,6 @@ function enterTab(record, fallback = {}) {
   renderEditWarnings();
   // Results of tools that adoptRecord does not clear itself, because an
   // edit to the same molecule leaves them standing.
-  $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
   $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
   markView();
   adoptRecord(record);
@@ -3221,7 +3220,6 @@ function syncMenuState() {
     'mi-set-origin': open && state.record.circular,
     'mi-flip': open, 'mi-undo': state.canUndo,
     'btn-traces': open, 'btn-close': open, 'btn-close-all': open,
-    'btn-pcr': open,
     'btn-goldengate': open, 'btn-gibson': open,
     'btn-annotate': open, 'btn-design': open,
     'mi-copy-seq': open, 'mi-copy-rc': open,
@@ -3398,7 +3396,6 @@ function showNothingOpen() {
   showStart();
   $('summary').innerHTML = '';
   $('feature-list').innerHTML = '';
-  $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
   $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
   $('primer-results').innerHTML = '';
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
@@ -4759,68 +4756,350 @@ async function openPasted() {
 
 /* ── PCR ────────────────────────────────────────────────────────── */
 
-async function runPcr() {
-  const forward = $('pcr-forward').value.trim();
-  const reverse = $('pcr-reverse').value.trim();
-  const box = $('pcr-results');
-  if (!forward || !reverse) {
-    box.innerHTML = '<p class="muted">Enter both primers.</p>';
-    return;
-  }
-  box.innerHTML = '<p class="muted">Predicting…</p>';
-  try {
-    const data = await getJSON(
-      `/api/pcr?forward=${encodeURIComponent(forward)}`
-      + `&reverse=${encodeURIComponent(reverse)}`
-      + `&${conditionsQuery()}`);
-    renderPcr(data);
-  } catch (err) {
-    box.innerHTML = '';
-    box.append(warnBlock(err.message));
-  }
-}
-
-function renderPcr(data) {
-  const box = $('pcr-results');
-  box.innerHTML = '';
-  const products = data.products || [];
-  if (!products.length) {
-    box.innerHTML =
-      '<p class="muted">No product. Neither primer pair binds in an '
-      + 'orientation that would amplify anything on this molecule.</p>';
-    return;
-  }
-  // More than one band is the thing worth knowing, so say it first.
-  if (products.length > 1) {
-    box.append(warnBlock(
-      `${products.length} products. A PCR that makes more than one band `
-      + `gives a smear or the wrong insert, whichever you were less `
-      + `expecting.`));
-  }
-  const ul = document.createElement('ul');
-  ul.className = 'result-list';
-  products.forEach((p, i) => {
-    const li = document.createElement('li');
-    const head = document.createElement('div');
-    head.className = 'rl-head';
-    head.textContent = `${bp(p.length)} bp`;
-    const meta = document.createElement('div');
-    meta.className = 'rl-meta muted';
-    meta.textContent =
-      `${bp(p.display_start ?? p.start + 1)}…${bp(p.display_end ?? p.end)}`
-      + (i === 0 ? ' · largest' : '');
-    li.append(head, meta);
-    ul.append(li);
-  });
-  box.append(ul);
-}
-
 function warnBlock(text) {
   const div = document.createElement('div');
   div.className = 'warn';
   div.textContent = text;
   div.hidden = !text;
   return div;
+}
+
+/* ── PCR ──────────────────────────────────────────────────────────
+
+   Three answers, side by side, because each one changes how you read
+   the others: what comes out of the tube, how many bands that is, and
+   whether each primer sits where you think it does.
+
+   The last of those is the one no number can give you. A mismatch
+   four bases from the 3' end kills the reaction; the same mismatch
+   four bases from the 5' end does nothing at all. "2 mismatches"
+   cannot tell those apart, so the window draws the oligo against the
+   template instead and lets you look. */
+
+const PCR_WAIT = 350;        // ms of quiet before asking the server
+const PCR_CLAMP = 5;         // 3' bases marked as the end that primes
+
+let pcrTimer = null;
+let pcrData = null;
+let pcrShown = 0;            // which product the diagram is drawing
+
+function pcrKey() {
+  return $('pcr-molecule') ? $('pcr-molecule').value : '';
+}
+
+/* Digits as well as whitespace: sequences are pasted out of papers
+   and order confirmations with their positions down the margin, and
+   the numbers are not bases. */
+function pcrOligo(id) {
+  const el = $(id);
+  return el ? el.value.replace(/[\s\d]/g, '').toUpperCase() : '';
+}
+
+function pcrAsk() {
+  clearTimeout(pcrTimer);
+  pcrTimer = setTimeout(pcrRun, PCR_WAIT);
+}
+
+async function pcrStrip(which) {
+  const box = $(`pcr-${which}-strip`);
+  if (!box) return;
+  const seq = pcrOligo(`pcr-${which}`);
+  box.className = 'oligo-strip';
+  if (!seq) { box.textContent = ''; return; }
+  const key = pcrKey();
+  try {
+    const d = await getJSON(
+      `/api/primers/inspect?seq=${encodeURIComponent(seq)}`
+      + (key ? `&key=${encodeURIComponent(key)}` : '')
+      + `&${conditionsQuery()}`);
+    if (!d.ok) {
+      box.classList.add('bad');
+      box.textContent = d.why;
+      return;
+    }
+    /* No melting temperature here on purpose. Which part of an oligo
+       anneals is not known until it has been laid against a
+       template, and a tailed cloning primer's full-length Tm is the
+       number that gets a PCR designed at the wrong temperature. The
+       annealing diagram quotes the one that means something. */
+    const bits = [`${seq.length} nt`, `${Math.round(d.gc * 100)}% GC`];
+    if (d.hairpin >= 4) bits.push(`hairpin ${d.hairpin}`);
+    if (d.self_dimer >= 5) bits.push(`self-dimer ${d.self_dimer}`);
+    box.textContent = bits.join(' · ');
+  } catch (err) {
+    box.classList.add('bad');
+    box.textContent = err.message;
+  }
+}
+
+async function pcrRun() {
+  const forward = pcrOligo('pcr-fwd');
+  const reverse = pcrOligo('pcr-rev');
+  pcrStrip('fwd');
+  pcrStrip('rev');
+
+  const molecule = $('pcr-molecule') && $('pcr-molecule').selectedOptions[0];
+  $('ws-sub').textContent = molecule ? molecule.textContent : '';
+
+  if (!forward || !reverse) {
+    pcrData = null;
+    pcrIdle(!forward && !reverse
+      ? 'Paste a forward and a reverse primer.'
+      : 'One primer so far. A PCR needs both.');
+    return;
+  }
+
+  const key = pcrKey();
+  try {
+    pcrData = await getJSON(
+      `/api/pcr?forward=${encodeURIComponent(forward)}`
+      + `&reverse=${encodeURIComponent(reverse)}`
+      + (key ? `&key=${encodeURIComponent(key)}` : '')
+      + `&${conditionsQuery()}`);
+  } catch (err) {
+    /* A primer that binds in a thousand places refuses rather than
+       returning a shortened list, and the refusal is the answer. */
+    pcrData = null;
+    pcrIdle('');
+    pcrSay('bad', err.message);
+    return;
+  }
+  pcrShown = 0;
+  renderPcr();
+}
+
+function pcrIdle(message) {
+  for (const id of ['pcr-ribbon', 'pcr-anneal', 'pcr-products']) {
+    const box = $(id);
+    if (!box) continue;
+    box.innerHTML = '';
+    if (!message) continue;
+    const p = document.createElement('p');
+    p.className = 'muted small';
+    p.textContent = message;
+    box.append(p);
+  }
+  const verdict = $('pcr-verdict');
+  if (verdict) { verdict.hidden = true; verdict.textContent = ''; }
+}
+
+function pcrSay(tone, text) {
+  const box = $('pcr-verdict');
+  if (!box) return;
+  box.className = `pcr-verdict ${tone}`;
+  box.textContent = text;
+  box.hidden = !text;
+}
+
+function renderPcr() {
+  if (!pcrData) return;
+  const products = pcrData.products || [];
+  if (!products.length) {
+    pcrIdle('');
+    pcrSay('bad', 'No product. Neither primer pairs with the other in '
+      + 'an orientation that would amplify anything on this molecule.');
+    return;
+  }
+  const shown = products[Math.min(pcrShown, products.length - 1)];
+  const slips = shown.forward.mismatches + shown.reverse.mismatches;
+
+  if (products.length > 1) {
+    pcrSay('bad', `${products.length} products. More than one band is a `
+      + `smear or the wrong insert, whichever you were less expecting.`);
+  } else if (slips) {
+    pcrSay('warn', `One product, ${bp(shown.length)} bp — but the primers `
+      + `sit over ${slips} mismatch${slips === 1 ? '' : 'es'}.`);
+  } else {
+    pcrSay('ok', `One product, ${bp(shown.length)} bp.`);
+  }
+
+  renderPcrProducts(products);
+  renderPcrRibbon(shown);
+  renderPcrAnneal(shown);
+}
+
+function renderPcrProducts(products) {
+  const box = $('pcr-products');
+  box.innerHTML = '';
+  products.forEach((p, i) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'pcr-product' + (i === pcrShown ? ' is-on' : '');
+    row.setAttribute('aria-pressed', String(i === pcrShown));
+    const head = document.createElement('b');
+    head.textContent = `${bp(p.length)} bp`;
+    const where = document.createElement('span');
+    where.className = 'muted';
+    where.textContent = `${bp(p.display_start)}…${bp(p.end)}`;
+    row.append(head, where);
+    row.addEventListener('click', () => { pcrShown = i; renderPcr(); });
+    box.append(row);
+  });
+}
+
+/* The amplicon as a bar: tails at the ends in their own colour,
+   because they are in the product and not on the plasmid, and the
+   features that came along drawn where they land on the product
+   rather than where they sit on the molecule. */
+function renderPcrRibbon(product) {
+  const box = $('pcr-ribbon');
+  box.innerHTML = '';
+  const total = product.length;
+  const bar = document.createElement('div');
+  bar.className = 'pcr-bar';
+
+  const piece = (cls, from, width, title) => {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.style.left = `${(from / total) * 100}%`;
+    el.style.width = `${(width / total) * 100}%`;
+    if (title) el.title = title;
+    return el;
+  };
+
+  const fwd = product.forward.tail, rev = product.reverse.tail;
+  bar.append(piece('pcr-body', 0, total));
+  if (fwd) bar.append(piece('pcr-tail', 0, fwd,
+    `5' tail on the forward primer, ${fwd} nt — in the product, not on `
+    + `the template`));
+  if (rev) bar.append(piece('pcr-tail', total - rev, rev,
+    `5' tail on the reverse primer, ${rev} nt — in the product, not on `
+    + `the template`));
+  for (const f of product.features) {
+    bar.append(piece('pcr-feat', f.start, f.end - f.start,
+      `${f.label} (${f.type})`));
+  }
+  box.append(bar);
+
+  const caption = document.createElement('p');
+  caption.className = 'pcr-caption muted small';
+  const parts = [`${bp(product.length)} bp`,
+                 `${bp(product.display_start)}…${bp(product.end)} on the template`,
+                 `${Math.round(product.gc * 100)}% GC`];
+  caption.textContent = parts.join(' · ');
+  box.append(caption);
+
+  if (product.features.length) {
+    const carried = document.createElement('p');
+    carried.className = 'muted small';
+    carried.textContent = 'Carries: '
+      + product.features.map(f => f.label).join(', ');
+    box.append(carried);
+  }
+  if (product.broken.length) {
+    /* Half a CDS in an amplicon is the thing you want to be told, and
+       it is invisible on a gel. */
+    box.append(warnBlock(
+      `Cut through: ${product.broken.join(', ')}. The amplicon has part `
+      + `of ${product.broken.length === 1 ? 'it' : 'each'}, not all.`));
+  }
+}
+
+function renderPcrAnneal(product) {
+  const box = $('pcr-anneal');
+  box.innerHTML = '';
+  box.append(annealBlock('Forward', product.forward, product.forward_tm));
+  box.append(annealBlock('Reverse', product.reverse, product.reverse_tm));
+}
+
+function annealBlock(side, binding, tm) {
+  const wrap = document.createElement('div');
+  wrap.className = 'anneal';
+
+  const head = document.createElement('div');
+  head.className = 'anneal-head';
+  const name = document.createElement('b');
+  name.textContent = side;
+  const facts = document.createElement('span');
+  facts.className = 'muted';
+  const bits = [
+    `${bp(binding.display_start)}…${bp(binding.end)} `
+    + `${binding.strand > 0 ? '+' : '−'}`,
+    `${binding.annealed} nt annealed`,
+    `Tm ${tm.toFixed(1)} °C`,
+  ];
+  if (binding.tail) bits.push(`${binding.tail} nt tail`);
+  facts.textContent = bits.join(' · ');
+  head.append(name, facts);
+  wrap.append(head);
+
+  const grid = document.createElement('div');
+  grid.className = 'anneal-grid';
+
+  const pad = '\u00a0'.repeat(binding.tail);
+  const miss = new Set(binding.mismatch_at);
+  const n = binding.primer.length;
+
+  const row = (cls, label, lead, bases, tiesOf) => {
+    const line = document.createElement('div');
+    line.className = `anneal-line ${cls}`;
+    const mark = document.createElement('span');
+    mark.className = 'anneal-end';
+    mark.textContent = label;
+    line.append(mark);
+    if (lead) {
+      const t = document.createElement('span');
+      t.className = cls === 'is-primer' ? 'anneal-tail' : 'anneal-pad';
+      t.textContent = lead;
+      line.append(t);
+    }
+    for (let i = 0; i < n; i += 1) {
+      const el = document.createElement('span');
+      const bad = miss.has(i);
+      el.className = 'anneal-base'
+        + (bad ? ' is-off' : '')
+        + (i >= n - PCR_CLAMP ? ' is-clamp' : '');
+      el.textContent = tiesOf ? (bad ? '\u00a0' : '|') : bases[i];
+      line.append(el);
+    }
+    return line;
+  };
+
+  grid.append(row('is-primer', "5'", binding.tail_seq, binding.primer, false));
+  grid.append(row('is-ties', '\u00a0', pad, binding.primer, true));
+  grid.append(row('is-template', '\u00a0', pad, binding.template, false));
+  wrap.append(grid);
+
+  const foot = document.createElement('p');
+  foot.className = 'anneal-foot muted small';
+  /* The 3' end is on the right for both primers, because both rows
+     read along the oligo. That is the whole reason the reverse one
+     is not shown against the top strand. */
+  const where = `The boxed ${PCR_CLAMP} on the right are the 3' end, `
+    + `where the polymerase starts.`;
+  foot.textContent = binding.mismatch_at.length
+    ? `${binding.mismatch_at.length} mismatch`
+      + `${binding.mismatch_at.length === 1 ? '' : 'es'}, `
+      + `${binding.exact_3prime} exact bases at the 3' end. ${where}`
+    : `Perfect over all ${n}. ${where}`;
+  wrap.append(foot);
+  return wrap;
+}
+
+function wirePcrWindow() {
+  for (const id of ['pcr-fwd', 'pcr-rev']) {
+    const el = $(id);
+    if (el) el.addEventListener('input', pcrAsk);
+  }
+  const molecule = $('pcr-molecule');
+  if (molecule) molecule.addEventListener('change', pcrRun);
+
+  const swap = $('pcr-swap');
+  if (swap) {
+    swap.addEventListener('click', () => {
+      const f = $('pcr-fwd'), r = $('pcr-rev');
+      [f.value, r.value] = [r.value, f.value];
+      pcrRun();
+    });
+  }
+  const clear = $('pcr-clear');
+  if (clear) {
+    clear.addEventListener('click', () => {
+      $('pcr-fwd').value = '';
+      $('pcr-rev').value = '';
+      pcrRun();
+    });
+  }
 }
 
 /* ── Golden Gate and Gibson ─────────────────────────────────────── */
@@ -4899,12 +5178,10 @@ function wireNewUi() {
     if (tools) tools.click();
   });
 
-  $('btn-pcr').addEventListener('click', runPcr);
-  for (const id of ['pcr-forward', 'pcr-reverse']) {
-    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') runPcr(); });
-  }
   $('btn-goldengate').addEventListener('click', () => runAssembly('goldengate'));
   $('btn-gibson').addEventListener('click', () => runAssembly('gibson'));
+
+  wirePcrWindow();
 
   markTool(state.tool);
   if (!state.record) showStart();
@@ -5515,6 +5792,7 @@ function renderDoubleDigest(d, box) {
 
 const WORKSPACES = {
   dd: { pane: 'ws-dd', title: 'Restriction digest' },
+  pcr: { pane: 'ws-pcr', title: 'PCR' },
   rc: { pane: 'ws-rc', title: 'Restriction cloning' },
   pd: { pane: 'ws-primers', title: 'Primer design' },
   tool: { pane: 'ws-tool', title: '' },
@@ -5543,6 +5821,9 @@ async function openWorkspace(which) {
     await rcCut('vector');
     await rcCut('insert');
   }
+  // Likewise: an empty Amplicon heading reads as "no product", which
+  // is an answer, and nothing has been asked yet.
+  if (which === 'pcr') await pcrRun();
 }
 
 function closeWorkspace() {
@@ -5586,12 +5867,6 @@ const PD_PANES = {
     blurb: 'Most primers arrive in an email or an order confirmation '
       + 'rather than being designed fresh. What it is, and where it '
       + 'lands on the molecule you have open.',
-  },
-  pcr: {
-    heading: 'Check a pair against the molecule',
-    blurb: 'Every product this pair can make on the open molecule, not '
-      + 'only the one you meant. A second product is the usual reason '
-      + 'a PCR looks wrong on the gel.',
   },
   mutagenesis: {
     heading: 'Oligos for one change',
@@ -5774,12 +6049,17 @@ function wirePrimerDesign() {
      open. They are the same window at a different tab, not a second
      copy: two implementations of one question is how the two come to
      disagree. */
-  for (const [id, tab] of [['open-pcr', 'pcr'], ['open-mut', 'mutagenesis']]) {
-    const entry = $(id);
-    if (!entry) continue;
-    entry.addEventListener('click', () => {
+  /* PCR has a window of its own: a diagram, a ribbon and a band
+     list do not fit in a tab. Mutagenesis is still one, so its entry
+     opens this window at that tab rather than growing a second copy
+     of it. */
+  const pcr = $('open-pcr');
+  if (pcr) pcr.addEventListener('click', () => openWorkspace('pcr'));
+  const mut = $('open-mut');
+  if (mut) {
+    mut.addEventListener('click', () => {
       openWorkspace('pd');
-      pdShow(tab);
+      pdShow('mutagenesis');
     });
   }
   for (const tab of document.querySelectorAll('#pd-tabs [data-pd]')) {
@@ -5952,6 +6232,7 @@ async function refreshWorkspaceMolecules() {
 
   fill('ws-molecule');
   fill('pd-molecule');
+  fill('pcr-molecule');
   /* Both start at none. They used to start at the first two tabs
      open, which is a cloning nobody asked for: the window came up
      having already decided what goes into what, and the two names

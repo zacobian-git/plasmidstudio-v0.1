@@ -35,19 +35,28 @@ class TestTheToolsMenuHasIt(unittest.TestCase):
         """One window, one way in. Two routes to the same tool is
         the duplication the Tools menu was meant to end."""
         for old in ('data-tool="primers">Primer design',
-                    'data-tool="pcr">PCR product',
                     'data-tool="mutagenesis">Mutagenesis primers'):
             self.assertNotIn(old, HTML)
 
 
 class TestTheThreePartsAreTogether(unittest.TestCase):
+    """Three when this window was built; two now. Checking a pair
+    grew a window of its own -- a diagram, a ribbon and a band list
+    do not fit in a tab -- and leaving the tab behind would have been
+    the duplication this window was made to end."""
 
-    def test_all_three_are_offered(self):
-        for which in ("primers", "pcr", "mutagenesis"):
+    def test_the_remaining_parts_are_offered(self):
+        for which in ("primers", "inspect", "mutagenesis"):
             self.assertIn(f'data-pd="{which}"', HTML)
 
+    def test_checking_a_pair_moved_out_rather_than_being_copied(self):
+        self.assertNotIn('data-pd="pcr"', HTML)
+        self.assertNotIn('data-tool="pcr"', HTML)
+        self.assertIn('id="ws-pcr"', HTML)
+        self.assertIn("pcr: { pane: 'ws-pcr'", JS)
+
     def test_each_says_what_it_answers(self):
-        for blurb in ("Design a pair", "Check a pair", "Mutagenesis"):
+        for blurb in ("Design a pair", "Inspect an oligo", "Mutagenesis"):
             self.assertIn(blurb, HTML)
 
     def test_the_panes_are_moved_rather_than_rebuilt(self):
@@ -56,7 +65,7 @@ class TestTheThreePartsAreTogether(unittest.TestCase):
         self.assertIn("function pdShow(", JS)
         self.assertIn('.tool-pane[data-tool="${which}"]', JS)
         # The originals still exist exactly once each.
-        for which in ("primers", "pcr", "mutagenesis"):
+        for which in ("primers", "inspect", "mutagenesis"):
             self.assertEqual(
                 HTML.count(f'<section class="tool-pane" data-tool="{which}"'),
                 1)
@@ -81,7 +90,7 @@ class TestOnlyMenuItemsSwitchTools(unittest.TestCase):
         self.assertNotIn("querySelectorAll('[data-tool]')", JS)
 
     def test_the_panes_are_sections_so_they_are_not_caught(self):
-        for which in ("primers", "pcr", "mutagenesis"):
+        for which in ("primers", "inspect", "mutagenesis"):
             self.assertIn(f'<section class="tool-pane" data-tool="{which}"',
                           HTML)
 
@@ -122,7 +131,9 @@ class TestTheConditionsPanel(unittest.TestCase):
 
     def test_they_ride_along_on_every_call_that_quotes_a_tm(self):
         self.assertIn("function conditionsQuery(", JS)
-        self.assertEqual(JS.count("conditionsQuery()"), 4)   # 3 calls + 1 def
+        # The PCR window quotes two melting temperatures and screens
+        # each oligo, so it is three more callers than the tab was.
+        self.assertEqual(JS.count("conditionsQuery()"), 5)   # 4 calls + 1 def
 
     def test_the_panel_shows_its_own_arithmetic(self):
         """Magnesium stabilises a duplex far more than sodium, and
@@ -175,7 +186,7 @@ class TestTheWindowDoesNotSayThingsTwice(unittest.TestCase):
 
     def test_the_moved_panes_dropped_their_own(self):
         self.assertNotIn("Predicts every product this pair can make", HTML)
-        self.assertIn("Every product it can make", HTML)   # the tab still says it
+        self.assertIn("One primer you already have", HTML)  # the tab says it
 
     def test_the_main_column_is_a_reading_width(self):
         """Six properties stretched across a wide screen are six

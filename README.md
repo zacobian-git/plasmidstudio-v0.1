@@ -908,13 +908,30 @@ at a time:
 | | |
 |---|---|
 | Restriction digest, Virtual gel | cut sites, fragments, bands |
-| Primer design, PCR product | with the whole-molecule specificity screen |
+| Primer design | with the whole-molecule specificity screen |
 | Mutagenesis primers | back-to-back or overlapping |
 | Golden Gate & Gibson | one-pot and overlap assembly |
 | Open reading frames, Edit sequence, Clone check | |
 
 Eight panels open at once was a column you scrolled past rather than a
 panel you read.
+
+**Action → PCR** is a window rather than a pane, because three
+answers have to be read together. The amplicon bar draws the product
+with its 5' tails apart from its body -- a tail is in the product and
+not on the plasmid -- and names the features that came along, plus any
+the primers cut through. The band list is every product the pair can
+make, not only the one you meant. And the annealing diagram lays each
+oligo against the template, base over base.
+
+That last one is the part no number replaces. A mismatch four bases
+from the 3' end kills a PCR; the same mismatch four bases from the 5'
+end does nothing at all, and "2 mismatches" cannot tell you which you
+have. Both rows read 5'->3' along the oligo, so the 3' end is on the
+right for the reverse primer too, and it is boxed. The melting
+temperature quoted is of the annealed stretch only: a tail does not
+pair in the first cycles, and including it is the usual reason a
+cloning PCR designed on paper fails on the block.
 
 The **Action** menu also names the methods that are not built yet --
 Overlap Extension PCR, Gateway, In-Fusion, NEBuilder HiFi, TA/GC and

@@ -23,7 +23,7 @@ class TestTheSharedShell(unittest.TestCase):
     def test_there_are_tools_to_test(self):
         self.assertGreater(len(TOOLS), 5)
 
-    GATHERED = {"primers", "inspect", "pcr", "mutagenesis"}
+    GATHERED = {"primers", "inspect", "mutagenesis"}
 
     def test_every_tool_has_a_way_in(self):
         """An Action entry of its own, or a tab of the one window

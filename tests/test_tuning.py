@@ -183,7 +183,7 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         import re
 
         tags = re.findall(r'<section class="tool-pane"[^>]*>', self.html)
-        self.assertGreaterEqual(len(tags), 8)
+        self.assertGreaterEqual(len(tags), 7)
         visible = [t for t in tags if "hidden" not in t]
         self.assertEqual(visible, [], f"visible on load: {visible}")
 
@@ -211,9 +211,12 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         says so out loud, so the next tool to be wired up is noticed
         when it is not.
         """
-        for tool in ("pcr", "assembly"):
-            with self.subTest(tool=tool):
-                self.assertIn(f'data-tool="{tool}"', self.html)
+        self.assertIn('data-tool="assembly"', self.html)
+        # PCR outgrew a pane: it is a window of its own now, reached
+        # from the Action menu. Named here so that removing the entry
+        # is noticed rather than read as one less pane.
+        self.assertIn('id="ws-pcr"', self.html)
+        self.assertIn('id="open-pcr"', self.html)
 
     def test_cut_and_ligate_is_gone_rather_than_half_wired(self):
         """It cut with whatever was ticked on the left and listed the

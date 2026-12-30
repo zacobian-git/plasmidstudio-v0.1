@@ -321,6 +321,19 @@ def _window_from(query) -> dict:
     return {"window": (first, span), "width": min(max(width, 300.0), 8000.0)}
 
 
+def _keyed(query) -> Record:
+    """The molecule a request names, or the one the page has open.
+
+    A window with its own picker asks about a molecule that is not
+    necessarily the active one -- the cloning wizard was the first,
+    and the PCR window is the second. Falling back rather than
+    refusing keeps every older caller, which sends no key, working
+    against the active record exactly as before.
+    """
+    key = query.get("key", [""])[0]
+    return SESSION.get(int(key)) if key.isdigit() else SESSION.require()
+
+
 def _dna_source(query) -> str | None:
     """Which provenance the DNA has, for working out methylation.
 
@@ -501,15 +514,18 @@ class Handler(BaseHTTPRequestHandler):
                     int(query.get("limit", ["5"])[0]),
                     api._conditions_from(query),
                 ))
+            # A key on both, because the PCR window carries its own
+            # template picker: the pair you are checking need not be
+            # against the molecule the main window happens to show.
             if route == "/api/primers/inspect":
                 return self._json(api.inspect_primer_json(
-                    SESSION.require(),
+                    _keyed(query),
                     query.get("seq", [""])[0],
                     api._conditions_from(query),
                 ))
             if route == "/api/pcr":
                 return self._json(api.pcr_json(
-                    SESSION.require(),
+                    _keyed(query),
                     query.get("forward", [""])[0],
                     query.get("reverse", [""])[0],
                     api._conditions_from(query),

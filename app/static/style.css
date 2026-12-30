@@ -2616,3 +2616,171 @@ body.in-workspace { overflow: hidden; }
 .oligo-sites td { padding: 6px 10px 6px 0; border-bottom: 1px solid #eef2f5; }
 .oligo-sites .exact td:last-child { color: #1a7f4b; }
 .oligo-sites .loose td:last-child { color: #8a6306; }
+
+/* ── the PCR window ───────────────────────────────────────────────
+ *
+ * Three panels that answer one question between them. The annealing
+ * diagram is the only monospace block in the app that has to line up
+ * across three rows, so everything in it is a fixed-width cell and
+ * nothing in it may wrap.
+ */
+
+.oligo-input {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: .02em;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+.oligo-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.oligo-strip {
+  margin: 0;
+  min-height: 14px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.oligo-strip.bad { color: var(--danger); }
+
+.ws-row { display: flex; gap: 6px; }
+
+/* The one-line answer, before any of the detail. Three states,
+   because there are three: it works, it works with a caveat, it
+   does not. */
+.pcr-verdict {
+  margin-bottom: 10px;
+  padding: 8px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pcr-verdict.ok {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: #c3ddcd;
+}
+.pcr-verdict.warn {
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.pcr-verdict.bad {
+  color: var(--danger);
+  background: #fdeeee;
+  border-color: #e9c0c0;
+}
+
+/* The amplicon as a bar. Tails get their own colour because they are
+   in the product and not on the template, which is the one thing
+   about an amplicon that a length cannot tell you. */
+.pcr-bar {
+  position: relative;
+  height: 26px;
+  margin: 2px 0 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.pcr-bar > div { position: absolute; top: 0; bottom: 0; }
+.pcr-body { background: #cfd6de; }
+.pcr-tail { background: #3b6ea5; }
+.pcr-feat {
+  top: 5px; bottom: 5px;
+  background: var(--accent);
+  opacity: .85;
+  border-radius: 2px;
+}
+.pcr-caption { margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+
+.pcr-product {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 9px;
+  margin-bottom: 4px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.pcr-product:hover { border-color: var(--accent); }
+.pcr-product.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* ── the annealing diagram ────────────────────────────────────────
+ *
+ * Three rows that must agree column for column: the oligo, the ties,
+ * the template. Both rows read 5'->3' along the *oligo*, so the 3'
+ * end is on the right for the reverse primer as well as the forward
+ * one -- which is why the clamp box can be a single rule.
+ */
+.anneal { margin-bottom: 14px; }
+.anneal:last-child { margin-bottom: 0; }
+.anneal-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+.anneal-head .muted { font-size: 11px; font-variant-numeric: tabular-nums; }
+.anneal-grid {
+  overflow-x: auto;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.anneal-line {
+  display: flex;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.anneal-end {
+  width: 2.2ch;
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+}
+.anneal-base, .anneal-pad, .anneal-tail {
+  flex: none;
+  text-align: center;
+  white-space: pre;
+}
+.anneal-base { width: 1ch; }
+/* The 5' addition, drawn in the primer row only and spaced out of the
+   other two. It pairs with nothing, so there is nothing under it --
+   padding it with dashes would read as a run of mismatches. */
+.anneal-tail { color: #3b6ea5; font-weight: 600; }
+.is-ties { color: #9aa3ae; }
+.is-template { color: var(--muted); }
+.anneal-base.is-off { color: var(--danger); font-weight: 700; }
+/* Where the polymerase starts. A mismatch here stops the reaction and
+   the same mismatch at the 5' end does nothing, so the end is marked
+   rather than left to be counted. */
+.anneal-base.is-clamp { background: #e7ecf2; }
+.is-primer .anneal-base.is-clamp { border-top: 1px solid #b9c3cf; }
+.is-template .anneal-base.is-clamp { border-bottom: 1px solid #b9c3cf; }
+.anneal-foot { margin: 5px 0 0; }
