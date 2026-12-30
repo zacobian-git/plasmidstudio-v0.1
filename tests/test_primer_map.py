@@ -176,3 +176,125 @@ class TestOneKeyPerThing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOligosThatAreNotOnTheMolecule(unittest.TestCase):
+    """The PCR window's pair lives in a text box and nowhere else,
+    and it still has to appear on the map -- which is the view people
+    navigate by, and the one that answers "where does this land"
+    without reading a number."""
+
+    def setUp(self):
+        self.rec = Record(DnaSeq(BASES, circular=True, name="p"))
+        self.rec.features.append(Feature(100, 900, 1, "CDS", "gene"))
+        self.pair = [(300, 322, 1, "Mine-F", BASES[300:322]),
+                     (800, 822, -1, "Mine-R", BASES[800:822])]
+
+    def test_they_are_drawn_on_both_shapes(self):
+        for linear in (False, True):
+            with self.subTest(linear=linear):
+                svg = api.map_svg(self.rec, linear=linear, primers=self.pair)
+                self.assertIn("Mine-F", svg)
+                self.assertIn("Mine-R", svg)
+
+    def test_the_molecule_is_not_quietly_annotated(self):
+        """A map is a view. Asking to see something must not add it to
+        the record, or the next export carries primers nobody saved."""
+        before = len(self.rec.features)
+        api.map_svg(self.rec, primers=self.pair)
+        self.assertEqual(len(self.rec.features), before)
+
+    def test_the_amplicon_rides_clear_of_the_features(self):
+        """Not the selection band. That lies on the backbone, where
+        the features are, so an amplicon spanning a gene is a few
+        pixels of edge showing round a block of colour."""
+        svg = api.map_svg(self.rec, primers=self.pair, amplicon=(300, 822))
+        arc = re.search(r'<path class="amplicon"[^>]*d="[^"]*"', svg)
+        self.assertIsNotNone(arc)
+        radius = float(re.search(r'A ([\d.]+) ', arc[0])[1])
+        outer = CircularMap(self.rec).feature_outer_radius
+        self.assertGreater(radius, outer)
+
+    def test_an_amplicon_crossing_the_origin_is_two_bars_on_a_line(self):
+        """This view is the circle unrolled at base 1, and a span that
+        runs off the end and back in is two pieces here, not one."""
+        svg = api.map_svg(self.rec, linear=True, amplicon=(1900, 100))
+        self.assertEqual(len(re.findall(r'class="amplicon"', svg)), 2)
+        # One tick at each real end, not at the edges of the drawing.
+        self.assertEqual(len(re.findall(r'class="amplicon-end"', svg)), 2)
+
+    def test_the_canvas_grows_for_the_bar_rather_than_clipping_it(self):
+        plain = CircularMap(self.rec)
+        plain.render()
+        with_bar = CircularMap(self.rec)
+        with_bar.render(amplicon=(300, 822))
+        self.assertGreater(with_bar.outer_radius, plain.outer_radius)
+
+
+class TestSpellingAnOligoOutOverTheSequence(unittest.TestCase):
+    """Zoomed in far enough to read the bases, the question stops
+    being "where is the primer" and becomes "does it fit here", and
+    one base is the whole answer."""
+
+    def setUp(self):
+        self.rec = Record(DnaSeq(BASES, circular=True, name="p"))
+
+    def spelt(self, svg):
+        return re.findall(r'<text class="primer-base[^"]*"[^>]*>(.)</text>',
+                          svg)
+
+    def zoomed(self, primers):
+        return api.map_svg(self.rec, linear=True, primers=primers,
+                           window=(290.0, 60.0), width=900.0)
+
+    def test_a_forward_oligo_is_spelt_out_base_for_base(self):
+        bases = BASES[300:322]
+        svg = self.zoomed([(300, 322, 1, "F", bases)])
+        self.assertEqual("".join(self.spelt(svg)), bases)
+
+    def test_a_reverse_oligo_lies_along_the_bottom_strand(self):
+        """It is written 3'-to-5' across the page, so the caller
+        hands it over in left-to-right order and it stands over the
+        bases it actually pairs with."""
+        from plasmid.seq import reverse_complement
+
+        oligo = reverse_complement(BASES[300:322])
+        svg = self.zoomed([(300, 322, -1, "R", oligo[::-1])])
+        bottom = re.search(r'data-strand="bottom"[^>]*>([ACGT]+)<', svg)[1]
+        self.assertIn("".join(self.spelt(svg)), bottom)
+
+    def test_a_base_that_does_not_pair_is_marked(self):
+        bases = list(BASES[300:322])
+        bases[5] = "A" if bases[5] != "A" else "C"
+        svg = self.zoomed([(300, 322, 1, "F", "".join(bases))])
+        self.assertEqual(len(re.findall(r'primer-base is-off', svg)), 1)
+
+    def test_it_sits_beside_the_template_rather_than_over_it(self):
+        """One letter on top of another compares nothing, and
+        comparing them is the point of this zoom."""
+        svg = self.zoomed([(300, 322, 1, "F", BASES[300:322])])
+        top = float(re.search(
+            r'data-strand="top" x="[^"]*" y="(-?[\d.]+)"', svg)[1])
+        rows = {float(y) for y in re.findall(
+            r'class="primer-base[^"]*" x="-?[\d.]+" y="(-?[\d.]+)"', svg)}
+        self.assertEqual(len(rows), 1)
+        self.assertNotEqual(rows.pop(), top)
+
+    def test_nothing_is_spelt_out_before_the_bases_are(self):
+        """Below that zoom there is no letter to stand over."""
+        svg = api.map_svg(self.rec, linear=True,
+                          primers=[(300, 322, 1, "F", BASES[300:322])])
+        self.assertEqual(self.spelt(svg), [])
+
+    def test_the_numbers_move_down_for_a_reverse_oligo(self):
+        """They sat exactly where its row goes, and a coordinate
+        printed through an oligo is two unreadable things instead of
+        one of each."""
+        from plasmid.seq import reverse_complement
+
+        oligo = reverse_complement(BASES[300:322])[::-1]
+        plain = self.zoomed([(300, 322, 1, "F", BASES[300:322])])
+        under = self.zoomed([(300, 322, -1, "R", oligo)])
+        y_of = lambda svg: min(float(y) for y in re.findall(  # noqa: E731
+            r'<text x="-?[\d.]+" y="(-?[\d.]+)" font-size="9.0"', svg))
+        self.assertGreater(y_of(under), y_of(plain))

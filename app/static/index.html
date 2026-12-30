@@ -986,6 +986,19 @@ in blue at either end. A tail is in the product but not on the plasmid,
 which is why it is drawn apart. Features that fall inside come along and
 are named underneath; any the primers cut through are called out, because
 half a gene in an amplicon is invisible on a gel.</p>
+<p><strong>Where they land</strong> draws the pair on the molecule, as
+the same blue arrows a saved primer gets, with the amplicon as a bar
+outside the features. Name each oligo in the small box beside it and
+the name is what appears on the map and on the diagram — with two
+pairs under consideration, "Forward" tells you nothing about which one
+you are looking at.</p>
+<p>On the <strong>Linear</strong> map, <strong>Zoom to</strong> takes
+you to one primer at base level, where its own bases are spelt out in
+blue beside the strand it binds — a forward primer above the top
+strand, a reverse one below the bottom. Any base that does not pair
+with the one under it is red. The 5' tail is not drawn there: it pairs
+with nothing, so there is no base on the molecule for it to stand
+over.</p>
 <p><strong>How the primers sit</strong> draws each oligo against the
 template, base over base. Both rows read 5'→3' along the oligo, so the
 3' end is on the right for the reverse primer too — it is boxed, because
@@ -1200,7 +1213,13 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
            past 50 bases, and a single-line field scrolls the 5' end
            out of sight -- which is exactly where the tail is. -->
       <div class="ws-field">
-        <span id="pcr-fwd-label">Forward primer</span>
+        <div class="ws-field-head">
+          <span id="pcr-fwd-label">Forward primer</span>
+          <input id="pcr-fwd-name" class="oligo-name" type="text"
+                 autocomplete="off" maxlength="40"
+                 aria-label="Name of the forward primer"
+                 placeholder="FP-1">
+        </div>
         <textarea id="pcr-fwd" class="oligo-input" rows="2" spellcheck="false"
                   autocomplete="off" aria-labelledby="pcr-fwd-label"
                   placeholder="5'&rarr;3'"></textarea>
@@ -1208,7 +1227,13 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       </div>
 
       <div class="ws-field">
-        <span id="pcr-rev-label">Reverse primer</span>
+        <div class="ws-field-head">
+          <span id="pcr-rev-label">Reverse primer</span>
+          <input id="pcr-rev-name" class="oligo-name" type="text"
+                 autocomplete="off" maxlength="40"
+                 aria-label="Name of the reverse primer"
+                 placeholder="RP-1">
+        </div>
         <textarea id="pcr-rev" class="oligo-input" rows="2" spellcheck="false"
                   autocomplete="off" aria-labelledby="pcr-rev-label"
                   placeholder="5'&rarr;3', as ordered"></textarea>
@@ -1224,10 +1249,45 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
 
       <p id="pcr-hint" class="hint muted">Paste both primers as you
         ordered them, 5'&rarr;3'. The reverse one is not reverse
-        complemented here &mdash; it is typed the way it arrives.</p>
+        complemented here &mdash; it is typed the way it arrives.
+        Name them as they are named in the freezer: the name is what
+        goes on the map and on the diagram.</p>
     </div>
 
     <div class="ws-main">
+      <!-- Where the pair lands, before anything about what it makes.
+           A position is a number you have to hold in your head; the
+           map is the view people navigate by, and "the reverse primer
+           is inside the gene" is a thing you see rather than work
+           out. Both shapes, because a circle shows a span crossing
+           the origin and a line shows how near the two ends are. -->
+      <section class="ws-panel">
+        <div class="ws-panel-head">
+          <h2>Where they land</h2>
+          <div class="map-head-controls">
+            <!-- Only on the line: a circle cannot be zoomed to single
+                 bases without becoming a line, and offering it there
+                 would be offering to switch view without saying so. -->
+            <div id="pcr-focus" class="tabs small" hidden>
+              <span class="tabs-label">Zoom to</span>
+              <button type="button" class="tab active" data-pcrfocus=""
+                      >Whole molecule</button>
+              <button type="button" class="tab" data-pcrfocus="fwd"
+                      id="pcr-focus-fwd">Forward</button>
+              <button type="button" class="tab" data-pcrfocus="rev"
+                      id="pcr-focus-rev">Reverse</button>
+            </div>
+            <div class="tabs small">
+              <button type="button" class="tab active" data-pcrview="circular"
+                      >Circular</button>
+              <button type="button" class="tab" data-pcrview="linear"
+                      >Linear</button>
+            </div>
+          </div>
+        </div>
+        <div id="pcr-map" class="ws-map"></div>
+      </section>
+
       <section class="ws-panel">
         <h2>Amplicon</h2>
         <div id="pcr-verdict" class="pcr-verdict" hidden></div>

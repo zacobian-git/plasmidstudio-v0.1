@@ -294,13 +294,49 @@ def _demo_record() -> Record:
         sys.path.remove(str(demo_dir))
 
 
+def _primers_from(query) -> list[tuple[int, int, int, str, str]]:
+    """Oligos to draw that are not features of the molecule.
+
+    Spelled ``primer=start:end:strand:bases:label``, repeated, with
+    the label last because it is the only field that may itself hold
+    a colon -- people name primers after positions. The PCR
+    window's pair lives in a text box and nowhere else, and it still
+    has to appear on the map -- which is the view people navigate by,
+    and the one that answers "where does this thing land" without
+    reading a number.
+
+    A malformed one is skipped rather than refused: the map is worth
+    drawing without it, and a blank panel in place of a plasmid is a
+    worse answer than a plasmid missing an arrow.
+    """
+    out: list[tuple[int, int, int, str, str]] = []
+    for raw in query.get("primer", []):
+        bits = raw.split(":", 4)
+        if len(bits) < 3:
+            continue
+        try:
+            start, end, strand = int(bits[0]), int(bits[1]), int(bits[2])
+        except ValueError:
+            continue
+        bases = bits[3].upper() if len(bits) > 3 else ""
+        if bases and set(bases) - set("ACGTRYMKSWBDHVN"):
+            bases = ""
+        out.append((start, end, strand, bits[4] if len(bits) > 4 else "",
+                    bases))
+    return out
+
+
 def _selection_from(query) -> tuple[int, int] | None:
     """Read a selection off the query string, or None if there is none.
 
     Both bounds or neither: half a selection is a bug somewhere, and
     guessing the other half would draw a span nobody asked for.
     """
-    start, end = query.get("sel_start"), query.get("sel_end")
+    return _span_from(query, "sel_start", "sel_end")
+
+
+def _span_from(query, first: str, second: str) -> tuple[int, int] | None:
+    start, end = query.get(first), query.get(second)
     if not start or not end:
         return None
     try:
@@ -467,6 +503,8 @@ class Handler(BaseHTTPRequestHandler):
                     dna_source=_dna_source(query),
                     show_orfs=query.get("orfs", ["0"])[0] == "1",
                     orf_confidence=query.get("orf_conf", ["medium"])[0],
+                    primers=_primers_from(query),
+                    amplicon=_span_from(query, "amp_start", "amp_end"),
                     **_window_from(query),
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")

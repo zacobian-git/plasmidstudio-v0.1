@@ -189,3 +189,86 @@ class TestItAsksAboutTheMoleculeItIsShowing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestThePrimersHaveNames(unittest.TestCase):
+    """A primer in a freezer has a name, and that name is how it is
+    asked for, written in a notebook and read off a map. "Forward" is
+    a fallback, not an answer: with two pairs under consideration it
+    says nothing about which one you are looking at."""
+
+    def test_there_is_a_box_for_each(self):
+        for name in ("pcr-fwd-name", "pcr-rev-name"):
+            with self.subTest(name=name):
+                self.assertIn(f'id="{name}"', WINDOW)
+
+    def test_the_name_falls_back_rather_than_being_required(self):
+        self.assertIn("function pcrName(", JS)
+        self.assertIn("'Forward' : 'Reverse'", JS)
+
+    def test_it_is_what_the_map_and_the_diagram_say(self):
+        self.assertIn("pcrName(which)}`", JS)        # the map arrow
+        self.assertIn("annealBlock(pcrName('fwd')", JS)
+
+    def test_naming_redraws_without_predicting_again(self):
+        """A name changes what is drawn, not what comes out of the
+        tube."""
+        at = JS.index("'pcr-fwd-name', 'pcr-rev-name'")
+        self.assertIn("renderPcr()", JS[at:at + 300])
+        self.assertNotIn("pcrRun()", JS[at:at + 300])
+
+    def test_a_swap_carries_the_names_with_the_oligos(self):
+        self.assertIn("['pcr-fwd-name', 'pcr-rev-name']", JS)
+
+
+class TestSeeingItOnTheSequence(unittest.TestCase):
+    """Zoomed in far enough, the question stops being "where is the
+    primer" and becomes "does it fit here"."""
+
+    def test_the_zoom_row_is_only_on_the_line(self):
+        """A circle cannot be zoomed to single bases without becoming
+        a line, and offering it there is offering to switch view
+        without saying so."""
+        self.assertIn('id="pcr-focus"', WINDOW)
+        self.assertIn("row.hidden = pcrView !== 'linear'", JS)
+
+    def test_it_offers_each_primer_and_the_way_back(self):
+        for which in ('data-pcrfocus=""', 'data-pcrfocus="fwd"',
+                      'data-pcrfocus="rev"'):
+            with self.subTest(which=which):
+                self.assertIn(which, WINDOW)
+
+    def test_the_buttons_are_relabelled_when_the_primers_are_named(self):
+        self.assertIn("button.textContent = pcrName(which)", JS)
+
+    def test_the_oligo_is_sent_in_top_strand_order(self):
+        """A reverse primer is written 3'-to-5' across the page, so
+        it is reversed before it goes, and the renderer can stand
+        each base over the one it pairs with without knowing about
+        strands."""
+        body = JS[JS.index("function pcrLetters("):
+                  JS.index("function pcrZoomSpan(")]
+        self.assertIn("binding.strand > 0", body)
+        self.assertIn("[...binding.primer].reverse().join('')", body)
+
+    def test_the_tail_is_not_sent(self):
+        """It pairs with nothing, so there is no base under it, and a
+        letter over a base it does not touch is a lie about the
+        template."""
+        body = JS[JS.index("function pcrLetters("):
+                  JS.index("function pcrZoomSpan(")]
+        self.assertNotIn("tail", body)
+
+    def test_the_zoom_stays_inside_what_the_renderer_will_letter(self):
+        """Past about one base per seven pixels it stops drawing
+        letters, and a zoom landing the wrong side of that shows
+        nothing it promised."""
+        self.assertIn("function pcrZoomSpan(", JS)
+        self.assertIn("/ 7)", JS)
+
+    def test_the_tabs_that_choose_a_view_are_the_only_ones_that_do(self):
+        """A .tab without data-view belongs to another group. The
+        page used to call setView(undefined) on every click in one,
+        and clear its mark whenever the main view changed."""
+        self.assertIn("querySelectorAll('.tab[data-view]')", JS)
+        self.assertNotIn("querySelectorAll('.tab')", JS)

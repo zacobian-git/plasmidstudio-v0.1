@@ -933,6 +933,16 @@ temperature quoted is of the annealed stretch only: a tail does not
 pair in the first cycles, and including it is the usual reason a
 cloning PCR designed on paper fails on the block.
 
+The pair is drawn on the molecule too, in both shapes, as the same
+blue arrows a saved primer gets -- each under whatever name you give
+it -- with the amplicon as a bar outside the features rather than as a
+selection band on the backbone, where a gene would cover all but a few
+pixels of it. Zoom the linear map to one primer and its bases are
+spelt out beside the strand it binds, a forward primer above the top
+strand and a reverse one below the bottom, with anything that does not
+pair in red. The 5' tail is not drawn there: it pairs with nothing, so
+there is no base on the molecule for it to stand over.
+
 The **Action** menu also names the methods that are not built yet --
 Overlap Extension PCR, Gateway, In-Fusion, NEBuilder HiFi, TA/GC and
 TOPO -- greyed out and marked `soon`. They are listed rather than left

@@ -55,6 +55,17 @@ STYLE_COLORS: dict[str, str] = {
     "misc": "#9aa0a6",
 }
 
+# What a primer pair makes. The same blue as the primer arrows, on
+# purpose: an amplicon is not a part of the molecule, it is what those
+# two reagents produce, and giving it a colour of its own would put a
+# third thing on a map that already has features in six.
+AMPLICON = "#1f6fd6"
+# A primer base that does not pair with the one under it. Red against
+# the primer's own blue, because at this zoom the question is not
+# "where is the primer" but "does it fit here", and one base is the
+# whole answer.
+PRIMER_OFF = "#c0392b"
+
 BACKBONE = "#333333"
 # The selection, drawn on the map as well as in the sequence view.
 # Without it the two views disagree about what is selected, and
@@ -147,6 +158,11 @@ class MapStyle:
     primer_head: float = 9.0
     #: Between rings of primers on the circular map.
     primer_pitch: float = 12.0
+    #: The amplicon bar: how thick, how far clear of everything else,
+    #: and how far its end ticks reach either side of it.
+    amplicon_width: float = 7.0
+    amplicon_gap: float = 9.0
+    amplicon_cap: float = 5.0
     #: The linear map spells out the bases once each has this many pixels:
     #: any less and neighbouring letters touch.
     min_base_width: float = 7.0
@@ -466,6 +482,10 @@ class CircularMap:
         #: centre, set while rendering a digest. The canvas has to
         #: allow for it or the outermost piece is clipped.
         self._explode = 0.0
+        #: The span a primer pair amplifies, set while rendering it.
+        #: Held on the instance because the canvas has to allow for
+        #: the bar, and the canvas is worked out before the drawing.
+        self._amplicon: tuple[int, int] | None = None
         #: How many rings deep the frames went, so the tick numbers
         #: clear the innermost one rather than the outermost.
         self._orf_depth = 0
@@ -491,15 +511,62 @@ class CircularMap:
         return self.st.backbone_radius + t * (self.st.feature_thickness + self.st.track_gap)
 
     @property
+    def ring_edge(self) -> float:
+        """Past the features and any rings of primers beyond them."""
+        rings = 1 + max(self.primer_rings.values(), default=-1)
+        return self.feature_outer_radius + self._explode + (
+            (rings + 0.25) * self.st.primer_pitch if rings else 0.0)
+
+    @property
     def outer_radius(self) -> float:
         """The edge of the drawing, which the labels are placed beyond.
 
         The reading-frame ring is inside the backbone, so it never
-        pushes this out.  Primers, outside the features, do.
+        pushes this out.  Primers, outside the features, do -- and so
+        does an amplicon, which rides beyond them.
         """
-        rings = 1 + max(self.primer_rings.values(), default=-1)
-        return self.feature_outer_radius + self._explode + (
-            (rings + 0.25) * self.st.primer_pitch if rings else 0.0)
+        return self.ring_edge + (
+            self.st.amplicon_gap + self.st.amplicon_width
+            if self._amplicon else 0.0)
+
+    def _amplicon_arc(self) -> str:
+        """What the pair makes, as a bar outside everything else.
+
+        Not the selection band. That lies on the backbone, where the
+        features are, and an amplicon spanning a gene is then four
+        pixels of edge showing round a block of colour -- which is
+        fine for "this is selected" and useless for the one thing
+        this panel is about. Out here nothing covers it, and it sits
+        beside the two arrows that produce it.
+
+        The ends get short radial ticks, because a bar that simply
+        stops reads as a bar that ran out of room.
+        """
+        if self._amplicon is None:
+            return ""
+        start, end = self._amplicon
+        n = self.n
+        if not (0 <= start <= n and 0 <= end <= n) or start == end:
+            return ""
+        st = self.st
+        r = self.ring_edge + st.amplicon_gap + st.amplicon_width / 2
+        extent = (end - start) % n or n
+        large = 1 if extent > n / 2 else 0
+        p1, p2 = self.point(start, r), self.point(end, r)
+        parts = [f'<path class="amplicon" fill="none" stroke="{AMPLICON}" '
+                 f'stroke-width="{st.amplicon_width:g}" stroke-opacity="0.75" '
+                 f'stroke-linecap="butt" '
+                 f'd="M {p1[0]:.2f} {p1[1]:.2f} '
+                 f'A {r:.2f} {r:.2f} 0 {large} 1 {p2[0]:.2f} {p2[1]:.2f}"/>']
+        cap = st.amplicon_cap
+        for at in (start, end):
+            inner = self.point(at, r - st.amplicon_width / 2 - cap)
+            outer = self.point(at, r + st.amplicon_width / 2 + cap)
+            parts.append(
+                f'<line class="amplicon-end" x1="{inner[0]:.2f}" '
+                f'y1="{inner[1]:.2f}" x2="{outer[0]:.2f}" y2="{outer[1]:.2f}" '
+                f'stroke="{AMPLICON}" stroke-width="2"/>')
+        return "".join(parts)
 
     def _arc_flags(self, start: int, end: int) -> tuple[int, int]:
         extent = (end - start) % self.n
@@ -966,11 +1033,17 @@ class CircularMap:
         cuts: list[int] | None = None,
         methylation: list[str] | None = None,
         orfs: list[tuple] | None = None,
+        amplicon: tuple[int, int] | None = None,
     ) -> str:
         """``selection`` is a half-open span in the molecule's own
         coordinates, ``start > end`` meaning it crosses the origin --
         the same convention as everywhere else, so a selection that
         wraps is drawn wrapping rather than inside out.
+
+        ``amplicon`` is the span a primer pair produces, drawn as a bar
+        beyond the primer rings.  It is recorded on the instance before
+        anything else happens, because the canvas is sized from
+        ``outer_radius`` and the bar is outside it.
 
         ``methylation`` runs parallel to ``sites`` and carries what host
         methylation does to each one.  A site the enzyme cannot cut is
@@ -990,8 +1063,9 @@ class CircularMap:
             sites = unique_cutters(rec.seq)
 
         # Set before anything reads outer_radius: the canvas and the
-        # label leaders have to allow for the ring.
+        # label leaders have to allow for the ring, and for the bar.
         self._drawing_orfs = bool(orfs)
+        self._amplicon = amplicon
         # Likewise: a digest is drawn as its pieces, pulled a little
         # apart, and the outermost of them has to fit on the canvas.
         pieces = self._piece_spans(cuts)
@@ -1006,6 +1080,9 @@ class CircularMap:
         # piece, so they are held back and drawn in those groups.
         if not self._explode:
             body.extend(arcs)
+
+        # -- what a primer pair makes, outside everything ---------------
+        body.append(self._amplicon_arc())
 
         # -- predicted reading frames, on their ring inside -------------
         body.extend(self._orf_lanes(orfs or []))
@@ -1382,8 +1459,28 @@ class LinearMap:
                methylation: list[str] | None = None,
                orfs: list[tuple] | None = None,
                window: tuple[float, float] | None = None,
-               width: float = 900.0, **_kwargs) -> str:
-        """``window`` is (first base, number of bases), 0-based."""
+               width: float = 900.0,
+               amplicon: tuple[int, int] | None = None,
+               primer_bases: list[tuple[int, int, int, str]] | None = None,
+               **_kwargs) -> str:
+        """``window`` is (first base, number of bases), 0-based.
+
+        ``amplicon`` is the span a primer pair makes, drawn as a bar in
+        the clear strip between the axis and the features -- out of the
+        way of both, and of the sequence letters when the map is zoomed
+        far enough in to show them.
+
+        ``primer_bases`` are oligos to spell out letter by letter once
+        the map is zoomed in far enough to show the sequence, as
+        ``(start, end, strand, bases)`` with the bases in left-to-right
+        order along the top strand.  Each gets a row of its own just
+        outside the strand it binds, rather than being painted over the
+        template: the point of showing it at this zoom is to compare
+        the two, and one letter on top of another compares nothing.
+        Bases that differ from the strand underneath are drawn in the
+        mismatch colour, so a primer that nearly fits is visibly a
+        primer that nearly fits.
+        """
         st = self.st
         rec = self.record
         n = len(rec.seq)
@@ -1403,6 +1500,13 @@ class LinearMap:
         lettered = scale >= st.min_base_width
         # How far the strands reach either side of the axis line.
         strand = 20.0 if lettered else 0.0
+        # A reverse primer spelt out takes a row of its own under the
+        # bottom strand, and everything below the axis has to move
+        # down by it: the base numbers sat exactly there, and a
+        # coordinate printed through an oligo is two unreadable things
+        # instead of one of each.
+        below = 15.0 if lettered and any(
+            sense < 0 for _, _, sense, _ in (primer_bases or [])) else 0.0
         row = 17.0
 
         def x(pos: float) -> float:
@@ -1474,7 +1578,8 @@ class LinearMap:
                           default=0.0)
         feature_tiers = (max(feature_rows) + 1) if feature_rows else 0
         axis_y = 44.0 + name_height + (44 if sites else 24) + strand
-        features_top = axis_y + 48 + strand
+        number_y = axis_y + 20 + strand * 0.6 + below
+        features_top = axis_y + 48 + strand + below
         height = features_top + max(feature_tiers, 1) * (row + 8) + 34
         # One line under the features, to match the circular map. The
         # frame is on each arrow rather than in a lane label.
@@ -1531,6 +1636,38 @@ class LinearMap:
                             f'height="{st.axis_selection_width + 2 * strand:.1f}" '
                             f'fill="{SELECTION}" '
                             f'fill-opacity="{st.selection_opacity:g}"/>')
+        # -- what a primer pair makes -----------------------------------
+        # Below the axis and above the features, where nothing else is.
+        # Two bars when it crosses the origin: this map is the circle
+        # unrolled at base 1, and a span running off the end and back
+        # in is two pieces here, not one.
+        if amplicon is not None:
+            a_start, a_end = amplicon
+            if 0 <= a_start <= n and 0 <= a_end <= n and a_start != a_end:
+                # Under the base numbers, which are the lowest thing
+                # above the features at every zoom. Level with them it
+                # struck the digits through on an unzoomed map, which
+                # is where it was first drawn and last looked at.
+                bar_y = number_y + 6.0
+                cap = st.amplicon_cap
+                for from_, to in ([(a_start, a_end)] if a_end > a_start
+                                  else [(a_start, n), (0, a_end)]):
+                    if to <= from_:
+                        continue
+                    body.append(
+                        f'<rect class="amplicon" x="{x(from_):.1f}" '
+                        f'y="{bar_y:.1f}" width="{x(to) - x(from_):.1f}" '
+                        f'height="{st.amplicon_width:g}" fill="{AMPLICON}" '
+                        f'fill-opacity="0.75"/>')
+                # The ticks mark the real ends, so a wrapped span gets
+                # one at each primer and none where the drawing stops.
+                for at in (a_start, a_end):
+                    body.append(
+                        f'<line class="amplicon-end" x1="{x(at):.1f}" '
+                        f'y1="{bar_y - cap:.1f}" x2="{x(at):.1f}" '
+                        f'y2="{bar_y + st.amplicon_width + cap:.1f}" '
+                        f'stroke="{AMPLICON}" stroke-width="2"/>')
+
         if zoomed or lettered:
             # A number names a base, so it stands under the middle of one.
             step = _tick_step(scale)
@@ -1548,7 +1685,7 @@ class LinearMap:
                 f'y2="{axis_y + 5:.1f}" stroke="{TICK}"/>'
             )
             body.append(
-                f'<text x="{px:.1f}" y="{axis_y + 20 + strand * 0.6:.1f}" '
+                f'<text x="{px:.1f}" y="{number_y:.1f}" '
                 f'font-size="{st.tick_font_size}" '
                 f'fill="{TICK}" text-anchor="middle">{number}</text>'
             )
@@ -1582,14 +1719,38 @@ class LinearMap:
             hi = min(n, math.ceil(first + span + right / scale))
             top = rec.seq.bases[lo:hi]
             xs = " ".join(f"{x(p + 0.5):.1f}" for p in range(lo, hi))
+            rows = {}
             for name, letters, y, fill in (
                     ("top", top, axis_y - 9, TEXT),
                     ("bottom", reverse_complement(top)[::-1], axis_y + 17, SUBTLE)):
+                rows[name] = (letters, y)
                 body.append(
                     f'<text class="bases" data-strand="{name}" x="{xs}" y="{y:.1f}" '
                     f'font-family="Consolas, Menlo, monospace" '
                     f'font-size="{st.base_font_size}" fill="{fill}" '
                     f'text-anchor="middle">{letters}</text>')
+
+            # -- the oligos, spelt out beside the strand they bind ---
+            # One letter per <text>, because each needs its own colour
+            # and a run of them is a handful of elements at this zoom.
+            for p_start, _p_end, p_strand, bases in (primer_bases or []):
+                which = "top" if p_strand >= 0 else "bottom"
+                against, row_y = rows[which]
+                y = row_y - 13 if which == "top" else row_y + 13
+                for k, base in enumerate(bases):
+                    at = (p_start + k) % n
+                    if not lo <= at < hi:
+                        continue
+                    fits = base == against[at - lo]
+                    body.append(
+                        f'<text class="primer-base'
+                        f'{"" if fits else " is-off"}" '
+                        f'x="{x(at + 0.5):.1f}" y="{y:.1f}" '
+                        f'font-family="Consolas, Menlo, monospace" '
+                        f'font-size="{st.base_font_size}" '
+                        f'font-weight="600" '
+                        f'fill="{AMPLICON if fits else PRIMER_OFF}" '
+                        f'text-anchor="middle">{base}</text>')
 
         for number, (site, sx, mark) in enumerate(zip(sites, site_x, marks)):
             position = site.label_position(rec.seq)

@@ -3249,7 +3249,11 @@ function applyPanels() {
 }
 
 function markView() {
-  for (const tab of document.querySelectorAll('.tab')) {
+  /* Only the tabs that choose a view. A .tab without data-view
+     belongs to some other group -- the PCR window has one for the
+     shape of its map -- and this would clear its mark every time the
+     main view changed, leaving a row of tabs with none lit. */
+  for (const tab of document.querySelectorAll('.tab[data-view]')) {
     tab.classList.toggle('active', tab.dataset.view === state.view);
   }
 }
@@ -4222,7 +4226,10 @@ function init() {
   }
 
   // The tabs and the View menu are two handles on one piece of state.
-  for (const tab of document.querySelectorAll('.tab')) {
+  // data-view on the selector, not just .tab: another tab group would
+  // otherwise call setView(undefined) on every click, which is a way
+  // out of whatever window it is in.
+  for (const tab of document.querySelectorAll('.tab[data-view]')) {
     tab.addEventListener('click', () => setView(tab.dataset.view));
   }
   for (const item of document.querySelectorAll('[data-view]')) {
@@ -4782,6 +4789,8 @@ const PCR_CLAMP = 5;         // 3' bases marked as the end that primes
 let pcrTimer = null;
 let pcrData = null;
 let pcrShown = 0;            // which product the diagram is drawing
+let pcrView = 'circular';    // which shape the map is drawn in
+let pcrFocus = '';           // '', 'fwd' or 'rev': what the line is zoomed to
 
 function pcrKey() {
   return $('pcr-molecule') ? $('pcr-molecule').value : '';
@@ -4793,6 +4802,17 @@ function pcrKey() {
 function pcrOligo(id) {
   const el = $(id);
   return el ? el.value.replace(/[\s\d]/g, '').toUpperCase() : '';
+}
+
+/* What the oligo is called. A primer in a freezer has a name, and
+   that name is how it is asked for, written in a notebook and read
+   off a map. "Forward" is a fallback and not an answer: with two
+   pairs under consideration it tells you nothing about which one you
+   are looking at. */
+function pcrName(which) {
+  const el = $(`pcr-${which}-name`);
+  const given = el ? el.value.trim() : '';
+  return given || (which === 'fwd' ? 'Forward' : 'Reverse');
 }
 
 function pcrAsk() {
@@ -4869,6 +4889,11 @@ async function pcrRun() {
 }
 
 function pcrIdle(message) {
+  /* The map stays, with nothing marked on it. It is the molecule you
+     are about to amplify, and a blank panel where a plasmid was reads
+     as "no molecule" rather than "no primers yet". */
+  syncPcrFocus();
+  drawPcrMap(null);
   for (const id of ['pcr-ribbon', 'pcr-anneal', 'pcr-products']) {
     const box = $(id);
     if (!box) continue;
@@ -4916,6 +4941,91 @@ function renderPcr() {
   renderPcrProducts(products);
   renderPcrRibbon(shown);
   renderPcrAnneal(shown);
+  syncPcrFocus();
+  drawPcrMap(shown);
+}
+
+/* The pair as arrows, and the amplicon as the selected span. Both are
+   machinery the maps already have -- a primer is drawn the same way
+   whether it was saved to the record or typed a second ago, and the
+   selection band is the same one the sequence view uses -- so the
+   circular and the linear map get this for free and cannot disagree
+   about it.
+
+   The span is the template coordinates, not the product's: the tails
+   are in the amplicon and are nowhere on the molecule, so drawing
+   them here would claim the plasmid has bases it does not. It is an
+   amplicon and not a selection, so it rides a bar clear of the
+   features -- a band on the backbone is four pixels of edge showing
+   round whatever gene it crosses. */
+/* The oligo's bases in left-to-right order along the top strand, so
+   the renderer can stand each one over the base it pairs with
+   without knowing anything about strands. A forward primer already
+   reads that way; a reverse one is written 3'-to-5' across the page,
+   so it is reversed. Only the annealing stretch: a tail pairs with
+   nothing, and a letter over a base it does not touch is a lie about
+   the template. */
+function pcrLetters(binding) {
+  return binding.strand > 0
+    ? binding.primer
+    : [...binding.primer].reverse().join('');
+}
+
+/* How wide a stretch to show when zoomed to one primer. Wide enough
+   to see what it sits in, narrow enough that the renderer still draws
+   letters -- past about one base per 7 pixels it stops, and a zoom
+   that lands just the wrong side of that shows nothing it promised. */
+function pcrZoomSpan(binding, width) {
+  const roomy = Math.floor((width - 110) / 7);
+  return Math.max(24, Math.min(binding.annealed + 40, roomy));
+}
+
+async function drawPcrMap(product) {
+  const box = $('pcr-map');
+  if (!box) return;
+  const key = pcrKey();
+  if (!key) { box.innerHTML = ''; return; }
+  const linear = pcrView === 'linear';
+  const parts = [`/api/map?key=${encodeURIComponent(key)}`,
+                 `&linear=${linear ? 1 : 0}`];
+  if (product) {
+    parts.push(`&amp_start=${product.start}&amp_end=${product.end}`);
+    for (const [side, which] of [['forward', 'fwd'], ['reverse', 'rev']]) {
+      const b = product[side];
+      parts.push('&primer=' + encodeURIComponent(
+        `${b.start}:${b.end}:${b.strand}:${pcrLetters(b)}:${pcrName(which)}`));
+    }
+    if (linear && pcrFocus) {
+      const b = product[pcrFocus === 'fwd' ? 'forward' : 'reverse'];
+      const width = Math.max(300, box.clientWidth || 900);
+      const span = pcrZoomSpan(b, width);
+      const first = Math.max(0, (b.start + b.annealed / 2) - span / 2);
+      parts.push(`&win_first=${first.toFixed(3)}&win_span=${span.toFixed(3)}`
+               + `&win_width=${width}`);
+    }
+  }
+  try {
+    const res = await fetch(parts.join(''));
+    box.innerHTML = await res.text();
+  } catch (err) {
+    box.textContent = String(err.message || err);
+  }
+}
+
+/* The zoom row names the primers, so it has to be relabelled when
+   they are named, and hidden on the circle where it means nothing. */
+function syncPcrFocus() {
+  const row = $('pcr-focus');
+  if (!row) return;
+  row.hidden = pcrView !== 'linear';
+  for (const [id, which] of [['pcr-focus-fwd', 'fwd'],
+                             ['pcr-focus-rev', 'rev']]) {
+    const button = $(id);
+    if (button) button.textContent = pcrName(which);
+  }
+  for (const button of row.querySelectorAll('[data-pcrfocus]')) {
+    button.classList.toggle('active', button.dataset.pcrfocus === pcrFocus);
+  }
 }
 
 function renderPcrProducts(products) {
@@ -4998,8 +5108,10 @@ function renderPcrRibbon(product) {
 function renderPcrAnneal(product) {
   const box = $('pcr-anneal');
   box.innerHTML = '';
-  box.append(annealBlock('Forward', product.forward, product.forward_tm));
-  box.append(annealBlock('Reverse', product.reverse, product.reverse_tm));
+  box.append(annealBlock(pcrName('fwd'), product.forward,
+                         product.forward_tm));
+  box.append(annealBlock(pcrName('rev'), product.reverse,
+                         product.reverse_tm));
 }
 
 function annealBlock(side, binding, tm) {
@@ -5081,22 +5193,60 @@ function wirePcrWindow() {
     const el = $(id);
     if (el) el.addEventListener('input', pcrAsk);
   }
+  /* A name changes what is drawn, not what is predicted, so it
+     redraws from the answer in hand rather than asking again. */
+  for (const id of ['pcr-fwd-name', 'pcr-rev-name']) {
+    const el = $(id);
+    if (el) el.addEventListener('input', () => {
+      syncPcrFocus();
+      if (pcrData) renderPcr();
+    });
+  }
   const molecule = $('pcr-molecule');
   if (molecule) molecule.addEventListener('change', pcrRun);
 
   const swap = $('pcr-swap');
   if (swap) {
     swap.addEventListener('click', () => {
-      const f = $('pcr-fwd'), r = $('pcr-rev');
-      [f.value, r.value] = [r.value, f.value];
+      // The name belongs to the oligo, so it travels with it.
+      for (const pair of [['pcr-fwd', 'pcr-rev'],
+                          ['pcr-fwd-name', 'pcr-rev-name']]) {
+        const f = $(pair[0]), r = $(pair[1]);
+        [f.value, r.value] = [r.value, f.value];
+      }
       pcrRun();
     });
   }
+  const shownProduct = () => {
+    const products = pcrData && pcrData.products;
+    return products && products.length
+      ? products[Math.min(pcrShown, products.length - 1)] : null;
+  };
+  for (const tab of document.querySelectorAll('[data-pcrview]')) {
+    tab.addEventListener('click', () => {
+      pcrView = tab.dataset.pcrview;
+      for (const other of document.querySelectorAll('[data-pcrview]')) {
+        other.classList.toggle('active', other === tab);
+      }
+      syncPcrFocus();
+      drawPcrMap(shownProduct());
+    });
+  }
+  for (const tab of document.querySelectorAll('[data-pcrfocus]')) {
+    tab.addEventListener('click', () => {
+      pcrFocus = tab.dataset.pcrfocus;
+      syncPcrFocus();
+      drawPcrMap(shownProduct());
+    });
+  }
+
   const clear = $('pcr-clear');
   if (clear) {
     clear.addEventListener('click', () => {
-      $('pcr-fwd').value = '';
-      $('pcr-rev').value = '';
+      for (const id of ['pcr-fwd', 'pcr-rev',
+                        'pcr-fwd-name', 'pcr-rev-name']) {
+        $(id).value = '';
+      }
       pcrRun();
     });
   }

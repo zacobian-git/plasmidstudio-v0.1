@@ -1413,6 +1413,8 @@ def map_svg(
     orf_confidence: str = "medium",
     window: tuple[float, float] | None = None,
     width: float = 900.0,
+    primers: list[tuple[int, int, int, str, str]] | None = None,
+    amplicon: tuple[int, int] | None = None,
 ) -> str:
     """Render the map.  ``rotation`` is in degrees and applies to the circle.
 
@@ -1442,6 +1444,26 @@ def map_svg(
     ``window`` is the stretch a zoomed linear map shows, as (first base,
     number of bases), drawn ``width`` pixels wide.  A circular map ignores
     both: the page magnifies that one itself.
+
+    ``primers`` are ``(start, end, strand, label, bases)``: oligos to
+    draw that are not annotations on the molecule -- the pair typed into the PCR window, which exists in a
+    text box and nowhere else.  They are added as ``primer_bind``
+    features of a copy, so both maps draw them with the same arrows,
+    rings and labels as a primer that was saved to the record.  A copy,
+    because a map is a view: asking to see something must not quietly
+    annotate the molecule you are looking at.
+
+    ``amplicon`` is the span those primers make, drawn clear of the
+    features rather than as a selection on the backbone -- a band
+    under a gene is a few pixels of edge, which is enough for "this
+    is selected" and not enough for the subject of the panel.
+
+    A primer's ``bases`` are its annealing stretch in left-to-right
+    top-strand order, and the linear map spells them out once it is
+    zoomed in far enough to show the sequence.  The 5' tail is not
+    among them: it pairs with nothing, so there is no base on the
+    molecule for it to stand over, and putting it there would claim
+    the template has bases it does not.
     """
     from plasmid import methylation as meth
 
@@ -1476,19 +1498,31 @@ def map_svg(
         # deciding whether to trust that needs to see the reason.
         sites = [s for s in all_sites if s.name in shown]
     marks = [v.status for v in meth.survey(record.seq, sites, src)]
+    if primers:
+        record = Record(
+            record.seq,
+            list(record.features) + [
+                Feature(start, end, strand, "primer_bind", label)
+                for start, end, strand, label, _bases in primers
+            ],
+            record.description, record.accession, dict(record.metadata),
+        )
+    spelt = [(start, end, strand, bases)
+             for start, end, strand, _label, bases in (primers or []) if bases]
     drawn_orfs = _orfs_for_map(record, orf_confidence) if show_orfs else None
     if linear or not record.seq.circular:
         view = linear_view(record)
         return LinearMap(view).render(
             sites=sites, selection=selection, methylation=marks,
             orfs=_orfs_for_map(view, orf_confidence) if show_orfs else None,
-            window=window, width=width)
+            window=window, width=width, amplicon=amplicon,
+            primer_bases=spelt)
     cuts = ([s.top_cut % len(record.seq)
              for s, m in zip(sites, marks) if m in ("cuts", "impaired")]
             if cut and enzymes else None)
     return CircularMap(record, rotation=rotation).render(
         sites=sites, selection=selection, cuts=cuts, methylation=marks,
-        orfs=drawn_orfs)
+        orfs=drawn_orfs, amplicon=amplicon)
 
 
 #: Which tiers each setting draws.  Ordered from most to least believable.
