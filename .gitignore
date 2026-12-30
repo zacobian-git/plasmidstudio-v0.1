@@ -22,4 +22,5 @@ dist/
 # plasmid/enzymes_rebase.py used to be ignored here. It is checked in
 # now, so the 652-enzyme table works without anyone downloading
 # anything. It is still generated: edit tools/build_enzyme_table.py.
-# The REBASE files it is built from are not in this repository.
+# The REBASE files it is built from are in data/rebase/, with their
+# own notices. Those files are REBASE's, not this project's.
