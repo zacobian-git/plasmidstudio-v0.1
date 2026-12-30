@@ -2791,3 +2791,76 @@ body.in-workspace { overflow: hidden; }
 .is-primer .anneal-base.is-clamp { border-top: 1px solid #b9c3cf; }
 .is-template .anneal-base.is-clamp { border-bottom: 1px solid #b9c3cf; }
 .anneal-foot { margin: 5px 0 0; }
+
+/* ── clone check ─────────────────────────────────────────────────
+ * Coverage carries the same weight as the verdict. "No differences"
+ * over a quarter of the molecule is not a clone that passed; it is
+ * a clone that was mostly not checked, and with one number on
+ * screen the two read the same.
+ */
+.cc-body { grid-template-columns: 270px minmax(0, 1fr); }
+.cc-drop {
+  border: 1px dashed #b4c2cc; border-radius: 8px;
+  padding: 12px 11px; text-align: center; background: #fcfdfe;
+}
+.cc-drop.over { border-color: #1b7fa8; background: #f1f9fd; }
+.cc-drop .hint { margin: 7px 0 0; }
+.cc-chosen { list-style: none; margin: 9px 0 0; padding: 0; text-align: left; }
+.cc-chosen li {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11.5px; padding: 2px 0;
+}
+.cc-chosen span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-drop-one {
+  margin-left: auto; border: 0; background: none; cursor: pointer;
+  color: var(--muted); font-size: 14px; line-height: 1; padding: 0 2px;
+}
+.cc-drop-one:hover { color: var(--danger); }
+#cc-paste {
+  width: 100%; font-family: var(--mono); font-size: 11.5px;
+  padding: 6px 7px; border: 1px solid var(--line); border-radius: 6px;
+  resize: vertical;
+}
+
+.cc-verdict { border-radius: 8px; padding: 12px 14px; margin: 0 0 14px; }
+.cc-verdict strong { display: block; font-size: 15px; }
+.cc-verdict p { margin: 3px 0 0; font-size: 12.5px; }
+.cc-verdict.cc-pass { background: #eef8f1; border-left: 3px solid #1a7f4b; }
+.cc-verdict.cc-part { background: #fdf8ec; border-left: 3px solid #c58a0a; }
+.cc-verdict.cc-fail { background: #fbe9e9; border-left: 3px solid #b23b3b; }
+.cc-verdict.cc-none { background: #f4f6f8; border-left: 3px solid #9aa5ae; }
+
+.cc-coverage { margin: 0 0 18px; max-width: 560px; }
+.cc-bar {
+  height: 7px; border-radius: 4px; background: #e6ebef; overflow: hidden;
+}
+.cc-bar span { display: block; height: 100%; background: #1b7fa8; }
+.cc-coverage p { margin: 5px 0 0; }
+
+.cc-read {
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 11px 13px; margin: 0 0 11px; max-width: 760px;
+}
+.cc-read h3 {
+  margin: 0; font-size: 13.5px; display: flex; gap: 9px; align-items: baseline;
+}
+.cc-read h3 span {
+  font-size: 11px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.cc-read.ok h3 span { color: #1a7f4b; }
+.cc-read.bad h3 span { color: #b23b3b; }
+.cc-read p { margin: 3px 0 0; }
+.cc-note-line { font-size: 12px; color: #8a6306; }
+.cc-diffs { list-style: none; margin: 9px 0 0; padding: 0; }
+.cc-diffs li {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  padding: 5px 0; border-top: 1px solid #eef2f5; font-size: 12.5px;
+}
+.cc-diffs code { font-family: var(--mono); font-size: 12.5px; }
+.cc-diffs .sure code { color: #b23b3b; font-weight: 600; }
+.cc-diffs .noisy code { color: var(--muted); }
+.cc-diffs em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.cc-diffs .btn { margin-left: auto; }
+.cc-peaks { margin: 14px 0 0; max-width: 760px; }
+.cc-peaks svg { width: 100%; height: auto; }

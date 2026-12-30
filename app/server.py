@@ -901,15 +901,21 @@ class Handler(BaseHTTPRequestHandler):
                             f"{item.get('name', 'a file')} is not valid base64"
                         )
                     reads.append((item.get("name", "read"), blob))
-                if not reads:
-                    return self._error("no traces were sent")
+                pasted, bad_text = api.parse_pasted_reads(
+                    payload.get("pasted", ""))
+                if not reads and not pasted and not bad_text:
+                    return self._error("no reads were sent")
                 record = SESSION.require()
                 traces, failures = api.parse_reads(reads)
+                failures += bad_text
                 # Keep them: the chromatogram for a difference must come
                 # from the trace that reported it.
                 SESSION.set_traces(traces)
+                # Files first, so a read's index is its index among the
+                # traces: the chromatogram route looks a read up by it,
+                # and a pasted read has no chromatogram to look up.
                 return self._json(api.validate_json(
-                    record, traces=traces, failures=failures))
+                    record, traces=traces + pasted, failures=failures))
 
         except LookupError as exc:
             return self._error(str(exc), HTTPStatus.NOT_FOUND)

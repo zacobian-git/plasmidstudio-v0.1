@@ -2038,6 +2038,47 @@ def parse_reads(reads: list[tuple[str, bytes]]) -> tuple[list, list[dict[str, st
     return traces, failures
 
 
+def parse_pasted_reads(text: str) -> tuple[list[tuple[str, str]], list[dict[str, str]]]:
+    """Reads typed or pasted in, as ``(name, sequence)`` pairs.
+
+    Not every sequencing provider sends .ab1; plenty send a FASTA or
+    a page of bases in an email. Those are worth checking too -- the
+    alignment and the differences are the same work. What they
+    cannot have is a chromatogram, so a difference found in one is
+    reported without the peaks behind it, which the report already
+    distinguishes.
+    """
+    from plasmid.io_fasta import looks_like_fasta, parse_fasta
+
+    body = text.strip()
+    if not body:
+        return [], []
+
+    entries = (parse_fasta(body) if looks_like_fasta(body)
+               else [("pasted read", body)])
+
+    reads: list[tuple[str, str]] = []
+    failures: list[dict[str, str]] = []
+    for name, raw in entries:
+        bases = "".join(raw.split()).upper()
+        bad = sorted(set(bases) - set("ACGTRYMKSWBDHVNX-"))
+        if not bases:
+            failures.append({"name": name, "error": "no bases"})
+        elif bad:
+            failures.append({
+                "name": name,
+                "error": f"{', '.join(bad[:4])} is not a base"})
+        elif len(bases) < 30:
+            # Shorter than any Sanger read worth aligning; usually a
+            # primer pasted into the wrong box.
+            failures.append({
+                "name": name,
+                "error": f"{len(bases)} bases is too short for a read"})
+        else:
+            reads.append((name, bases.replace("-", "")))
+    return reads, failures
+
+
 def validate_json(
     record: Record,
     reads: list[tuple[str, bytes]] | None = None,

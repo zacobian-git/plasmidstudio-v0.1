@@ -116,6 +116,7 @@
       <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
       <ul class="menu-list" role="menu">
         <li><button id="open-pd" role="menuitem">Primer design…</button></li>
+          <li><button id="open-cc" role="menuitem">Clone check…</button></li>
         <li class="menu-note">Tools that work on sequence in general —
           searching, aligning and the like — will live here too.
           Everything that works on the molecule you have open is in the
@@ -1050,10 +1051,13 @@ noticed.</p>
 <p><strong>Golden Gate &amp; Gibson</strong> assembles parts by their
 overhangs or their overlaps and reports what it could and could not
 join.</p>
-<p><strong>Clone check</strong> takes your Sanger traces (<code>.ab1</code>)
+<p><strong>Tools → Clone check</strong> takes your Sanger traces (<code>.ab1</code>)
 and aligns them to the molecule you expect, listing the differences with
 the chromatogram behind each one, so you can see whether a reported change
-is real or a noisy peak.</p>
+is real or a noisy peak. Reads pasted as FASTA or plain bases are
+checked the same way; there are simply no peaks behind them. It says
+how much of the construct the reads covered, because a clone is not
+verified where nobody looked.</p>
       </section>
       <section class="help-topic" id="help-export">
         <h2>Saving and exporting</h2>
@@ -1337,6 +1341,44 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
      nine decisions before answering anything, and the one that
      matters most -- which piece of the digest you actually want --
      gets made last, by a default. -->
+<div id="ws-clone" class="ws-body cc-body" hidden>
+  <div class="pd-side">
+    <label class="ws-field"><span>Expected construct</span>
+      <select id="cc-molecule"></select></label>
+
+    <div class="cc-drop" id="cc-drop">
+      <input type="file" id="cc-files" accept=".ab1,.abi,.fsa"
+             multiple hidden>
+      <button id="cc-pick" class="btn ghost small">Choose .ab1 files…</button>
+      <p class="hint muted">or drop them here</p>
+      <ul id="cc-chosen" class="cc-chosen"></ul>
+    </div>
+
+    <details id="cc-paste-box" class="pd-conditions">
+      <summary>Paste reads instead</summary>
+      <p class="hint muted">FASTA, or one read as plain bases. Not
+        every provider sends a trace; a pasted read is checked the
+        same way, but there are no peaks to look at behind a
+        difference.</p>
+      <textarea id="cc-paste" rows="5" spellcheck="false"
+                placeholder="&gt;clone-1&#10;GATC…"></textarea>
+    </details>
+
+    <button id="cc-run" class="btn" disabled>Check the clone</button>
+    <p id="cc-note" class="hint muted"></p>
+  </div>
+
+  <div class="pd-main">
+    <h2 class="pd-heading">Check a clone against what you meant to build</h2>
+    <p class="muted small">Sanger reads, aligned to the open molecule.
+      Reads are quality-trimmed first, because the noisy head and tail
+      of a read generate mismatches that are artefacts of the chemistry
+      and would otherwise swamp the real ones.</p>
+    <div id="cc-results"><p class="muted">No reads yet.</p></div>
+    <div id="cc-peaks" class="cc-peaks" hidden></div>
+  </div>
+</div>
+
 <div id="ws-primers" class="ws-body pd-body" hidden>
   <div class="pd-side">
     <label class="ws-field">

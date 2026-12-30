@@ -6005,6 +6005,7 @@ const WORKSPACES = {
   pcr: { pane: 'ws-pcr', title: 'PCR' },
   rc: { pane: 'ws-rc', title: 'Restriction cloning' },
   pd: { pane: 'ws-primers', title: 'Primer design' },
+  cc: { pane: 'ws-clone', title: 'Clone check' },
   tool: { pane: 'ws-tool', title: '' },
   help: { pane: 'ws-help', title: 'How to use PlasmidStudio' },
 };
@@ -6304,6 +6305,248 @@ function wirePrimerDesign() {
   showEquivalent();
 }
 
+/* ── clone check ─────────────────────────────────────────────────
+
+   You send the clone for sequencing and the reads come back. The
+   engine could align them, quality-trim them, tell a confident
+   difference from a noisy peak and say how much of the construct
+   anybody actually looked at -- and the Help described all of it --
+   but there was no way into any of it from the page.
+
+   Coverage is given the same weight as the verdict. "No differences"
+   over a quarter of the molecule is not a clone that passed; it is a
+   clone that was mostly not checked, and the two read the same if
+   only one number is on screen. */
+
+let ccFiles = [];
+
+function ccNote() {
+  const note = $('cc-note');
+  if (!note) return;
+  if (!state.record) {
+    note.textContent = 'Nothing is open. Open the construct you expect first.';
+  } else {
+    const n = ccFiles.length;
+    note.textContent = `Against ${state.record.name} — `
+      + `${state.record.length.toLocaleString()} bp.`
+      + (n ? ` ${n} file${n > 1 ? 's' : ''} ready.` : '');
+  }
+  const sel = $('cc-molecule');
+  if (sel && state.key !== undefined
+      && [...sel.options].some(o => o.value === String(state.key))) {
+    sel.value = String(state.key);
+  }
+  ccSyncButton();
+}
+
+function ccSyncButton() {
+  const go = $('cc-run');
+  if (!go) return;
+  const pasted = ($('cc-paste') && $('cc-paste').value || '').trim();
+  go.disabled = !state.record || (!ccFiles.length && !pasted);
+}
+
+function ccListFiles() {
+  const list = $('cc-chosen');
+  if (!list) return;
+  list.innerHTML = ccFiles.map((f, i) =>
+    `<li><span>${escapeHtml(f.name)}</span>`
+    + `<button type="button" class="cc-drop-one" data-i="${i}"`
+    + ` title="Leave this one out">&times;</button></li>`).join('');
+  for (const button of list.querySelectorAll('.cc-drop-one')) {
+    button.addEventListener('click', () => {
+      ccFiles.splice(Number(button.dataset.i), 1);
+      ccListFiles();
+      ccNote();
+    });
+  }
+}
+
+function ccAdd(files) {
+  for (const file of files) ccFiles.push(file);
+  ccListFiles();
+  ccNote();
+}
+
+/** A file as base64, because the traces are binary and the route
+    carries them in JSON. */
+function ccEncode(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`${file.name} could not be read`));
+    reader.onload = () => {
+      const text = String(reader.result);
+      resolve({ name: file.name, data: text.slice(text.indexOf(',') + 1) });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function ccRun() {
+  const holder = $('cc-results');
+  holder.innerHTML = '<p class="muted">Aligning…</p>';
+  try {
+    const reads = await Promise.all(ccFiles.map(ccEncode));
+    const pasted = ($('cc-paste') && $('cc-paste').value) || '';
+    const d = await postJSON('/api/validate', { reads, pasted });
+    ccRender(d);
+  } catch (err) {
+    holder.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function ccRender(d) {
+  const holder = $('cc-results');
+  const pct = Math.round((d.coverage || 0) * 1000) / 10;
+
+  const verdict = !d.results.length
+    ? ['cc-none', 'Nothing to go on', 'No read aligned to this molecule.']
+    : d.passed && d.coverage >= 0.999
+      ? ['cc-pass', 'Verified',
+         'Every base of the construct was read, and every read matches.']
+      : d.passed
+        ? ['cc-part', 'No differences, but not all of it was read',
+           `The reads cover ${pct}% of the construct.`
+           + ' A clone is not verified where nobody looked.']
+        : ['cc-fail', 'Differences found',
+           'At least one read does not match the construct you expect.'];
+
+  const reads = d.results.map(r => {
+    const where = r.aligned
+      ? `${(r.ref_start + 1).toLocaleString()}–${r.ref_end.toLocaleString()}`
+        + ` · ${r.strand === -1 ? 'reverse' : 'forward'}`
+        + ` · ${Math.round(r.identity * 1000) / 10}% identity`
+      : 'did not align';
+    const confident = r.differences.filter(x => x.confident);
+    const noisy = r.differences.filter(x => !x.confident);
+
+    /* describe() ends in the base's quality score. A pasted read
+       has none, and "(Q?)" beside every difference is a question
+       the panel has already answered by saying there is no
+       chromatogram. */
+    const row = (x) => `
+      <li class="${x.confident ? 'sure' : 'noisy'}">
+        <code>${escapeHtml(r.has_trace ? x.describe
+                                       : x.describe.replace(' (Q?)', ''))}</code>
+        ${x.confident ? '' : '<em>low quality — probably the read, '
+                             + 'not the clone</em>'}
+        ${r.has_trace ? `<button type="button" class="btn ghost small"
+            data-read="${r.index}" data-at="${x.read_index}">Peaks</button>`
+          : ''}
+      </li>`;
+
+    return `
+      <section class="cc-read ${r.passed ? 'ok' : 'bad'}">
+        <h3>${escapeHtml(r.name)}
+          <span>${r.passed ? 'matches' : 'does not match'}</span></h3>
+        <p class="muted small">${where}
+          ${r.trimmed_length ? `· ${r.trimmed_length.toLocaleString()} bases `
+            + `after trimming` : ''}
+          ${r.mean_quality ? `· mean Q${r.mean_quality}` : ''}
+          ${r.has_trace ? '' : '· no chromatogram'}</p>
+        ${r.note ? `<p class="cc-note-line">${escapeHtml(r.note)}</p>` : ''}
+        ${confident.length || noisy.length
+          ? `<ul class="cc-diffs">${confident.map(row).join('')}
+             ${noisy.map(row).join('')}</ul>`
+          : '<p class="muted small">No differences in what it read.</p>'}
+      </section>`;
+  }).join('');
+
+  const unreadable = (d.unreadable || []).length ? `
+    <section class="cc-read bad">
+      <h3>Could not be read<span></span></h3>
+      <ul class="cc-diffs">${d.unreadable.map(f =>
+        `<li class="sure"><code>${escapeHtml(f.name)}</code>
+         <em>${escapeHtml(f.error)}</em></li>`).join('')}</ul>
+    </section>` : '';
+
+  holder.innerHTML = `
+    <div class="cc-verdict ${verdict[0]}">
+      <strong>${verdict[1]}</strong>
+      <p>${verdict[2]}</p>
+    </div>
+    <div class="cc-coverage">
+      <div class="cc-bar"><span style="width:${Math.min(pct, 100)}%"></span></div>
+      <p class="muted small">${pct}% of ${d.results.length ? 'the construct '
+        + 'was read' : 'the construct'}${pct < 100
+        ? ' — the rest was not checked at all' : ''}</p>
+    </div>
+    ${reads}${unreadable}`;
+
+  // The chromatogram lives outside this holder, so a fresh run
+  // leaves no stale peaks from the last one on screen.
+  const peaks = $('cc-peaks');
+  peaks.hidden = true;
+  peaks.innerHTML = '';
+
+  for (const button of holder.querySelectorAll('[data-read]')) {
+    button.addEventListener('click', () => ccPeaks(
+      Number(button.dataset.read), Number(button.dataset.at)));
+  }
+}
+
+/** The chromatogram behind one difference, from the very trace that
+    reported it. */
+async function ccPeaks(read, at) {
+  const box = $('cc-peaks');
+  box.hidden = false;
+  box.innerHTML = '<p class="muted">Drawing…</p>';
+  try {
+    const svg = await fetch(
+      `/api/trace.svg?read=${read}&at=${at}&mark=${at}&bases=40`);
+    if (!svg.ok) throw new Error(await svg.text());
+    box.innerHTML = await svg.text();
+  } catch (err) {
+    box.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function wireCloneCheck() {
+  const open = $('open-cc');
+  if (open) open.addEventListener('click', () => {
+    openWorkspace('cc');
+    ccNote();
+  });
+  const pick = $('cc-pick'), input = $('cc-files');
+  if (pick && input) {
+    pick.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      ccAdd(input.files);
+      input.value = '';          // so the same file can be chosen again
+    });
+  }
+  const drop = $('cc-drop');
+  if (drop) {
+    for (const name of ['dragenter', 'dragover']) {
+      drop.addEventListener(name, (e) => {
+        e.preventDefault();
+        drop.classList.add('over');
+      });
+    }
+    for (const name of ['dragleave', 'drop']) {
+      drop.addEventListener(name, (e) => {
+        e.preventDefault();
+        drop.classList.remove('over');
+      });
+    }
+    drop.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files.length) {
+        ccAdd(e.dataTransfer.files);
+      }
+    });
+  }
+  const paste = $('cc-paste');
+  if (paste) paste.addEventListener('input', ccSyncButton);
+  const go = $('cc-run');
+  if (go) go.addEventListener('click', ccRun);
+  const sel = $('cc-molecule');
+  if (sel) sel.addEventListener('change', async () => {
+    await pdPick(sel.value);
+    ccNote();
+  });
+}
+
 /* ── the guide ───────────────────────────────────────────────────── */
 
 /* Written into the page rather than fetched: it is part of the program,
@@ -6442,6 +6685,7 @@ async function refreshWorkspaceMolecules() {
 
   fill('ws-molecule');
   fill('pd-molecule');
+  fill('cc-molecule');
   fill('pcr-molecule');
   /* Both start at none. They used to start at the first two tabs
      open, which is a cloning nobody asked for: the window came up
@@ -6467,6 +6711,7 @@ async function refreshWorkspaceMolecules() {
   // whole cloning at once: nothing has been chosen yet.
   if (openWorkspaceName === 'rc') rcGoto(RC.step);
   if (openWorkspaceName === 'pd') pdNote();
+  if (openWorkspaceName === 'cc') ccNote();
 }
 
 /* Fill a hidden <select> with the whole catalogue.
@@ -8282,3 +8527,4 @@ function wireCloning() {
 
 wireCloning();
 wirePrimerDesign();
+wireCloneCheck();
