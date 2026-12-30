@@ -943,6 +943,14 @@ strand and a reverse one below the bottom, with anything that does not
 pair in red. The 5' tail is not drawn there: it pairs with nothing, so
 there is no base on the molecule for it to stand over.
 
+Beside the product list is the gel, drawn by the same code as the
+digest window's so the two cannot come to disagree about what an
+agarose gel looks like. The marker is chosen to suit the sizes and can
+be swapped. Products within 2% of each other are one band, which is
+about what agarose resolves -- and is exactly the case where the gel
+will not tell you there are two, so the list says it instead. Clicking
+a band shows that product everywhere else in the window.
+
 The **Action** menu also names the methods that are not built yet --
 Overlap Extension PCR, Gateway, In-Fusion, NEBuilder HiFi, TA/GC and
 TOPO -- greyed out and marked `soon`. They are listed rather than left

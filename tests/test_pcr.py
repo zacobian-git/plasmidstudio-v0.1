@@ -197,3 +197,58 @@ class TestWhenItGoesWrong(PcrCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTheBandsItWouldRun(PcrCase):
+    """A PCR is read off a gel, and the question a gel answers is not
+    how long the product is but whether there is one band or two."""
+
+    def test_one_product_is_one_band(self):
+        data = api.pcr_json(self.record, *self.pair(1000, 2294))
+        self.assertEqual(len(data["gel"]), 1)
+        self.assertEqual(data["gel"][0]["size"], 1294)
+        self.assertEqual(data["gel"][0]["products"], 1)
+
+    def test_products_too_close_to_tell_apart_run_as_one_band(self):
+        """Claiming two distinguishable bands at 1,000 and 1,010 bp
+        promises a gel nobody will see. Same 2% rule as the digest."""
+        bands = api._pcr_gel_json([1000, 1010])["gel"]
+        self.assertEqual(len(bands), 1)
+        self.assertEqual(bands[0]["products"], 2)
+        self.assertEqual(bands[0]["size"], 1005)
+
+    def test_products_far_enough_apart_are_two_bands(self):
+        bands = api._pcr_gel_json([1294, 430])["gel"]
+        self.assertEqual([b["size"] for b in bands], [1294, 430])
+
+    def test_a_band_says_which_products_run_in_it(self):
+        """A band at the mean of two sizes matches neither product's
+        length, so clicking it could not find them without this.
+
+        Within a band they are largest first, like the bands
+        themselves, which makes the one a click lands on the biggest
+        of the co-migrating set rather than whichever happened to be
+        found first."""
+        bands = api._pcr_gel_json([430, 1000, 1010])["gel"]
+        self.assertEqual([b["index"] for b in bands], [[2, 1], [0]])
+
+    def test_the_largest_band_is_first(self):
+        bands = api._pcr_gel_json([200, 3000, 800])["gel"]
+        self.assertEqual([b["size"] for b in bands], [3000, 800, 200])
+
+    def test_a_marker_is_chosen_and_the_reason_given(self):
+        data = api.pcr_json(self.record, *self.pair(1000, 2294))
+        self.assertTrue(data["ladder"]["name"])
+        self.assertTrue(data["ladder"]["why"])
+        self.assertTrue(data["ladder"]["choices"])
+
+    def test_the_reason_counts_products_not_fragments(self):
+        """The same gel runs two different reactions, and "2 of 3
+        fragments" is the wrong noun for one that makes products."""
+        why = api._pcr_gel_json([60, 40000])["ladder"]["why"]
+        self.assertIn("products", why)
+        self.assertNotIn("fragment", why)
+
+    def test_a_pair_with_no_product_has_no_gel(self):
+        data = api.pcr_json(self.record, "ACGT" * 6, "TGCA" * 6)
+        self.assertEqual(data["gel"], [])

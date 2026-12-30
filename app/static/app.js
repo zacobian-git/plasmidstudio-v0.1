@@ -4791,6 +4791,7 @@ let pcrData = null;
 let pcrShown = 0;            // which product the diagram is drawing
 let pcrView = 'circular';    // which shape the map is drawn in
 let pcrFocus = '';           // '', 'fwd' or 'rev': what the line is zoomed to
+let pcrLadder = '';          // the marker lane, once anyone chooses one
 
 function pcrKey() {
   return $('pcr-molecule') ? $('pcr-molecule').value : '';
@@ -4894,6 +4895,10 @@ function pcrIdle(message) {
      as "no molecule" rather than "no primers yet". */
   syncPcrFocus();
   drawPcrMap(null);
+  for (const id of ['pcr-gel', 'pcr-ladder-why']) {
+    const box = $(id);
+    if (box) box.innerHTML = '';
+  }
   for (const id of ['pcr-ribbon', 'pcr-anneal', 'pcr-products']) {
     const box = $(id);
     if (!box) continue;
@@ -4939,10 +4944,70 @@ function renderPcr() {
   }
 
   renderPcrProducts(products);
+  renderPcrGel();
   renderPcrRibbon(shown);
   renderPcrAnneal(shown);
   syncPcrFocus();
   drawPcrMap(shown);
+}
+
+/* The same picture the digest window draws, from the same function.
+   A band can hold more than one product -- two within 2% of each
+   other run together, which is exactly the case where the gel will
+   not tell you there are two -- so clicking one shows the first of
+   them and the list beside it says the rest. */
+function renderPcrGel() {
+  const box = $('pcr-gel');
+  const why = $('pcr-ladder-why');
+  const choose = $('pcr-ladder');
+  if (!box || !pcrData) return;
+  const bands = pcrData.gel || [];
+  if (!bands.length) {
+    box.innerHTML = '';
+    if (why) why.textContent = '';
+    if (choose) choose.innerHTML = '';
+    return;
+  }
+
+  const choices = pcrData.ladder.choices;
+  if (choose && choose.options.length !== choices.length) {
+    choose.innerHTML = '';
+    for (const l of choices) {
+      const option = document.createElement('option');
+      option.value = l.name;
+      option.textContent = l.name;
+      choose.append(option);
+    }
+  }
+  /* The suggested marker until somebody picks one, and then theirs:
+     re-suggesting on every keystroke would move the lane out from
+     under a reader who had chosen. */
+  const wanted = pcrLadder || pcrData.ladder.name;
+  const ladder = choices.find(l => l.name === wanted) || choices[0];
+  if (choose) choose.value = ladder.name;
+  if (why) {
+    why.textContent = pcrLadder ? ladder.note : pcrData.ladder.why;
+  }
+
+  drawGel(box, {
+    ladder,
+    markerLane: shortLadder(ladder.name),
+    sampleLane: 'PCR',
+    sample: bands.map(b => ({
+      size: b.size,
+      count: b.products,
+      lengths: b.lengths,
+      // Not "lit": that is the digest window's word for what the
+      // pointer is on, and it is red. This is which band you are
+      // reading, which is not a warning about anything.
+      cls: b.index.includes(pcrShown) ? 'is-on' : '',
+      label: `${b.size.toLocaleString()} bp`
+        + (b.products > 1 ? ` \u00d7${b.products}` : ''),
+    })),
+    // By position in `bands`, not from the drawn band: drawGel is
+    // handed what to draw and knows nothing of products.
+    pick: (i) => { pcrShown = bands[i].index[0]; renderPcr(); },
+  });
 }
 
 /* The pair as arrows, and the amplicon as the selected span. Both are
@@ -5230,6 +5295,13 @@ function wirePcrWindow() {
       }
       syncPcrFocus();
       drawPcrMap(shownProduct());
+    });
+  }
+  const ladder = $('pcr-ladder');
+  if (ladder) {
+    ladder.addEventListener('change', () => {
+      pcrLadder = ladder.value;
+      renderPcrGel();
     });
   }
   for (const tab of document.querySelectorAll('[data-pcrfocus]')) {
@@ -7044,23 +7116,25 @@ function gelPosition(size, low, high, top, bottom) {
   return top + along * (bottom - top);
 }
 
-function renderWorkbenchGel(d, ladderName) {
-  const box = $('ws-gel');
-  box.innerHTML = '';
-  if (d.uncut || !d.bands.length) return;
+/* One gel, drawn for whoever asks. The digest window and the PCR
+   window both want the same picture -- a marker lane, a sample lane,
+   bands on a log scale with their sizes beside them -- and two
+   copies of it would drift apart until the two windows disagreed
+   about what an agarose gel looks like.
 
-  const ladder = d.ladder.choices.find(l => l.name === ladderName)
-    || d.ladder.choices[0];
-  const all = [...ladder.bands, ...d.bands];
+   `sample` is [{size, count, lengths, label}], already collapsed into
+   the bands a gel can tell apart; this draws what it is given. */
+function drawGel(box, { ladder, sample, markerLane, sampleLane, pick }) {
+  box.innerHTML = '';
+  const sizes = sample.map(b => b.size);
+  if (!sizes.length) return;
+  const all = [...ladder.bands, ...sizes];
   const low = Math.min(...all), high = Math.max(...all);
-  /* Room on the left for the rung labels ("10,000" is six
-     characters) and on the right for the fragment sizes. Sized for
-     the widest each can be, not for the first example that fitted. */
   /* Sized for the widest the labels can be -- "10,000" on the left,
      "5,269 bp x2" on the right -- and tall enough that a seventeen
      fragment digest spreads out instead of being nudged apart. */
   const TOP = 30, BOTTOM = 380, W = 330;
-  const MARKER_X = 52, DIGEST_X = 166, LANE_W = 84;
+  const MARKER_X = 52, SAMPLE_X = 166, LANE_W = 84;
 
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -7082,18 +7156,15 @@ function renderWorkbenchGel(d, ladderName) {
   };
 
   // Named, not just "marker": which ladder is the first thing asked
-  // of a gel photograph. Shortened to what fits the lane.
-  lane(MARKER_X, LANE_W, ladder.name
-    .replace(/ DNA Ladder$/, '')
-    .replace(/^Lambda DNA-(\w+) Digest$/, 'λ/$1'));
-  // Named, so a printed gel says which digest it is a picture of.
-  lane(DIGEST_X, LANE_W, d.enzymes.join(' + ') || 'digest');
+  // of a gel photograph.
+  lane(MARKER_X, LANE_W, markerLane);
+  // Named, so a printed gel says what it is a picture of.
+  lane(SAMPLE_X, LANE_W, sampleLane);
 
-  /* A digest with many fragments crowds the small end of the gel,
-     where two bands can be three pixels apart. The bands stay where
-     they belong -- that is the picture -- and the sizes beside them
-     are pushed down just enough to be read, with a hairline back to
-     the band each one names. */
+  /* Many bands crowd the small end of the gel, where two can be
+     three pixels apart. The bands stay where they belong -- that is
+     the picture -- and the sizes beside them are pushed down just
+     enough to be read, with a hairline back to the band each names. */
   let lastLabel = -Infinity;
   const band = (x, w, size, cls, label, lengths) => {
     const y = gelPosition(size, low, high, TOP, BOTTOM);
@@ -7101,28 +7172,27 @@ function renderWorkbenchGel(d, ladderName) {
     rect.setAttribute('x', x + 4); rect.setAttribute('y', y - 1.6);
     rect.setAttribute('width', w - 8); rect.setAttribute('height', 3.2);
     rect.setAttribute('class', cls);
-    // Every fragment length in this band, not the band's own size:
-    // a co-migrating pair is drawn at their mean, which is neither
-    // of the lengths a fragment row would ask for.
+    // Every length in this band, not the band's own size: a
+    // co-migrating pair is drawn at their mean, which is neither of
+    // the lengths a row beside the gel would ask for.
     if (label) rect.setAttribute('data-sizes', (lengths || [size]).join(' '));
     svg.append(rect);
-    if (label) {
-      const at = Math.max(y, lastLabel + 9.5);
-      lastLabel = at;
-      if (at - y > 1) {
-        const tie = document.createElementNS(ns, 'path');
-        tie.setAttribute('d',
-          `M ${x + w - 3} ${y} L ${x + w + 2} ${at}`);
-        tie.setAttribute('class', 'wsg-tie');
-        svg.append(tie);
-      }
-      const text = document.createElementNS(ns, 'text');
-      text.setAttribute('x', x + w + 6);
-      text.setAttribute('y', at + 3.5);
-      text.setAttribute('class', 'wsg-size');
-      text.textContent = label;
-      svg.append(text);
+    if (!label) return rect;
+    const at = Math.max(y, lastLabel + 9.5);
+    lastLabel = at;
+    if (at - y > 1) {
+      const tie = document.createElementNS(ns, 'path');
+      tie.setAttribute('d', `M ${x + w - 3} ${y} L ${x + w + 2} ${at}`);
+      tie.setAttribute('class', 'wsg-tie');
+      svg.append(tie);
     }
+    const text = document.createElementNS(ns, 'text');
+    text.setAttribute('x', x + w + 6);
+    text.setAttribute('y', at + 3.5);
+    text.setAttribute('class', 'wsg-size');
+    text.textContent = label;
+    svg.append(text);
+    return rect;
   };
 
   let lastRung = -Infinity;
@@ -7130,7 +7200,7 @@ function renderWorkbenchGel(d, ladderName) {
     band(MARKER_X, LANE_W, size, 'wsg-band marker', null);
     const y = gelPosition(size, low, high, TOP, BOTTOM);
     // A 50 bp ladder has rungs a pixel apart at the top. Same rule as
-    // the fragment sizes: the rung stays, its number moves.
+    // the sample sizes: the rung stays, its number moves.
     const at = Math.max(y, lastRung + 9.5);
     lastRung = at;
     if (at - y > 1) {
@@ -7148,22 +7218,52 @@ function renderWorkbenchGel(d, ladderName) {
     svg.append(text);
   }
   /* One band per thing the gel can tell apart, not one per fragment:
-     two fragments of the same size run together as one brighter band,
-     and drawing two on top of each other claims a resolution no gel
-     has. The count is written beside it, because "2,100 bp x2" is
-     the difference between a four-band and a five-fragment digest. */
-  for (const { size, fragments, lengths } of d.gel) {
-    band(DIGEST_X, LANE_W, size,
-      `wsg-band sample${fragments > 1 ? ' double' : ''}`,
-      `${size.toLocaleString()} bp${fragments > 1 ? ` ×${fragments}` : ''}`,
-      lengths);
-  }
+     two of the same size run together as one brighter band, and
+     drawing two on top of each other claims a resolution no gel has.
+     The count is written beside it, because "2,100 bp x2" is the
+     difference between four bands and five fragments. */
+  sample.forEach((b, i) => {
+    const rect = band(SAMPLE_X, LANE_W, b.size,
+      `wsg-band sample${b.count > 1 ? ' double' : ''}${b.cls ? ' ' + b.cls : ''}`,
+      b.label, b.lengths);
+    if (!pick) return;
+    rect.classList.add('pickable');
+    rect.addEventListener('click', () => pick(i, b));
+  });
   // Tall enough for whatever the nudging pushed below the gel, so a
-  // crowded digest is not a picture with its smallest sizes cut off.
+  // crowded lane is not a picture with its smallest sizes cut off.
   svg.setAttribute('viewBox',
     `0 0 ${W} ${Math.max(BOTTOM + 22,
                          Math.ceil(Math.max(lastLabel, lastRung)) + 18)}`);
   box.append(svg);
+}
+
+function renderWorkbenchGel(d, ladderName) {
+  const box = $('ws-gel');
+  box.innerHTML = '';
+  if (d.uncut || !d.bands.length) return;
+  const ladder = d.ladder.choices.find(l => l.name === ladderName)
+    || d.ladder.choices[0];
+  drawGel(box, {
+    ladder,
+    markerLane: shortLadder(ladder.name),
+    sampleLane: d.enzymes.join(' + ') || 'digest',
+    sample: d.gel.map(g => ({
+      size: g.size,
+      count: g.fragments,
+      lengths: g.lengths,
+      label: `${g.size.toLocaleString()} bp`
+        + (g.fragments > 1 ? ` \u00d7${g.fragments}` : ''),
+    })),
+  });
+}
+
+/* Shortened to what fits the lane, which is narrower than the names
+   the suppliers use. */
+function shortLadder(name) {
+  return name
+    .replace(/ DNA Ladder$/, '')
+    .replace(/^Lambda DNA-(\w+) Digest$/, '\u03bb/$1');
 }
 
 function highlightGelBand(size) {

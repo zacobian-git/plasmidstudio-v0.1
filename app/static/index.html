@@ -999,6 +999,13 @@ strand, a reverse one below the bottom. Any base that does not pair
 with the one under it is red. The 5' tail is not drawn there: it pairs
 with nothing, so there is no base on the molecule for it to stand
 over.</p>
+<p>The <strong>Gel</strong> beside the product list is the same
+picture the digest window draws, with a marker chosen to suit the
+sizes and swappable. Two products within 2% of each other are shown as
+one band, because that is about what an agarose gel resolves — and
+that is the case where the gel will not warn you there are two, so the
+list beside it says so. Clicking a band shows that product in the map,
+the amplicon bar and the diagram.</p>
 <p><strong>How the primers sit</strong> draws each oligo against the
 template, base over base. Both rows read 5'→3' along the oligo, so the
 3' end is on the right for the reverse primer too — it is boxed, because
@@ -1304,6 +1311,21 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
       <section class="ws-panel">
         <h2>Products</h2>
         <div id="pcr-products"></div>
+      </section>
+
+      <!-- A PCR is read off a gel, and the question a gel answers is
+           not how long the product is but whether there is one band
+           or two. It sits beside the product list because they are
+           two views of one answer: clicking either shows that
+           product everywhere else in the window. -->
+      <section class="ws-panel">
+        <h2>Gel</h2>
+        <label class="ws-ladder">
+          <span>Marker</span>
+          <select id="pcr-ladder"></select>
+        </label>
+        <p id="pcr-ladder-why" class="muted small"></p>
+        <div id="pcr-gel" class="ws-gel"></div>
       </section>
     </aside>
   </div>

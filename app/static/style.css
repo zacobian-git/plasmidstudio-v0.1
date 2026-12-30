@@ -1972,6 +1972,11 @@ body.in-workspace { overflow: hidden; }
 /* Two fragments running as one band: drawn heavier, because that is
    what the gel shows and what the count beside it says. */
 .wsg-band.sample.double { height: 5px; }
+/* The band being read, in the PCR window. Not .lit, which is what
+   the pointer is on and is red: this is a choice, not a warning. */
+.wsg-band.sample.is-on { height: 6px; y: auto; filter: brightness(.82); }
+.wsg-band.pickable { cursor: pointer; }
+.wsg-band.pickable:hover { filter: brightness(.7); }
 
 /* From a band to its size, where crowding pushed the two apart. */
 .wsg-tie { stroke: var(--line); stroke-width: .6; fill: none; }

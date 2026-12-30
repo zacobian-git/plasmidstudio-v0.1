@@ -472,10 +472,21 @@ class TestTheStaticFiles(unittest.TestCase):
         self.assertIn("countWord", JS)
 
     def test_the_gel_lane_is_named_for_the_enzymes(self):
-        """So a printed gel says which digest it is a picture of."""
+        """So a printed gel says which digest it is a picture of.
+
+        The drawing moved into drawGel, which the PCR window shares --
+        two copies would have drifted until the two windows disagreed
+        about what an agarose gel looks like. What stayed behind is
+        what makes this gel this digest's."""
         gel = JS.split("function renderWorkbenchGel")[1]
         self.assertIn("d.enzymes.join(' + ')", gel)
-        self.assertIn("ladder.name", gel.split("lane(MARKER_X")[1])
+        self.assertIn("shortLadder(ladder.name)", gel)
+        shared = JS.split("function drawGel(")[1]
+        self.assertIn("lane(MARKER_X, LANE_W, markerLane)", shared)
+
+    def test_one_gel_is_drawn_for_both_windows(self):
+        self.assertIn("function drawGel(", JS)
+        self.assertEqual(JS.count("const MARKER_X"), 1)
 
     def test_the_fragment_table_opens_with_what_the_digest_came_to(self):
         """The numbers you would write in a notebook, above the

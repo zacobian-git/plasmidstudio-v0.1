@@ -1923,6 +1923,50 @@ def pcr_json(record: Record, forward: str, reverse: str,
         "conditions": str(conditions),
         "forward_oligo": _oligo_json(forward, conditions),
         "reverse_oligo": _oligo_json(reverse, conditions),
+        **_pcr_gel_json([p["length"] for p in out]),
+    }
+
+
+def _pcr_gel_json(sizes: list[int]) -> dict[str, Any]:
+    """The bands this reaction would run, and a marker to run beside.
+
+    A gel is how a PCR is actually read, and the question it answers
+    is not "how long is the product" but "is there one band or two".
+    Products within 2% of each other are reported as one, by the same
+    rule the digest uses: claiming two distinguishable bands at 1,000
+    and 1,010 bp promises a gel nobody will see.
+
+    ``index`` on each band says which products run in it, so clicking
+    a band can show the one it belongs to. Without it a band at the
+    mean of two sizes matches neither product's length.
+    """
+    order = sorted(range(len(sizes)), key=lambda i: -sizes[i])
+    bands: list[dict[str, Any]] = []
+    for i in order:
+        size = sizes[i]
+        if bands and abs(bands[-1]["lengths"][0] - size) <= max(
+                1, 0.02 * bands[-1]["lengths"][0]):
+            bands[-1]["lengths"].append(size)
+            bands[-1]["index"].append(i)
+        else:
+            bands.append({"lengths": [size], "index": [i]})
+    for band in bands:
+        band["size"] = round(sum(band["lengths"]) / len(band["lengths"]))
+        band["products"] = len(band["lengths"])
+
+    marker = ladders.best_for(sizes)
+    return {
+        "gel": bands,
+        "ladder": {
+            "name": marker.name,
+            "bands": list(marker.bands),
+            "note": marker.note,
+            "why": ladders.why(marker, sizes, "product"),
+            "choices": [
+                {"name": l.name, "bands": list(l.bands), "note": l.note}
+                for l in ladders.LADDERS
+            ],
+        },
     }
 
 

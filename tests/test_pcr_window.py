@@ -272,3 +272,44 @@ class TestSeeingItOnTheSequence(unittest.TestCase):
         and clear its mark whenever the main view changed."""
         self.assertIn("querySelectorAll('.tab[data-view]')", JS)
         self.assertNotIn("querySelectorAll('.tab')", JS)
+
+
+class TestTheGelIsBesideTheProducts(unittest.TestCase):
+    """Two views of one answer: the list says what came out, the gel
+    says what you will see. Clicking either shows that product
+    everywhere else in the window."""
+
+    def test_it_is_in_the_right_hand_column(self):
+        side = WINDOW[WINDOW.index('<aside class="ws-side">'):]
+        for name in ("pcr-gel", "pcr-ladder", "pcr-ladder-why"):
+            with self.subTest(name=name):
+                self.assertIn(f'id="{name}"', side)
+
+    def test_it_is_drawn_by_the_same_function_as_the_digest_gel(self):
+        """Two copies would drift apart until the two windows
+        disagreed about what an agarose gel looks like."""
+        self.assertIn("function drawGel(", JS)
+        self.assertEqual(JS.count("const MARKER_X"), 1)
+        for caller in ("function renderPcrGel(", "function renderWorkbenchGel("):
+            at = JS.index(caller)
+            with self.subTest(caller=caller):
+                self.assertIn("drawGel(box, {", JS[at:at + 1200])
+
+    def test_clicking_a_band_shows_that_product(self):
+        self.assertIn("pcrShown = bands[i].index[0]", JS)
+
+    def test_the_band_being_read_is_marked_but_not_in_the_hover_colour(self):
+        """.lit is the digest window's word for what the pointer is
+        on, and it is red. Which band you are reading is a choice,
+        not a warning."""
+        self.assertIn("'is-on' : ''", JS)
+        self.assertIn(".wsg-band.sample.is-on", CSS)
+
+    def test_a_chosen_marker_is_not_overridden_by_the_suggestion(self):
+        """Re-suggesting on every keystroke would move the lane out
+        from under a reader who had chosen."""
+        self.assertIn("pcrLadder || pcrData.ladder.name", JS)
+
+    def test_the_gel_is_cleared_when_there_is_nothing_to_run(self):
+        at = JS.index("function pcrIdle(")
+        self.assertIn("'pcr-gel'", JS[at:at + 500])

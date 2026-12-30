@@ -106,13 +106,20 @@ def best_for(sizes: list[int]) -> Ladder:
     return max(LADDERS, key=lambda l: (score(l, sizes), -LADDERS.index(l)))
 
 
-def why(ladder: Ladder, sizes: list[int]) -> str:
-    """What the choice does and does not do for these fragments."""
+def why(ladder: Ladder, sizes: list[int], thing: str = "fragment") -> str:
+    """What the choice does and does not do for these bands.
+
+    ``thing`` names what is being run, because the same gel is used
+    for two different reactions and "2 of 3 fragments fall above its
+    rung" is the wrong noun for a PCR -- which makes products, and
+    whose reader is counting bands, not pieces of a digest.
+    """
     if not sizes:
         return ""
+    plural = f"{thing}s"
     off = [s for s in sizes if not ladder.covers(s)]
     if not off:
-        return (f"Every fragment falls within the {ladder.name}, "
+        return (f"Every {thing} falls within the {ladder.name}, "
                 f"between {ladder.smallest:,} and {ladder.largest:,} bp.")
     biggest, smallest = max(off), min(off)
     if smallest < ladder.smallest and biggest > ladder.largest:
@@ -121,5 +128,5 @@ def why(ladder: Ladder, sizes: list[int]) -> str:
         where = f"below its {ladder.smallest:,} bp rung"
     else:
         where = f"above its {ladder.largest:,} bp rung"
-    return (f"{len(off)} of {len(sizes)} fragments fall {where}, so the "
+    return (f"{len(off)} of {len(sizes)} {plural} fall {where}, so the "
             f"gel will not size them. No ladder here covers them all.")
