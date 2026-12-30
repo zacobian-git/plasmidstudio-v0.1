@@ -2065,8 +2065,14 @@ def validate_json(
             {
                 "name": result.name,
                 "index": index,
+                # A pasted read has no chromatogram behind it.  The
+                # engine takes (name, sequence) pairs as well as parsed
+                # files, and asking a tuple for its channels crashed the
+                # whole report rather than saying that one read has no
+                # peaks to show.
                 "has_trace": (index < len(traces)
-                              and bool(traces[index].channels)),
+                              and bool(getattr(traces[index],
+                                               "channels", None))),
                 "passed": result.passed,
                 "note": result.note,
                 "trimmed_length": result.trimmed_length,

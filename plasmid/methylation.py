@@ -432,13 +432,6 @@ def cutting_sites(mol: DnaSeq, sites: Sequence,
     return [s for s, v in zip(sites, survey(mol, sites, src)) if v.cuts]
 
 
-def blocked_sites(mol: DnaSeq, sites: Sequence,
-                  src: DnaSource | str | None = None) -> list[tuple]:
-    """``(site, verdict)`` for every site that will not cut cleanly."""
-    return [(s, v) for s, v in zip(sites, survey(mol, sites, src))
-            if not v.cuts or v.status == "impaired"]
-
-
 def effective_unique_cutters(mol: DnaSeq, sites: Sequence,
                              src: DnaSource | str | None = None) -> list:
     """Enzymes that cut exactly once *after* methylation is accounted for.

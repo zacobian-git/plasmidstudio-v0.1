@@ -386,5 +386,56 @@ class TestCloneValidation(unittest.TestCase):
         self.assertLess(elapsed, 30.0, f"96 reads took {elapsed:.1f}s")
 
 
+class TestAReadWithNoChromatogramBehindIt(unittest.TestCase):
+    """validate_clone takes ``(name, sequence)`` pairs as well as
+    parsed files, because not every sequencing provider sends .ab1
+    and a plain read is still worth checking.
+
+    The JSON layer asked every read for its channels to decide
+    whether a chromatogram could be shown, which a plain pair does
+    not have. One pasted read crashed the whole report instead of
+    being listed as a read with no peaks to show.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from app import api
+        cls.api = api
+        cls.record = build_demo.build()
+        cls.bases = str(cls.record.seq)
+
+    def test_a_pasted_read_is_reported(self):
+        out = self.api.validate_json(
+            self.record, traces=[("pasted", self.bases[1000:1700])],
+            failures=[])
+        self.assertEqual(len(out["results"]), 1)
+        self.assertTrue(out["results"][0]["passed"])
+
+    def test_it_says_there_is_no_chromatogram(self):
+        out = self.api.validate_json(
+            self.record, traces=[("pasted", self.bases[1000:1700])],
+            failures=[])
+        self.assertFalse(out["results"][0]["has_trace"])
+
+    def test_a_change_in_a_pasted_read_is_still_found(self):
+        read = self.bases[2000:2600]
+        swapped = "A" if read[300] != "A" else "C"
+        read = read[:300] + swapped + read[301:]
+        out = self.api.validate_json(
+            self.record, traces=[("mutant", read)], failures=[])
+        self.assertFalse(out["passed"])
+        differences = out["results"][0]["differences"]
+        self.assertEqual(len(differences), 1)
+        self.assertEqual(differences[0]["display_position"], 2301)
+        self.assertTrue(differences[0]["confident"])
+
+    def test_coverage_counts_only_what_was_read(self):
+        """A clone is not verified where nobody looked."""
+        out = self.api.validate_json(
+            self.record, traces=[("pasted", self.bases[1000:1700])],
+            failures=[])
+        self.assertAlmostEqual(out["coverage"], 700 / len(self.bases), places=3)
+
+
 if __name__ == "__main__":
     unittest.main()

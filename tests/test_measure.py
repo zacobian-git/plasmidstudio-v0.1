@@ -118,7 +118,8 @@ class TestWhatCountsAsAThing(unittest.TestCase):
 
 
 class TestTheArithmetic(unittest.TestCase):
-    """spanForward in Python, so the wrap is checked and not assumed."""
+    """The forward span in Python, so the wrap is checked and not
+    assumed."""
 
     @staticmethod
     def forward(frm: int, to: int, n: int) -> int:
@@ -139,8 +140,29 @@ class TestTheArithmetic(unittest.TestCase):
         self.assertEqual(self.forward(2015, 2246, 5500), 231)
 
     def test_the_js_does_the_same_thing(self):
-        body = body_of("spanForward")
-        self.assertIn("((to - from) % n + n) % n", body)
+        """Measured against the function the page actually calls.
+
+        This used to read spanForward, which nothing called: the live
+        arithmetic had moved into selectionLength and was written a
+        different way, so the guard was watching a copy while the
+        working one went unchecked.
+        """
+        body = body_of("selectionLength")
+        self.assertIn("state.record.length - sel.start + sel.end", body)
+
+    def test_and_the_two_spellings_agree(self):
+        """selectionLength subtracts where the Python takes a modulus.
+        They are the same only because a selection's ends are already
+        inside the molecule, which is worth stating rather than
+        trusting."""
+        n = 5500
+        def as_the_js_does(start, end):
+            return end - start if start <= end else n - start + end
+        for start, end in ((2246, 2015), (0, 1), (100, 4000), (4000, 100),
+                           (0, 0), (5499, 0)):
+            with self.subTest(start=start, end=end):
+                self.assertEqual(as_the_js_does(start, end),
+                                 self.forward(start, end, n))
 
 
 class TestTheGestures(unittest.TestCase):

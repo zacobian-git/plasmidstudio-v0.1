@@ -107,14 +107,6 @@ def find_sites(
     return found
 
 
-def site_counts(mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None,
-                source: str | None = None) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for site in find_sites(mol, enzymes, source):
-        counts[site.name] = counts.get(site.name, 0) + 1
-    return counts
-
-
 def unique_cutters(
     mol: DnaSeq, enzymes: Iterable[Enzyme | str] | None = None,
     source: str | None = None,

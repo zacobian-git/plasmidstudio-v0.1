@@ -1122,12 +1122,6 @@ function measurePoint(el) {
 }
 
 /** Bases going forward from `from` to `to`, the long way round if need be. */
-function spanForward(from, to) {
-  const n = state.record ? state.record.length : 0;
-  if (!n) return 0;
-  return ((to - from) % n + n) % n;
-}
-
 /* Pick one thing, or measure from the one already picked to this one.
    Returns false if there was nothing to pick, so the caller can leave
    the selection alone rather than clearing it on a stray click. */
@@ -5421,12 +5415,6 @@ wireNewUi();
    ═══════════════════════════════════════════════════════════════════ */
 
 /** Group a run of bases into readable blocks of ten. */
-function inBlocks(bases, size = 10) {
-  const out = [];
-  for (let i = 0; i < bases.length; i += size) out.push(bases.slice(i, i + size));
-  return out.join(' ');
-}
-
 function enzymeMeta(d) {
   const rows = [];
   rows.push(['Recognition site', `${d.site} · ${d.site_length} bp`]);
@@ -6537,11 +6525,6 @@ const RC_SIDES = {
   insert: { slots: ['rc-ienz1', 'rc-ienz2'], molecule: 'rc-insert' },
 };
 
-function cloningKey(side) {
-  const el = $(RC_SIDES[side].molecule);
-  return el && el.value !== '' ? el.value : null;
-}
-
 function fillCloningList(side) {
   const { slots } = RC_SIDES[side];
   // Each slot greys out what the other holds: the same enzyme twice
@@ -7449,11 +7432,6 @@ const RC = {
   product: null,
   saved: null,
 };
-
-function selectedMulti(id) {
-  const sel = $(id);
-  return sel ? [...sel.selectedOptions].map(o => o.value) : [];
-}
 
 /** The enzymes chosen on one side, without blanks or a repeat. */
 function rcEnzymes(side) {
