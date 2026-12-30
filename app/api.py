@@ -489,8 +489,9 @@ def _fragment_summary(fragment, index: int) -> dict[str, Any]:
         # its size.
         "from": None if span is None else span[0] + 1,
         "to": None if span is None else span[1],
-        "features": sorted({f.label or f.type for f in fragment.features
-                            if f.label or f.type}),
+        # display_label, not label: a GenBank file usually leaves the
+        # label field empty and names the feature in /gene or /product.
+        "features": sorted({f.display_label for f in fragment.features}),
         "left": {"overhang": fragment.left.overhang,
                  "kind": fragment.left.kind,
                  "enzyme": fragment.left.enzyme,
@@ -677,7 +678,8 @@ def cloning_cut_json(record: Record, names: list[str],
     blocked = [n for n in absent
                if any(s.name == n for s in sites)]
 
-    fragments = (cloning.restriction_fragments(record.seq, enzymes, src.key)
+    fragments = (cloning.restriction_fragments(record.seq, enzymes, src.key,
+                                               features=record.features)
                  if enzymes else [])
 
     warnings = []
@@ -931,9 +933,11 @@ def restriction_cloning_json(
     from plasmid import cloning
 
     vector_cuts = cloning.restriction_fragments(
-        vector.seq, _resolve(vector_names)) if vector_names else []
+        vector.seq, _resolve(vector_names),
+        features=vector.features) if vector_names else []
     insert_cuts = cloning.restriction_fragments(
-        insert.seq, _resolve(insert_names)) if insert_names else []
+        insert.seq, _resolve(insert_names),
+        features=insert.features) if insert_names else []
 
     out: dict[str, Any] = {
         "vector": {
@@ -1080,19 +1084,25 @@ def restriction_cloning_json(
             "circular": built.record.seq.circular,
             "grew_by": len(built.record.seq) - len(vector.seq),
             "vector_length": len(vector.seq),
+            # display_label everywhere below, not label: most readers
+            # leave the label field empty and put the name in /gene,
+            # /product or /label, which is why the map shows "AmpR" for
+            # a feature whose label is "". Reading the raw field here
+            # listed almost every carried-over annotation as unnamed.
             "features": [
-                {"type": f.type, "label": f.label,
+                {"type": f.type, "label": f.display_label,
                  "start": f.start, "end": f.end, "strand": f.strand}
                 for f in built.record.features
             ],
             # Annotations a cut went through. The user put them there;
             # dropping one without saying so would make the product
             # map quietly wrong.
-            "broken": [{"from": where, "type": f.type, "label": f.label}
+            "broken": [{"from": where, "type": f.type,
+                        "label": f.display_label}
                        for where, f in built.broken],
             # Whole features of the vector that went out with the
             # fragment that was not kept.
-            "removed": [{"type": f.type, "label": f.label}
+            "removed": [{"type": f.type, "label": f.display_label}
                         for f in built.removed],
             "placed": len(built.placements) == 2,
         }
@@ -1519,7 +1529,7 @@ def annotate_json(record: Record, replace: bool = True) -> dict[str, Any]:
     return {
         "added": len(added),
         "features": [
-            {"label": f.label, "type": f.type,
+            {"label": f.display_label, "type": f.type,
              "start": f.start, "end": f.end, "strand": f.strand}
             for f in added
         ],

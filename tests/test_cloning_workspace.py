@@ -683,3 +683,103 @@ class TestTheNamesABenchTypes(unittest.TestCase):
             self.skipTest("table built without --with-references")
         for name in enzymes.ENZYMES:
             self.assertTrue(every[name].available, name)
+
+
+class TestTheProductSaysWhatIsOnIt(unittest.TestCase):
+    """A GenBank file usually leaves ``label`` empty.
+
+    The name is in ``/gene``, ``/product`` or ``/label``, and
+    ``display_label`` is what reads it. The product panel read the raw
+    field instead, so a real pET-28a listed sixteen features carried
+    over and called fifteen of them "(unnamed)" -- every one of which
+    the map beside it was naming correctly.
+    """
+
+    def setUp(self):
+        from plasmid import Feature
+
+        seq = DnaSeq("GAATTC" + "ACGT" * 60 + "GGATCC" + "TTGA" * 60,
+                     circular=True, name="named-in-qualifiers")
+        self.record = Record(seq=seq)
+        # Named the way readers actually name things: nothing in the
+        # label field, the name in a qualifier.
+        self.record.features.append(Feature(
+            start=10, end=70, strand=1, type="CDS",
+            qualifiers={"gene": ["KanR"]}))
+        self.record.features.append(Feature(
+            start=250, end=330, strand=1, type="rep_origin",
+            qualifiers={"label": ["ori"]}))
+        self.record.features.append(Feature(
+            start=340, end=400, strand=-1, type="promoter",
+            qualifiers={"product": ["T7 promoter"]}))
+
+    def clone(self):
+        return api.restriction_cloning_json(
+            self.record, ["EcoRI", "BamHI"], None,
+            self.record, ["EcoRI", "BamHI"], None)
+
+    def test_carried_over_features_keep_their_names(self):
+        product = self.clone().get("product")
+        self.assertIsNotNone(product)
+        named = {f["label"] for f in product["features"]}
+        self.assertFalse(
+            any(not name for name in named),
+            f"a carried-over feature came through nameless: {named}")
+        self.assertTrue({"KanR", "ori", "T7 promoter"} & named)
+
+    def test_a_feature_a_cut_went_through_is_named(self):
+        """It is the one the user most needs to recognise: it is the
+        annotation the reaction destroyed."""
+        for entry in self.clone().get("product", {}).get("broken", []):
+            with self.subTest(type=entry["type"]):
+                self.assertTrue(entry["label"])
+
+    def test_a_feature_that_went_out_with_the_other_piece_is_named(self):
+        for entry in self.clone().get("product", {}).get("removed", []):
+            with self.subTest(type=entry["type"]):
+                self.assertTrue(entry["label"])
+
+    def test_the_fragment_list_says_what_is_on_each_piece(self):
+        """Which it could not before: restriction_fragments is handed a
+        DnaSeq, which carries no annotations, so Fragment.features was
+        declared and never filled and every piece came back anonymous.
+        Two 2 kb fragments are told apart by what is on them."""
+        data = api.cloning_cut_json(self.record, ["EcoRI", "BamHI"])
+        listed = {name for f in data["fragments"] for name in f["features"]}
+        self.assertTrue({"KanR", "ori", "T7 promoter"} & listed)
+        self.assertNotIn("CDS", listed)       # the type, standing in for a name
+
+    def test_a_feature_a_cut_runs_through_is_on_neither_piece(self):
+        """Half a promoter is not a promoter, and listing it on the
+        piece that holds half of it would say the piece still works."""
+        from plasmid import Feature
+
+        self.record.features.append(Feature(
+            start=100, end=400, strand=1, type="misc_feature",
+            qualifiers={"label": ["straddles the BamHI site"]}))
+        data = api.cloning_cut_json(self.record, ["EcoRI", "BamHI"])
+        listed = {name for f in data["fragments"] for name in f["features"]}
+        self.assertNotIn("straddles the BamHI site", listed)
+
+    def test_turning_a_fragment_over_turns_its_features_over(self):
+        """Orientation is decided by flipping pieces about. If the
+        annotations did not come with them, the product map would
+        describe the fragment's other face."""
+        from plasmid import cloning
+
+        piece = cloning.restriction_fragments(
+            self.record.seq, ["EcoRI", "BamHI"],
+            features=self.record.features)[0]
+        self.assertTrue(piece.features)
+        flipped = piece.flipped()
+        self.assertEqual(len(flipped.features), len(piece.features))
+        n = len(piece.seq)
+        for before, after in zip(piece.features, reversed(flipped.features)):
+            with self.subTest(name=before.display_label):
+                self.assertEqual(after.start, n - before.end)
+                self.assertEqual(after.end, n - before.start)
+                self.assertEqual(after.strand, -before.strand)
+
+
+if __name__ == "__main__":
+    unittest.main()

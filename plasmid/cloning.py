@@ -31,7 +31,7 @@ tests check.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, Sequence
 
 from .digest import find_sites
@@ -103,11 +103,17 @@ class Fragment:
 
     def flipped(self) -> "Fragment":
         """The same fragment in the opposite orientation."""
+        n = len(self.seq)
         return Fragment(
             seq=reverse_complement(self.seq),
             left=self.right.flipped(),
             right=self.left.flipped(),
             name=self.name,
+            # Turning the piece over turns every annotation on it over
+            # too: last becomes first, and each one changes sense.
+            features=[replace(f, start=n - f.end, end=n - f.start,
+                              strand=-f.strand if f.strand else 0)
+                      for f in reversed(self.features)],
             origin=self.origin,
         )
 
@@ -159,14 +165,22 @@ def _end_at(mol: DnaSeq, site) -> End:
 
 
 def restriction_fragments(
-    mol: DnaSeq, enzymes: Sequence[Enzyme | str], name: str = ""
+    mol: DnaSeq, enzymes: Sequence[Enzyme | str], name: str = "",
+    features: Sequence[Feature] | None = None,
 ) -> list[Fragment]:
     """Cut a molecule and return fragments carrying their end chemistry.
 
     This is the cloning-aware counterpart of :func:`plasmid.digest.digest`,
     which reports lengths for a gel.  Here the overhangs are kept, because
     they decide what can be ligated to what.
+
+    ``features`` is the molecule's annotations, if the caller has them.
+    A :class:`DnaSeq` carries none, so without this each fragment came
+    back as anonymous bases and "what is on this piece" -- the question
+    that tells one 2 kb fragment from another -- had no answer. The ones
+    a cut went through are left off: a half promoter is not a promoter.
     """
+    from .construct import carry
     sites = find_sites(mol, enzymes)
     n = len(mol)
     if not sites:
@@ -192,6 +206,10 @@ def restriction_fragments(
                     right=_end_at(mol, by_cut[nxt]),
                     name=f"{base}_{i + 1}",
                     origin=(cut, nxt if len(cuts) > 1 else cut),
+                    features=(
+                        [] if not features else
+                        carry(mol, list(features), (cut, nxt), 0, False,
+                              len(seq))[0]),
                 )
             )
     else:
@@ -204,7 +222,12 @@ def restriction_fragments(
             right = End() if stop == n else _end_at(mol, by_cut[stop])
             fragments.append(
                 Fragment(mol.bases[start:stop], left, right,
-                         f"{base}_{i + 1}", origin=(start, stop))
+                         f"{base}_{i + 1}",
+                         features=(
+                             [] if not features else
+                             carry(mol, list(features), (start, stop), 0,
+                                   False, stop - start)[0]),
+                         origin=(start, stop))
             )
     return fragments
 
