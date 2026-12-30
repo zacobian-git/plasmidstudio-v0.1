@@ -404,9 +404,17 @@ class TestThePage(unittest.TestCase):
         cls.css = (here / "style.css").read_text(encoding="utf-8")
 
     def test_the_picker_and_the_warning_are_in_the_page(self):
-        for ident in ("dna-source", "dna-note", "meth-warning"):
+        for ident in ("dna-source", "meth-warning"):
             self.assertIn(f'id="{ident}"', self.html, ident)
             self.assertIn(f"'{ident}'", self.js, ident)
+
+    def test_which_strains_an_option_covers_is_on_the_picker(self):
+        """It was three permanent lines under the select: read once,
+        and in the way of the enzyme list for the rest of the
+        session. The warning still gets its own block, because that
+        one is news."""
+        self.assertIn("select.title = src ? src.note", self.js)
+        self.assertNotIn('id="dna-note"', self.html)
 
     def test_the_source_travels_on_every_enzyme_query(self):
         """Otherwise the map and the site list disagree about what cuts."""

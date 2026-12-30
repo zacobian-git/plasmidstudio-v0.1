@@ -911,10 +911,10 @@ async function loadDnaSources() {
 }
 
 function showDnaNote() {
-  const note = $('dna-note');
-  if (!note) return;
+  const select = $('dna-source');
+  if (!select) return;
   const src = state.dnaSources.find((s) => s.key === state.dnaSource);
-  note.textContent = src ? src.note : '';
+  select.title = src ? src.note : '';
 }
 
 /** The warning block under the source picker. */

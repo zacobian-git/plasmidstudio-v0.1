@@ -217,12 +217,29 @@ html, body {
   overflow-y: auto;
   padding: 12px;
 }
-/* A column, so the enzyme list below the controls takes what is left
-   and scrolls on its own. */
+/* A column, so the enzyme list between the controls and the source
+   takes what is left and scrolls on its own. */
 .panel-left {
   display: flex; flex-direction: column; min-height: 0;
-  overflow: hidden;
+  overflow: hidden; gap: 10px;
 }
+
+/* One group per job. Choosing what is in the list and choosing what
+   is ticked onto the map are different acts, and their controls read
+   almost the same -- "Unique Cutters" in the set menu, "Unique
+   cutters" on a chip -- so the panel has to say which is which. */
+.panel-group { display: grid; gap: 7px; }
+.panel-group > h3 {
+  margin: 0;
+  font-size: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .7px;
+  color: var(--muted);
+}
+
+/* Last in the column and pinned there: set once a session, then left
+   alone, but never off the screen -- it decides whether a site counts
+   as a cut at all. */
+.panel-left > .dna-source { margin-top: auto; }
 .panel-centre { padding: 0; display: flex; flex-direction: column; }
 
 .panel-head {
@@ -249,11 +266,10 @@ html, body {
   padding: 6px 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  margin-bottom: 8px;
 }
 .filter:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 
-.chip-row { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
+.chip-row { display: flex; gap: 5px; flex-wrap: wrap; }
 .chip {
   font: inherit; font-size: 11px;
   padding: 3px 8px;
@@ -1116,7 +1132,6 @@ details.section > summary:focus-visible {
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: 8px;
-  margin: 8px 0 2px;
   font-size: 12px;
 }
 .enzyme-set > span { color: var(--muted); }
@@ -2051,7 +2066,6 @@ body.in-workspace { overflow: hidden; }
 
 .dna-source {
   display: flex; flex-direction: column; gap: 4px;
-  margin: 0 0 6px;
   font-size: 11px; color: var(--muted);
 }
 .dna-source > span { font-weight: 600; letter-spacing: .02em; }
