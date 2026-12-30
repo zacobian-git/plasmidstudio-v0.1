@@ -1771,28 +1771,124 @@ def design_json(
     }
 
 
-def pcr_json(record: Record, forward: str, reverse: str,
-             conditions: "primers.Conditions | None" = None) -> dict[str, Any]:
+def _binding_json(record: Record, binding) -> dict[str, Any]:
+    """Where one primer sits, laid out for the annealing diagram.
+
+    The alignment is worked out in the engine rather than the page: the
+    browser cannot see the molecule, and a second implementation of
+    this arithmetic is a second chance to draw a reverse primer
+    backwards.
+    """
+    from plasmid import specificity as spec
+
+    al = spec.align(record.seq, binding)
+    return {
+        "start": binding.start,
+        "end": binding.end,
+        "display_start": binding.start + 1,
+        "strand": binding.strand,
+        "three_prime": binding.three_prime,
+        "annealed": binding.annealed,
+        "mismatches": binding.mismatches,
+        "tail": binding.tail,
+        "tail_seq": al.tail,
+        "template": al.template,
+        "primer": al.primer,
+        "mismatch_at": list(al.mismatches),
+        "exact_3prime": al.exact_3prime,
+    }
+
+
+def _oligo_json(oligo: str, conditions) -> dict[str, Any]:
+    """An oligo as ordered, before any template is involved.
+
+    No melting temperature here. Tm is a property of the annealed
+    stretch, and which part of the oligo anneals is not known until it
+    has been laid against a template -- a cloning primer with a 5'
+    restriction tail melts well below what its full length suggests,
+    which is the usual reason a PCR designed on paper fails on the
+    block. The per-product bindings carry the number that means
+    something.
+    """
     from plasmid import primers as primer_module
 
+    oligo = oligo.upper()
+    return {
+        "seq": oligo,
+        "length": len(oligo),
+        "gc": round(primer_module.gc_fraction(oligo), 3) if oligo else 0.0,
+        "self_dimer": primer_module.self_dimer_score(oligo),
+        "hairpin": primer_module.hairpin_score(oligo),
+        "gc_clamp": primer_module.three_prime_gc_clamp(oligo),
+    }
+
+
+def pcr_json(record: Record, forward: str, reverse: str,
+             conditions: "primers.Conditions | None" = None) -> dict[str, Any]:
+    """Every product the pair makes, and enough to draw each one.
+
+    Raises ``primers.TooRepetitive`` -- a ValueError, so the server
+    answers 400 with its message -- when a primer binds in too many
+    places to enumerate. That is the honest answer: a truncated band
+    list looks exactly like a complete one, and the reader would take
+    it for good news.
+    """
+    from plasmid import primers as primer_module
+    from plasmid.construct import carry
+
     conditions = conditions or primer_module.DEFAULT_CONDITIONS
+    n = len(record.seq)
 
     products = primer_module.pcr(record.seq, forward, reverse)
+
+    out = []
+    for product in products:
+        f, r = product.forward, product.reverse
+        span = (product.end - product.start) % n or n \
+            if record.seq.circular else product.end - product.start
+        # Features ride along in product coordinates. The template's
+        # first base sits past the forward primer's 5' tail, which is
+        # in the amplicon but not on the molecule, so the tail is the
+        # offset. Broken ones are reported rather than dropped: half a
+        # CDS in an amplicon is the thing you want to be told.
+        kept, broken = carry(record.seq, list(record.features),
+                             (product.start, product.end),
+                             f.tail, False, span)
+        out.append({
+            "length": len(product),
+            "seq": product.seq,
+            "gc": round(primer_module.gc_fraction(product.seq), 3),
+            "start": product.start,
+            "end": product.end,
+            "display_start": product.start + 1,
+            "span": span,
+            "forward": _binding_json(record, f),
+            "reverse": _binding_json(record, r),
+            "forward_tm": round(primer_module.tm(
+                f.primer.upper()[f.tail:], conditions), 1),
+            "reverse_tm": round(primer_module.tm(
+                r.primer.upper()[r.tail:], conditions), 1),
+            # Kept for the pane that reads them; the bindings carry the
+            # same numbers in the shape the diagram wants.
+            "forward_mismatches": f.mismatches,
+            "reverse_mismatches": r.mismatches,
+            "forward_tail": f.tail,
+            "reverse_tail": r.tail,
+            "features": [
+                {"label": feat.display_label, "type": feat.type,
+                 "start": feat.start, "end": feat.end,
+                 "display_start": feat.start + 1, "strand": feat.strand}
+                for feat in kept
+            ],
+            "broken": sorted({feat.display_label for feat in broken}),
+        })
+
     return {
-        "products": [
-            {
-                "length": len(product),
-                "start": product.start,
-                "end": product.end,
-                "display_start": product.start + 1,
-                "forward_mismatches": product.forward.mismatches,
-                "reverse_mismatches": product.reverse.mismatches,
-                "forward_tail": product.forward.tail,
-                "reverse_tail": product.reverse.tail,
-            }
-            for product in products
-        ],
-        "count": len(products),
+        "products": out,
+        "count": len(out),
+        "conditions": str(conditions),
+        "forward_oligo": _oligo_json(forward, conditions),
+        "reverse_oligo": _oligo_json(reverse, conditions),
     }
 
 

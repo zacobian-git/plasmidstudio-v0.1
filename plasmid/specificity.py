@@ -224,6 +224,68 @@ def _exact_3prime_run(mol: DnaSeq, oligo: str, binding: Binding) -> int:
     return run
 
 
+@dataclass(frozen=True)
+class Alignment:
+    """An oligo laid against its template, base over base.
+
+    Both strings read 5'->3' *along the oligo*, which is how a primer is
+    written, ordered and thought about. For a reverse primer that means
+    the template string is the reverse complement of the top strand
+    under the footprint, so position ``j`` of one faces position ``j``
+    of the other and a reader can run an eye down the pair.
+
+    The alternative -- always reading along the top strand -- draws the
+    reverse primer backwards, and every mismatch then has to be counted
+    from the wrong end. That is the arithmetic people get wrong at the
+    bench, so the diagram should not ask them to do it.
+
+    ``tail`` is the 5' addition that pairs with nothing. It is kept out
+    of the two aligned strings rather than padded into them, because a
+    tail is not a mismatch and anything that renders it as one makes
+    every cloning primer look broken.
+    """
+
+    template: str
+    primer: str
+    tail: str
+    mismatches: tuple[int, ...]
+    exact_3prime: int
+
+    @property
+    def length(self) -> int:
+        return len(self.primer)
+
+
+def align(mol: DnaSeq, binding: Binding) -> Alignment:
+    """Lay a binding's oligo against the template it anneals to.
+
+    The drawing data for an annealing diagram, worked out once here
+    rather than in the page: the browser cannot see the molecule, and a
+    second implementation of this arithmetic is a second chance to put
+    a reverse primer the wrong way round.
+    """
+    oligo = binding.primer.upper()
+    annealed = oligo[binding.tail:]
+    footprint = _footprint(mol, binding)
+    template = footprint if binding.strand == 1 \
+        else reverse_complement(footprint)
+
+    mismatches = tuple(j for j, (t, p) in enumerate(zip(template, annealed))
+                       if t != p)
+
+    # Counting back from the 3' end, which is the end that decides
+    # whether a polymerase starts at all.
+    run = 0
+    for t, p in zip(reversed(template), reversed(annealed)):
+        if t != p:
+            break
+        run += 1
+
+    return Alignment(template=template, primer=annealed,
+                     tail=oligo[:binding.tail],
+                     mismatches=mismatches, exact_3prime=run)
+
+
 def _footprint(mol: DnaSeq, binding: Binding) -> str:
     n = len(mol)
     if mol.circular:

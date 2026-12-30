@@ -22,6 +22,7 @@ from plasmid.primers import Primer, design_primers, find_binding_sites  # noqa: 
 from plasmid.seq import DnaSeq, reverse_complement  # noqa: E402
 from plasmid.specificity import (  # noqa: E402
     LIKELY_ANCHOR,
+    align,
     PairSpecificity,
     PrimingSite,
     Specificity,
@@ -35,6 +36,93 @@ from plasmid.specificity import (  # noqa: E402
 def random_dna(length: int, seed: int) -> str:
     rng = random.Random(seed)
     return "".join(rng.choice("ACGT") for _ in range(length))
+
+
+class TestTheAnnealingAlignment(unittest.TestCase):
+    """What the annealing diagram is drawn from.
+
+    Both strings read along the oligo, so position j of one faces
+    position j of the other. Getting that wrong draws every reverse
+    primer backwards and counts its mismatches from the wrong end --
+    the arithmetic people get wrong at the bench, which is the reason
+    the diagram exists.
+    """
+
+    def setUp(self):
+        self.mol = DnaSeq(random_dna(2000, 11), circular=True)
+
+    def only_site(self, oligo):
+        sites = find_binding_sites(self.mol, oligo)
+        self.assertEqual(len(sites), 1, "this fixture needs a unique site")
+        return sites[0]
+
+    def test_a_perfect_forward_primer_lines_up_exactly(self):
+        oligo = self.mol.bases[300:324]
+        al = align(self.mol, self.only_site(oligo))
+        self.assertEqual(al.template, al.primer)
+        self.assertEqual(al.mismatches, ())
+        self.assertEqual(al.exact_3prime, 24)
+        self.assertEqual(al.tail, "")
+
+    def test_a_reverse_primer_is_read_along_itself_not_the_top_strand(self):
+        """The whole point. Written the other way the strings disagree
+        at every base, and the diagram is nonsense."""
+        oligo = reverse_complement(self.mol.bases[700:724])
+        al = align(self.mol, self.only_site(oligo))
+        self.assertEqual(al.primer, oligo)
+        self.assertEqual(al.template, oligo)       # perfect, so identical
+        self.assertEqual(al.mismatches, ())
+
+    def test_a_mismatch_is_found_at_the_position_it_is_at(self):
+        bases = list(self.mol.bases[400:424])
+        bases[6] = "A" if bases[6] != "A" else "C"
+        al = align(self.mol, self.only_site("".join(bases)))
+        self.assertEqual(al.mismatches, (6,))
+        self.assertEqual(al.template[6], self.mol.bases[406])
+
+    def test_a_mismatch_in_a_reverse_primer_is_numbered_from_its_own_5_end(self):
+        """Index 6 means the seventh base of the oligo as ordered, not
+        the seventh base of the top strand."""
+        oligo = list(reverse_complement(self.mol.bases[900:924]))
+        oligo[6] = "A" if oligo[6] != "A" else "C"
+        oligo = "".join(oligo)
+        al = align(self.mol, self.only_site(oligo))
+        self.assertEqual(al.mismatches, (6,))
+        self.assertEqual(al.primer[6], oligo[6])
+
+    def test_a_5_prime_tail_is_kept_out_of_the_alignment(self):
+        """A tail is not a mismatch. Padding it into the strings makes
+        every cloning primer look broken."""
+        oligo = "CGCGGATCC" + self.mol.bases[1100:1124]
+        al = align(self.mol, self.only_site(oligo))
+        self.assertEqual(al.tail, "CGCGGATCC")
+        self.assertEqual(al.primer, self.mol.bases[1100:1124])
+        self.assertEqual(al.mismatches, ())
+        self.assertEqual(len(al.template), len(al.primer))
+
+    def test_the_3_prime_run_stops_at_the_first_mismatch_from_that_end(self):
+        """Just past the anchor, because a mismatch nearer the 3' end
+        than that is not a site at all -- the scan will not find it,
+        and the polymerase would not start there either."""
+        bases = list(self.mol.bases[500:524])
+        bases[-13] = "A" if bases[-13] != "A" else "C"
+        al = align(self.mol, self.only_site("".join(bases)))
+        self.assertEqual(al.exact_3prime, 12)
+        self.assertEqual(al.mismatches, (11,))
+
+    def test_it_agrees_with_the_screens_own_3_prime_count(self):
+        """Two implementations of one number is how the two come to
+        disagree; this pins them together until one is deleted."""
+        from plasmid.specificity import _exact_3prime_run
+        for start, rc, tail in ((300, False, ""), (700, True, ""),
+                                (1100, False, "CGCGGATCC"),
+                                (1500, True, "CGCGAATTC")):
+            body = self.mol.bases[start:start + 24]
+            oligo = tail + (reverse_complement(body) if rc else body)
+            site = self.only_site(oligo)
+            with self.subTest(start=start, rc=rc):
+                self.assertEqual(align(self.mol, site).exact_3prime,
+                                 _exact_3prime_run(self.mol, oligo, site))
 
 
 class TestClassify(unittest.TestCase):
