@@ -916,6 +916,14 @@ at a time:
 Eight panels open at once was a column you scrolled past rather than a
 panel you read.
 
+The **Action** menu also names the methods that are not built yet --
+Overlap Extension PCR, Gateway, In-Fusion, NEBuilder HiFi, TA/GC and
+TOPO -- greyed out and marked `soon`. They are listed rather than left
+off because the menu is the plan, and a reader who cannot see what is
+coming assumes it is not coming; they are disabled rather than silently
+inert because an entry that looks live and does nothing teaches people
+to distrust the rest of the menu.
+
 ---
 
 ## Speed

@@ -130,6 +130,25 @@ html, body {
   position: relative;
 }
 .menu-list button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+/* Named but not built. Shown rather than left off: the menu is the
+   plan, and a reader who cannot see what is coming assumes it is not.
+   Disabled rather than silently inert, because an entry that looks
+   live and does nothing teaches people to distrust the whole menu. */
+.menu-list button.soon { cursor: default; }
+.soon-tag {
+  /* Pushed to the right edge, where the shortcut hints go: a column
+     of tags reads as one answer repeated, a ragged line as noise. */
+  margin-left: auto;
+  padding: 1px 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
 .menu-list button:disabled { color: var(--muted); opacity: .55; cursor: default; }
 .menu-list kbd {
   margin-left: auto;

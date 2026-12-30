@@ -5769,6 +5769,19 @@ function wirePrimerDesign() {
       pdShow(pdOpen);
     });
   }
+  /* PCR and Mutagenesis are named in the Action menu as well, because
+     that is where you look for a thing to do to the molecule you have
+     open. They are the same window at a different tab, not a second
+     copy: two implementations of one question is how the two come to
+     disagree. */
+  for (const [id, tab] of [['open-pcr', 'pcr'], ['open-mut', 'mutagenesis']]) {
+    const entry = $(id);
+    if (!entry) continue;
+    entry.addEventListener('click', () => {
+      openWorkspace('pd');
+      pdShow(tab);
+    });
+  }
   for (const tab of document.querySelectorAll('#pd-tabs [data-pd]')) {
     tab.addEventListener('click', () => pdShow(tab.dataset.pd));
   }

@@ -59,6 +59,47 @@ class TestTheMenuBar(unittest.TestCase):
         self.assertNotIn('data-tool="doubledigest"', action)
         self.assertNotIn('data-tool="doubledigest"', HTML)
 
+    def test_the_methods_still_to_build_are_named_and_disabled(self):
+        """The menu is the plan. A reader who cannot see what is
+        coming assumes it is not coming -- and an entry that looks
+        live and does nothing teaches them to distrust the rest."""
+        action = menu("Action")
+        planned = ("Overlap Extension PCR", "Gateway", "In-Fusion",
+                   "NEBuilder", "TA or GC Cloning", "TOPO")
+        for name in planned:
+            with self.subTest(name=name):
+                self.assertIn(name, action)
+        # Every one of them disabled, and none of them wired.
+        for item in re.findall(r"<button[^>]*>.*?</button>", action, re.S):
+            label = re.sub(r"<[^>]+>", "", item)
+            if any(name in label for name in planned):
+                with self.subTest(label=label.strip()):
+                    self.assertIn("disabled", item)
+                    self.assertIn('class="soon"', item)
+
+    def test_nothing_enabled_in_the_menu_is_a_dead_button(self):
+        """Either an id the page wires, a data-tool that names a pane,
+        or disabled. There is no fourth kind."""
+        js = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+        for item in re.findall(r"<button[^>]*>.*?</button>",
+                               menu("Action"), re.S):
+            if "disabled" in item:
+                continue
+            label = re.sub(r"<[^>]+>", "", item).strip()
+            with self.subTest(label=label):
+                ident = re.search(r'id="([\w-]+)"', item)
+                tool = re.search(r'data-tool="(\w+)"', item)
+                self.assertTrue(ident or tool, "neither an id nor a tool")
+                if ident:
+                    self.assertIn(f"'{ident.group(1)}'", js)
+
+    def test_the_two_primer_entries_open_the_window_that_exists(self):
+        """Not a second copy of it: two implementations of one
+        question is how the two come to disagree."""
+        js = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("['open-pcr', 'pcr'], ['open-mut', 'mutagenesis']", js)
+        self.assertIn("openWorkspace('pd')", js)
+
     def test_a_gathered_pane_is_not_also_an_action_entry(self):
         """Two routes to one tool is the duplication the menus were
         tidied to end."""

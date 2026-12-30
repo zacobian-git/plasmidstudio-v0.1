@@ -87,7 +87,22 @@
         <li><button id="open-dd" role="menuitem">Restriction digest…</button></li>
         <li><button id="open-rc" role="menuitem">Restriction cloning…</button></li>
         <li class="sep" role="separator"></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="assembly">Golden Gate &amp; Gibson</button></li>
+        <li><button id="open-pcr" role="menuitem">PCR…</button></li>
+        <li><button role="menuitem" disabled class="soon" title="Not built yet. It is on the list.">Overlap Extension PCR…<span class="soon-tag">soon</span></button></li>
+        <li><button id="open-mut" role="menuitem">Mutagenesis…</button></li>
+        <li class="sep" role="separator"></li>
+        <!-- The methods, in the order a bench scientist lists them.
+             Only two have a tool behind them so far; the rest are
+             disabled and say so. A menu entry that looks live and
+             does nothing teaches people to distrust the menu, and
+             leaving them off altogether hides the plan. -->
+        <li><button role="menuitem" disabled class="soon" title="Not built yet. It is on the list.">Gateway® Cloning<span class="soon-tag">soon</span></button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="assembly">Gibson Assembly®</button></li>
+        <li><button class="checkable" role="menuitemradio" data-tool="assembly">Golden Gate Assembly</button></li>
+        <li><button role="menuitem" disabled class="soon" title="Not built yet. It is on the list.">In-Fusion® Cloning<span class="soon-tag">soon</span></button></li>
+        <li><button role="menuitem" disabled class="soon" title="Not built yet. It is on the list.">NEBuilder® HiFi DNA Assembly<span class="soon-tag">soon</span></button></li>
+        <li><button role="menuitem" disabled class="soon" title="Not built yet. It is on the list.">TA or GC Cloning<span class="soon-tag">soon</span></button></li>
+        <li><button role="menuitem" disabled class="soon" title="Not built yet. It is on the list.">TOPO® Cloning<span class="soon-tag">soon</span></button></li>
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="orfs">Open reading frames</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="edit">Edit sequence</button></li>
