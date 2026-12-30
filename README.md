@@ -910,7 +910,6 @@ at a time:
 | Restriction digest, Virtual gel | cut sites, fragments, bands |
 | Primer design, PCR product | with the whole-molecule specificity screen |
 | Mutagenesis primers | back-to-back or overlapping |
-| Cut & ligate | fragments with their overhangs, then re-ligation |
 | Golden Gate & Gibson | one-pot and overlap assembly |
 | Open reading frames, Edit sequence, Clone check | |
 

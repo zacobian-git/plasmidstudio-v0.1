@@ -87,7 +87,6 @@
         <li><button id="open-dd" role="menuitem">Restriction digest…</button></li>
         <li><button id="open-rc" role="menuitem">Restriction cloning…</button></li>
         <li class="sep" role="separator"></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="cloning">Cut &amp; ligate</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="assembly">Golden Gate &amp; Gibson</button></li>
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="orfs">Open reading frames</button></li>
@@ -457,16 +456,6 @@
           <button id="btn-mutagenesis" class="btn ghost small" disabled>Design</button>
         </div>
         <div id="mut-results"></div>
-      </section>
-
-      <section class="tool-pane" data-tool="cloning" hidden>
-        <p class="hint muted">Cuts with the enzymes selected on the left,
-          then tries to ligate the pieces back together.</p>
-        <div class="tool-form">
-          <button id="btn-fragments" class="btn ghost small" disabled>Cut</button>
-          <button id="btn-ligate" class="btn ghost small" disabled>Cut and ligate</button>
-        </div>
-        <div id="cloning-results"><p class="muted">Nothing cut yet.</p></div>
       </section>
 
       <section class="tool-pane" data-tool="assembly" hidden>
@@ -1012,11 +1001,11 @@ enzyme one slot holds is greyed out in the other, since the same enzyme
 twice is a single digest written as two; leaving the second empty is how
 you ask for a single digest, which is a real if non-directional
 cloning.</p>
-<p><strong>Action → Cut &amp; ligate</strong> cuts a vector and an insert,
-shows the fragments, and builds the products — including which way round
-the insert went. An insert in the wrong orientation ligates perfectly,
-gives the right product length and draws the right map; it is simply not
-transcribed, so it is answered rather than left to be noticed.</p>
+<p>It builds the products too, including which way round the insert
+went. An insert in the wrong orientation ligates perfectly, gives the
+right product length and draws the right map; it is simply not
+transcribed, so the window answers it rather than leaving it to be
+noticed.</p>
 <p><strong>Golden Gate &amp; Gibson</strong> assembles parts by their
 overhangs or their overlaps and reports what it could and could not
 join.</p>

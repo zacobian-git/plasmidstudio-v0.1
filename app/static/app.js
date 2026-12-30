@@ -194,16 +194,82 @@ async function loadEnzymes() {
     close.type = 'button';
     close.setAttribute('aria-label', 'Hide this note');
     close.textContent = '\u00d7';
-    close.addEventListener('click', () => {
-      banner.hidden = true;
-      $('layout').classList.remove('has-banner');
-    });
+    close.addEventListener('click', hideBanner);
     banner.append(close);
   }
   banner.hidden = false;
+  banner.classList.remove('going');
   $('layout').classList.add('has-banner');
+  /* The reassuring version goes by itself; the warning does not.
+     "These cut positions have not been checked" is the one thing on
+     this screen that must still be there when you come back to it --
+     a map drawn from a wrong cut looks right and the ligation is
+     what fails. Provenance you have read once is just furniture. */
+  if (data.unverified_count === 0) retireBanner();
 
   renderEnzymes();
+}
+
+/* ── the provenance note at the top ───────────────────────────────
+ *
+ * It says where the cut positions came from, which is worth saying
+ * once. Said on every screen for the rest of the session it is a
+ * strip of furniture across the top of the window, and the reader
+ * stops seeing it -- including on the day it says something else.
+ */
+const BANNER_SHOWN = 10000;     // ms
+const BANNER_FADE = 400;        // ms, matching the CSS transition
+let bannerTimer = null;
+
+function hideBanner() {
+  clearTimeout(bannerTimer);
+  bannerTimer = null;
+  const banner = $('banner');
+  banner.hidden = true;
+  banner.classList.remove('going');
+  $('layout').classList.remove('has-banner');
+}
+
+/* Ten seconds of being ON SCREEN, which is not the same as ten
+   seconds since the catalogue loaded. The note is hidden while
+   nothing is open -- see body.no-record -- and the catalogue loads
+   long before anybody has opened a molecule, so a clock started
+   then would run out behind the start screen and the note would
+   never be read at all. */
+let bannerArmed = false;
+
+function bannerShowing() {
+  const banner = $('banner');
+  return !banner.hidden && !document.body.classList.contains('no-record');
+}
+
+function startBannerClock() {
+  if (!bannerArmed || !bannerShowing()) return;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => {
+    // Faded rather than cut: the row above the map closing up
+    // without warning reads as the page having jumped.
+    $('banner').classList.add('going');
+    bannerTimer = setTimeout(hideBanner, BANNER_FADE);
+  }, BANNER_SHOWN);
+}
+
+/** Let it go after ten seconds on screen, unless you are reading it. */
+function retireBanner() {
+  const banner = $('banner');
+  clearTimeout(bannerTimer);
+  if (!bannerArmed) {
+    // A note that vanishes mid-sentence is worse than one that
+    // stays, so the clock stops while the pointer is on it and
+    // starts again when it leaves.
+    banner.addEventListener('mouseenter', () => {
+      clearTimeout(bannerTimer);
+      banner.classList.remove('going');
+    });
+    banner.addEventListener('mouseleave', startBannerClock);
+  }
+  bannerArmed = true;
+  startBannerClock();
 }
 
 /* ── which enzymes the list offers ────────────────────────────────
@@ -529,7 +595,6 @@ function enterTab(record, fallback = {}) {
   // Results of tools that adoptRecord does not clear itself, because an
   // edit to the same molecule leaves them standing.
   $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
-  $('cloning-results').innerHTML = '<p class="muted">Nothing cut yet.</p>';
   $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
   markView();
   adoptRecord(record);
@@ -3156,7 +3221,7 @@ function syncMenuState() {
     'mi-set-origin': open && state.record.circular,
     'mi-flip': open, 'mi-undo': state.canUndo,
     'btn-traces': open, 'btn-close': open, 'btn-close-all': open,
-    'btn-pcr': open, 'btn-fragments': open, 'btn-ligate': open,
+    'btn-pcr': open,
     'btn-goldengate': open, 'btn-gibson': open,
     'btn-annotate': open, 'btn-design': open,
     'mi-copy-seq': open, 'mi-copy-rc': open,
@@ -3334,7 +3399,6 @@ function showNothingOpen() {
   $('summary').innerHTML = '';
   $('feature-list').innerHTML = '';
   $('pcr-results').innerHTML = '<p class="muted">No primers entered.</p>';
-  $('cloning-results').innerHTML = '<p class="muted">Nothing cut yet.</p>';
   $('assembly-results').innerHTML = '<p class="muted">Not assembled yet.</p>';
   $('primer-results').innerHTML = '';
   $('clone-results').innerHTML = '<p class="muted">No traces loaded.</p>';
@@ -4301,7 +4365,6 @@ const TOOL_TITLES = {
   pcr: 'PCR product',
   inspect: 'Inspect an oligo',
   mutagenesis: 'Mutagenesis primers',
-  cloning: 'Cut & ligate',
   assembly: 'Golden Gate & Gibson',
   orfs: 'Open reading frames',
   edit: 'Edit sequence',
@@ -4360,6 +4423,10 @@ function setEmptyState(empty) {
   // wholesale, so a class set here would be wiped the next time the
   // enzyme catalogue loaded.
   document.body.classList.toggle('no-record', empty);
+  // The note is only on screen with a molecule open, and it is ten
+  // seconds of being read that it gets, not ten seconds of sitting
+  // behind the start screen.
+  if (empty) clearTimeout(bannerTimer); else startBannerClock();
 }
 
 function showStart() {
@@ -4748,92 +4815,12 @@ function renderPcr(data) {
   box.append(ul);
 }
 
-/** One fragment end, in the terms you would use to plan a ligation. */
-function endLabel(end) {
-  if (!end) return 'blunt';
-  const by = end.enzyme ? ` (${end.enzyme})` : '';
-  if (!end.overhang) return `blunt${by}`;
-  const kind = end.kind === 3 || end.kind === "3'" ? "3'" : "5'";
-  return `${end.overhang} ${kind}${by}`;
-}
-
 function warnBlock(text) {
   const div = document.createElement('div');
   div.className = 'warn';
   div.textContent = text;
   div.hidden = !text;
   return div;
-}
-
-/* ── cut and ligate ─────────────────────────────────────────────── */
-
-async function runFragments() {
-  const box = $('cloning-results');
-  box.innerHTML = '<p class="muted">Cutting…</p>';
-  try {
-    const data = await getJSON(`/api/fragments?${enzymeQuery()}`);
-    box.innerHTML = '';
-    const frags = data.fragments || [];
-    if (!frags.length) {
-      box.innerHTML =
-        '<p class="muted">Nothing cut. Select enzymes on the left that '
-        + 'have sites in this molecule.</p>';
-      return;
-    }
-    const ul = document.createElement('ul');
-    ul.className = 'result-list';
-    for (const f of frags) {
-      const li = document.createElement('li');
-      const head = document.createElement('div');
-      head.className = 'rl-head';
-      head.textContent = `${bp(f.length)} bp`;
-      const meta = document.createElement('div');
-      meta.className = 'rl-meta muted';
-      // Each end is an object: the overhang it leaves, whether that is a
-      // 5' or 3' extension or blunt, and which enzyme made it. What you
-      // need to know before ligating is the overhang and who cut it.
-      meta.textContent = `${endLabel(f.left)}  —  ${endLabel(f.right)}`;
-      li.append(head, meta);
-      ul.append(li);
-    }
-    box.append(ul);
-  } catch (err) {
-    box.innerHTML = '';
-    box.append(warnBlock(err.message));
-  }
-}
-
-async function runLigate() {
-  const box = $('cloning-results');
-  box.innerHTML = '<p class="muted">Ligating…</p>';
-  try {
-    const data = await getJSON(`/api/ligate?${enzymeQuery()}`);
-    box.innerHTML = '';
-    const products = data.assemblies || data.products || [];
-    if (!products.length) {
-      box.innerHTML =
-        '<p class="muted">No product. The pieces have no pair of ends '
-        + 'that match, so nothing closes.</p>';
-      return;
-    }
-    const ul = document.createElement('ul');
-    ul.className = 'result-list';
-    for (const a of products) {
-      const li = document.createElement('li');
-      const head = document.createElement('div');
-      head.className = 'rl-head';
-      head.textContent = `${bp(a.length)} bp ${a.circular ? 'circular' : 'linear'}`;
-      const meta = document.createElement('div');
-      meta.className = 'rl-meta muted';
-      meta.textContent = a.describe || (a.order || []).join(' + ');
-      li.append(head, meta);
-      ul.append(li);
-    }
-    box.append(ul);
-  } catch (err) {
-    box.innerHTML = '';
-    box.append(warnBlock(err.message));
-  }
 }
 
 /* ── Golden Gate and Gibson ─────────────────────────────────────── */
@@ -4916,8 +4903,6 @@ function wireNewUi() {
   for (const id of ['pcr-forward', 'pcr-reverse']) {
     $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') runPcr(); });
   }
-  $('btn-fragments').addEventListener('click', runFragments);
-  $('btn-ligate').addEventListener('click', runLigate);
   $('btn-goldengate').addEventListener('click', () => runAssembly('goldengate'));
   $('btn-gibson').addEventListener('click', () => runAssembly('gibson'));
 

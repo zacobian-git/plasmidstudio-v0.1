@@ -172,6 +172,15 @@ html, body {
   font-size: 13px;
 }
 .banner strong { font-weight: 600; }
+/* On its way out. Faded rather than cut: the row above the map
+   closing up without warning reads as the page having jumped. */
+.banner.going {
+  opacity: 0;
+  transition: opacity .4s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner.going { transition: none; }
+}
 
 /* ── layout ───────────────────────────────────────────────────── */
 

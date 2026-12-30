@@ -201,5 +201,64 @@ class TestWhatTheBarSays(unittest.TestCase):
         self.assertIn("bar.hidden = true", body)
 
 
+class TestTheProvenanceNoteGoesAway(unittest.TestCase):
+    """It says where the cut positions came from, which is worth
+    saying once. Said across the top of every screen for the rest of
+    the session it is furniture, and a reader who has stopped seeing
+    it has stopped seeing it on the day it says something else."""
+
+    def test_it_retires_itself_after_ten_seconds(self):
+        self.assertIn("const BANNER_SHOWN = 10000;", JS)
+        self.assertIn("BANNER_SHOWN", body_of("startBannerClock"))
+
+    def test_the_ten_seconds_are_ten_seconds_on_screen(self):
+        """body.no-record hides the note while nothing is open, and
+        the catalogue loads long before anybody has opened a
+        molecule. A clock started then runs out behind the start
+        screen, and the note is never read at all."""
+        self.assertIn("body.no-record #banner", CSS)
+        self.assertIn("no-record", body_of("bannerShowing"))
+        self.assertIn("if (!bannerArmed || !bannerShowing()) return;",
+                      body_of("startBannerClock"))
+        # And opening a molecule is what starts it.
+        self.assertIn("startBannerClock()", body_of("setEmptyState"))
+
+    def test_the_warning_version_stays_put(self):
+        """"These cut positions have not been checked" is the one
+        thing on this screen that must still be there when you come
+        back to it: a map drawn from a wrong cut looks right, and the
+        ligation is what fails."""
+        shown = JS[JS.index("const banner = $('banner');"):]
+        shown = shown[:shown.index("renderEnzymes();")]
+        self.assertIn("if (data.unverified_count === 0) retireBanner();", shown)
+
+    def test_reading_it_stops_the_clock(self):
+        """A note that vanishes mid-sentence is worse than one that
+        stays."""
+        body = body_of("retireBanner")
+        self.assertIn("mouseenter", body)
+        self.assertIn("mouseleave", body)
+        self.assertIn("clearTimeout", body)
+        # Attached once, not on every catalogue load: the listeners
+        # would stack up and each would clear the same timer again.
+        self.assertIn("if (!bannerArmed)", body)
+
+    def test_it_fades_rather_than_being_cut(self):
+        """The row above the map closing up without warning reads as
+        the page having jumped."""
+        self.assertIn(".banner.going", CSS)
+        self.assertIn("opacity: 0;", CSS)
+        self.assertIn("$('banner').classList.add('going')", JS)
+
+    def test_the_close_button_and_the_clock_do_one_thing(self):
+        """Two ways to hide it that forgot different halves of the
+        job -- the layout class, the pending timer -- is how a hidden
+        banner comes back on the next redraw."""
+        self.assertIn("close.addEventListener('click', hideBanner)", JS)
+        body = body_of("hideBanner")
+        self.assertIn("clearTimeout(bannerTimer)", body)
+        self.assertIn("has-banner", body)
+
+
 if __name__ == "__main__":
     unittest.main()

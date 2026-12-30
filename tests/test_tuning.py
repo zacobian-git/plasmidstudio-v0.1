@@ -211,9 +211,22 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         says so out loud, so the next tool to be wired up is noticed
         when it is not.
         """
-        for tool in ("pcr", "cloning", "assembly"):
+        for tool in ("pcr", "assembly"):
             with self.subTest(tool=tool):
                 self.assertIn(f'data-tool="{tool}"', self.html)
+
+    def test_cut_and_ligate_is_gone_rather_than_half_wired(self):
+        """It cut with whatever was ticked on the left and listed the
+        pieces, then tried to close them -- which is Restriction
+        cloning\u2019s first two steps done blind, with no vector, no
+        insert and nothing to say which piece you meant. The window
+        that asks those questions does the same work and answers
+        them, so this was one route too many to one operation."""
+        self.assertNotIn('data-tool="cloning"', self.html)
+        for gone in ("btn-fragments", "btn-ligate", "cloning-results"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, self.html)
+                self.assertNotIn(gone, self.js)
 
     def test_the_stored_state_is_read_before_anything_can_write_it(self):
         """restoreUiState must not read localStorage itself.
