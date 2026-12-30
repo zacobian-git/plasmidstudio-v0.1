@@ -1431,6 +1431,8 @@ details.section > summary:focus-visible {
 .layout.empty-state .panel-left,
 .layout.empty-state .panel-right,
 .layout.empty-state .tabs,
+/* Nothing to fold away yet, so no handle to fold it with. */
+.layout.empty-state .panel-tab,
 .layout.empty-state #record-title { display: none; }
 
 .layout.empty-state .panel-centre { grid-column: 1 / -1; }
@@ -2866,3 +2868,37 @@ body.in-workspace { overflow: hidden; }
   border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
 }
 .cc-peaks .trace-bar { padding: 7px 11px; }
+
+/* ── the panel handles ────────────────────────────────────────────
+ * Folding a side panel away was two entries of the View menu.
+ * Nobody opens a menu to make room, so the toggle sits at the edge
+ * it folds, drawn as the thing it does: a pane with its side bar
+ * filled when the panel is there and hollow when it is not.
+ */
+.panel-centre .panel-head > #record-title { margin-left: auto; }
+.panel-tab {
+  flex: none;
+  display: grid; place-items: center;
+  width: 26px; height: 22px; padding: 0;
+  border: 0; border-radius: 5px;
+  background: none; cursor: pointer;
+}
+.panel-tab:hover { background: var(--surface-2); }
+.panel-tab:focus-visible { outline: 2px solid var(--accent-soft); }
+.panel-tab-art {
+  position: relative;
+  width: 15px; height: 12px;
+  border: 1.5px solid var(--muted);
+  border-radius: 2.5px;
+}
+/* The bar is the panel. Hollow means folded away. */
+.panel-tab-art::before {
+  content: ''; position: absolute;
+  top: 0; bottom: 0; width: 4px;
+  background: var(--muted);
+  opacity: .25;
+}
+.panel-tab .panel-tab-art::before { left: 0; }
+.panel-tab.right .panel-tab-art::before { left: auto; right: 0; }
+.panel-tab.on .panel-tab-art { border-color: var(--text); }
+.panel-tab.on .panel-tab-art::before { background: var(--text); opacity: 1; }

@@ -418,3 +418,48 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTheSidePanelHandles(unittest.TestCase):
+    """Folding a panel away was two entries of the View menu.
+
+    Nobody opens a menu to make room; they drag a window wider
+    instead. The toggle belongs at the edge it folds.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        static = pathlib.Path(__file__).resolve().parent.parent / "app" / "static"
+        cls.html = (static / "index.html").read_text()
+        cls.css = (static / "style.css").read_text()
+        cls.js = (static / "app.js").read_text()
+
+    def test_there_is_a_handle_for_each_side(self):
+        self.assertIn('class="panel-tab" data-panel="left"', self.html)
+        self.assertIn('class="panel-tab right" data-panel="right"', self.html)
+
+    def test_they_ride_the_toggle_that_was_already_there(self):
+        """[data-panel] is wired generically, so a second control for
+        the same thing is markup and nothing else -- and the menu
+        entry and the handle cannot drift apart."""
+        self.assertIn("state.panels[side] = !state.panels[side]", self.js)
+        self.assertEqual(self.js.count("state.panels[side] ="), 1)
+
+    def test_the_handle_shows_which_way_it_is(self):
+        """Hollow is folded away, filled is there. A toggle that looks
+        the same in both states is a button you press twice to find
+        out what it did."""
+        self.assertIn(".panel-tab.on .panel-tab-art", self.css)
+        self.assertIn(".panel-tab-art::before", self.css)
+
+    def test_the_handle_sits_at_the_edge_it_folds(self):
+        centre = self.html[self.html.index('<section class="panel panel-centre">'):]
+        head = centre[:centre.index('<div id="map-holder"')]
+        # The left handle before the view tabs, the right one after
+        # everything else: each at the side it belongs to.
+        self.assertLess(head.index('data-panel="left"'), head.index('class="tabs"'))
+        self.assertLess(head.index('id="record-title"'),
+                        head.index('data-panel="right"'))
+
+    def test_no_handle_before_anything_is_open(self):
+        self.assertIn(".layout.empty-state .panel-tab", self.css)

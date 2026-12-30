@@ -232,6 +232,17 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
               aria-label="Open another sequence in a new tab">+</button>
     </div>
     <div class="panel-head">
+      <!-- The panels could already be folded away, from two entries of
+           the View menu. Nobody opens a menu to make room; they drag
+           a window wider instead. The same toggle, as a handle at the
+           edge it folds, where the thing it does is the thing you are
+           looking at. [data-panel] is wired generically, so these cost
+           nothing but their markup. -->
+      <button class="panel-tab" data-panel="left" type="button"
+              title="Show or hide the enzymes panel"
+              aria-label="Show or hide the enzymes panel">
+        <span class="panel-tab-art" aria-hidden="true"></span>
+      </button>
       <div class="tabs">
         <button class="tab active" data-view="circular">Circular</button>
         <button class="tab" data-view="linear">Linear</button>
@@ -270,6 +281,11 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
                 title="Zoom in (+, or Ctrl + wheel)" aria-label="Zoom in">+</button>
       </div>
       <span id="record-title" class="muted"></span>
+      <button class="panel-tab right" data-panel="right" type="button"
+              title="Show or hide the molecule panel"
+              aria-label="Show or hide the molecule panel">
+        <span class="panel-tab-art" aria-hidden="true"></span>
+      </button>
     </div>
 
     <div id="map-holder" class="map-holder" hidden></div>
