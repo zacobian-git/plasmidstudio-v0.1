@@ -1670,6 +1670,21 @@ body.in-workspace { overflow: hidden; }
   flex: 0 0 auto;
 }
 .ws-bar h1 { margin: 0; font-size: 15px; font-weight: 600; }
+/* Last in the bar, so the title and the molecule read as one line
+   and the way out of the window is at the far edge. */
+.ws-jump {
+  margin-left: auto; display: flex; align-items: center; gap: 7px;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .6px;
+  color: var(--muted);
+}
+.ws-jump select {
+  font: inherit; font-size: 12px; text-transform: none;
+  letter-spacing: 0; color: var(--text);
+  padding: 4px 6px; max-width: 200px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface);
+}
+.ws-jump select:hover { border-color: var(--accent); }
 
 .ws-body {
   flex: 1 1 auto;

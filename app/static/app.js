@@ -4274,6 +4274,115 @@ async function boot() {
   applyPanels();
   await restoreRecord();
   syncMenuState();
+  // Last, so the window opens onto a molecule that is already there
+  // rather than onto empty pickers it would have to fill again.
+  await followTheAddress();
+}
+
+/** Put the UI where the address says it should be.
+
+    Driven by the first load and by the browser's Back and Forward,
+    so it opens and closes windows without recording anything: the
+    entry it is answering is already in the history. */
+async function followTheAddress() {
+  const [which, tool] = workspaceFromHash(location.hash);
+  if (which === openWorkspaceName
+      && (which !== 'tool' || state.tool === tool)) return;
+  followingHistory = true;
+  try {
+    if (!which) {
+      if (openWorkspaceName) closeWorkspace();
+    } else if (which === 'tool') {
+      // A window asking for a molecule that is not open has nothing
+      // to work on, and an empty one is worse than none.
+      if (state.record) showTool(tool);
+    } else if (which === 'help' || state.record) {
+      await openWorkspace(which);
+    }
+  } finally {
+    followingHistory = false;
+  }
+}
+
+window.addEventListener('popstate', () => { followTheAddress(); });
+
+/* ── going from one window to the next ───────────────────────────
+
+   The window covers the menu bar, so Back was the only way out and
+   every move from one tool to another went home and came out again.
+
+   The list is read off the menu buttons themselves, not written out
+   a second time here: a tool added to a menu appears in this list,
+   one removed disappears from it, and the two cannot come to
+   disagree about what exists. Clicking the entry is what the menu
+   entry does, so there is one path into each window, not two. */
+function workspaceJumpTargets() {
+  const seen = new Set();
+  const out = [];
+  for (const sel of ['#open-dd', '#open-rc', '#open-pcr',
+                     '#open-pd', '#open-cc',
+                     '.menu-list button[data-tool]']) {
+    for (const button of document.querySelectorAll(sel)) {
+      if (button.disabled) continue;
+      const tool = button.dataset.tool;
+      // Two menu entries open the assembly window, one under each
+      // method name, so the entry here is named for the window it
+      // opens: listing it as "Gibson Assembly" would be half of
+      // what going there gets you.
+      const label = tool
+        ? (TOOL_TITLES[tool] || button.textContent.trim())
+        : (button.textContent || '').replace(/…$/, '').trim();
+      const key = button.id || `tool:${tool}`;
+      if (!label || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ key, label, button });
+    }
+  }
+  return out;
+}
+
+/** Which jump entry the open window corresponds to, so the list
+    reads as where you are rather than as a menu of elsewhere. */
+function currentJumpKey(which) {
+  if (which === 'tool') return `tool:${state.tool}`;
+  return { dd: 'open-dd', rc: 'open-rc', pcr: 'open-pcr',
+           pd: 'open-pd', cc: 'open-cc' }[which] || '';
+}
+
+function fillWorkspaceJump(which) {
+  const select = $('ws-goto');
+  if (!select) return;
+  const here = currentJumpKey(which);
+  const targets = workspaceJumpTargets();
+  select.innerHTML = '';
+  // Help is a window but not a tool, and nothing in the list would
+  // lead back to it; it is reached from its own menu.
+  if (!here) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = WORKSPACES[which] ? WORKSPACES[which].title : '—';
+    select.append(none);
+  }
+  for (const target of targets) {
+    const option = document.createElement('option');
+    option.value = target.key;
+    option.textContent = target.label;
+    option.selected = target.key === here;
+    select.append(option);
+  }
+  select.disabled = !targets.length;
+}
+
+function wireWorkspaceJump() {
+  const select = $('ws-goto');
+  if (!select) return;
+  select.addEventListener('change', () => {
+    const target = workspaceJumpTargets()
+      .find(t => t.key === select.value);
+    // The menu entry's own handler, so there is no second way in
+    // that could fall behind what the menu does.
+    if (target) target.button.click();
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);
@@ -5939,14 +6048,79 @@ const WORKSPACES = {
 
 let openWorkspaceName = '';
 
+/* ── a window is somewhere you can be ─────────────────────────────
+
+   The windows were state in a variable and nothing else, so the
+   browser had no idea any of them existed. Reload and the window
+   you were working in was gone; press the browser's own Back
+   arrow, the obvious way out of a screen that has a Back button
+   on it, and you left the application altogether. Both are the
+   same omission: the address never changed.
+
+   It does now. Each window has a name in the URL, so the browser
+   can put you back where you were and its Back arrow means what
+   the one in the window means. */
+const WORKSPACE_SLUGS = {
+  dd: 'digest', pcr: 'pcr', rc: 'cloning',
+  pd: 'primers', cc: 'clone-check', help: 'help',
+};
+
+/** The hash for a window, or '' for none. The generic 'tool'
+    window hosts one of several tools, so its name carries which. */
+function workspaceHash(which, tool) {
+  if (!which) return '';
+  if (which === 'tool') return tool ? `#tool/${tool}` : '';
+  return WORKSPACE_SLUGS[which] ? `#${WORKSPACE_SLUGS[which]}` : '';
+}
+
+/** What a hash asks for: [workspace, tool] or [null, null]. */
+function workspaceFromHash(hash) {
+  const name = String(hash || '').replace(/^#/, '');
+  if (!name) return [null, null];
+  if (name.startsWith('tool/')) {
+    const tool = name.slice(5);
+    return TOOL_TITLES[tool] ? ['tool', tool] : [null, null];
+  }
+  for (const [which, slug] of Object.entries(WORKSPACE_SLUGS)) {
+    if (slug === name) return [which, null];
+  }
+  return [null, null];
+}
+
+/* True while the address bar is driving, so the handler that
+   answers it does not push the entry it is answering. */
+let followingHistory = false;
+
+function recordWorkspace(which, tool) {
+  if (followingHistory) return;
+  const hash = workspaceHash(which, tool);
+  const at = location.hash;
+  if (hash === at) return;
+  // Opening a window is somewhere new; closing one is going back to
+  // where you were, and should not leave a trail of empty entries.
+  if (hash) history.pushState({ ws: which, tool }, '', hash);
+  else history.pushState({ ws: null }, '', location.pathname);
+}
+
 async function openWorkspace(which) {
   const spec = WORKSPACES[which];
   if (!spec) return;
+  // 'tool' records itself from openToolWorkspace, which is the only
+  // place that knows which tool is being opened.
+  if (which !== 'tool') recordWorkspace(which, null);
   openWorkspaceName = which;
   for (const [name, s] of Object.entries(WORKSPACES)) {
     $(s.pane).hidden = name !== which;
   }
   $('ws-title').textContent = spec.title;
+  // Which molecule, in every window. They all ask you to pick one
+  // and then never say which you picked, and the title bar that
+  // would have said is behind the window.
+  $('ws-sub').textContent = state.record
+    ? `${state.record.name} · ${state.record.length.toLocaleString()} bp`
+      + ` · ${state.record.circular ? 'circular' : 'linear'}`
+    : '';
+  fillWorkspaceJump(which);
   $('workspace').hidden = false;
   document.body.classList.add('in-workspace');
   await refreshWorkspaceMolecules();
@@ -5963,6 +6137,7 @@ async function openWorkspace(which) {
 }
 
 function closeWorkspace() {
+  recordWorkspace(null, null);
   if (openWorkspaceName === 'tool') returnToolHome();
   if (openWorkspaceName === 'pd') {
     const host = $('pd-host'), shelf = $('tool-panes');
@@ -6582,6 +6757,7 @@ function openToolWorkspace(name) {
   side.hidden = !wants;
   $('ws-tool').classList.toggle('no-side', !wants);
 
+  recordWorkspace('tool', name);
   openWorkspace('tool');
   $('ws-title').textContent = TOOL_TITLES[name] || 'Tool';
   $('ws-sub').textContent = state.record
@@ -8469,3 +8645,4 @@ function wireCloning() {
 wireCloning();
 wirePrimerDesign();
 wireCloneCheck();
+wireWorkspaceJump();

@@ -115,7 +115,7 @@
       <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
       <ul class="menu-list" role="menu">
         <li><button id="open-pd" role="menuitem">Primer design…</button></li>
-          <li><button id="open-cc" role="menuitem">Clone check…</button></li>
+        <li><button id="open-cc" role="menuitem">Clone check…</button></li>
         <li class="menu-note">Tools that work on sequence in general —
           searching, aligning and the like — will live here too.
           Everything that works on the molecule you have open is in the
@@ -724,7 +724,18 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
   <header class="ws-bar">
     <button id="ws-back" class="btn ghost small">&larr; Back</button>
     <h1 id="ws-title">Double digestion</h1>
+    <!-- Which molecule you are working on. Every window asks you to
+         pick one and then never says which you picked, and from in
+         here the title bar behind is covered. -->
     <span id="ws-sub" class="muted"></span>
+    <!-- The window covers the menu bar, so Back was the only way out
+         and every move from one tool to another went home and back
+         out again. The list is read off the menus themselves at open
+         time, so it cannot come to disagree with them. -->
+    <label class="ws-jump" for="ws-goto">
+      <span>Go to</span>
+      <select id="ws-goto"></select>
+    </label>
   </header>
 
   <!-- Every other tool. Its own pane is moved in here rather than
