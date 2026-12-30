@@ -46,8 +46,18 @@ class TestTheMenuBar(unittest.TestCase):
         gathered = set(re.findall(r'data-pd="(\w+)"', HTML))
         self.assertEqual(panes, action | gathered)
         # And the windows that are not panes.
-        for item in ("open-dd", "open-dd-alias", "open-rc"):
+        for item in ("open-dd", "open-rc"):
             self.assertIn(item, menu("Action"))
+
+    def test_the_digest_window_has_one_way_in(self):
+        """It had three: "Restriction digest...", "Double digestion..."
+        which opened the very same window, and a "Double digest buffer"
+        pane that asked for two enzymes again to answer one question
+        the window now answers beside the digest it is about."""
+        action = menu("Action")
+        self.assertNotIn("open-dd-alias", action)
+        self.assertNotIn('data-tool="doubledigest"', action)
+        self.assertNotIn('data-tool="doubledigest"', HTML)
 
     def test_a_gathered_pane_is_not_also_an_action_entry(self):
         """Two routes to one tool is the duplication the menus were

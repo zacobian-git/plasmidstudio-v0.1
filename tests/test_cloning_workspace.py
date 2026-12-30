@@ -177,29 +177,57 @@ class TestTheCloningWindowsEnzymePickers(unittest.TestCase):
         self.html = (self.static / "index.html").read_text()
         self.js = (self.static / "app.js").read_text()
 
-    def test_each_side_has_a_named_set_picker(self):
-        for ident in ('id="rc-vset"', 'id="rc-iset"'):
-            self.assertIn(ident, self.html)
+    def test_every_slot_is_a_combobox(self):
+        """It was a search box over two shut dropdowns, with a set
+        filter above that. Typing in the box changed nothing anyone
+        could see, because the matches were inside a list that was
+        closed. The popup is under the typing now."""
+        for slot in ("rc-venz1", "rc-venz2", "rc-ienz1", "rc-ienz2"):
+            with self.subTest(slot=slot):
+                self.assertIn(f'id="{slot}-search"', self.html)
+                self.assertIn(f'id="{slot}-list"', self.html)
+                self.assertIn(f'aria-controls="{slot}-list"', self.html)
 
-    def test_the_sets_are_the_main_windows_and_not_a_second_copy(self):
-        """Written out again, the two would drift apart the first time
-        a set was added to one of them."""
-        self.assertIn("source.innerHTML", self.js)
+    def test_the_select_behind_each_one_is_hidden(self):
+        """It is the model, not the control: showing both would be
+        two pickers over one value, which is how they disagree."""
+        import re
 
-    def test_each_side_counts_against_its_own_molecule(self):
-        """Unique in the vector is not unique in the insert, and a
-        count from the wrong molecule is a wrong answer stated
-        confidently."""
-        self.assertIn("labelCloningSets", self.js)
-        self.assertIn("cloningCounts", self.js)
+        for slot in ("rc-venz1", "rc-venz2", "rc-ienz1", "rc-ienz2"):
+            with self.subTest(slot=slot):
+                tag = re.search(r'<select id="' + slot + r'"[^>]*>', self.html)
+                self.assertIsNotNone(tag)
+                self.assertIn("hidden", tag.group(0))
 
-    def test_the_search_narrows_what_the_set_left(self):
-        """Not back to all six hundred."""
+    def test_the_set_filter_and_the_search_box_are_gone(self):
+        """A third place to ask which enzymes are worth considering,
+        after the main window and the digest window, about a third
+        molecule again."""
+        for gone in ('id="rc-vset"', 'id="rc-iset"',
+                     'id="rc-venz-search"', 'id="rc-ienz-search"'):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, self.html)
+        for gone in ("cloningSet", "labelCloningSets", "countCloningEnzymes",
+                     "chooseCloningSet", "cloningKeep"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, self.js)
+
+    def test_the_window_opens_with_nothing_chosen(self):
+        """It opened on the first two tabs open, which is a cloning
+        nobody asked for: two names already sitting in the boxes read
+        as a decision made rather than one waiting to be."""
+        fill = self.js.split("async function refreshWorkspaceMolecules")[1]
+        fill = fill.split("\n}")[0]
+        self.assertIn("fill('rc-vector', { blank: true })", fill)
+        self.assertIn("fill('rc-insert', { blank: true })", fill)
+        # And the piece columns say what to do rather than sitting
+        # empty, which under a heading reads as "no pieces".
+        self.assertIn("and the pieces appear here", self.js)
+
+    def test_the_hidden_select_holds_the_whole_catalogue(self):
+        """Which is what lets the popup narrow freely: the choice
+        underneath it can never be filtered away."""
         self.assertIn("fillCloningList(side)", self.js)
-
-    def test_narrowing_a_set_does_not_unpick_an_enzyme(self):
-        """Rebuilding the options would drop the choice the filter
-        hides, so narrowing the set would un-pick it silently."""
         self.assertIn("const had = select.value;", self.js)
 
     def test_a_double_digest_is_two_named_slots(self):

@@ -130,7 +130,6 @@ function enzymeQuery() {
 async function loadEnzymes() {
   const data = await getJSON('/api/enzymes');
   state.enzymes = data.enzymes;
-  fillDoubleDigestPickers();
   state.selected = new Set(data.default_selection);
   // Say where they came from. "652 in table" with no provenance invites
   // the question the README exists to answer.
@@ -4090,7 +4089,6 @@ document.addEventListener('DOMContentLoaded', init);
 /* ── which tool is in front of you ──────────────────────────────── */
 
 const TOOL_TITLES = {
-  doubledigest: 'Double digest buffer',
   primers: 'Primer design',
   pcr: 'PCR product',
   inspect: 'Inspect an oligo',
@@ -4117,7 +4115,9 @@ const TOOL_TITLES = {
    down has been initialised. */
 const TOOLS_NEEDING_ENZYMES = new Set();
 
-state.tool = 'doubledigest';
+// Which pane is current before anyone has chosen one. It opens
+// nothing; it only decides what the Action menu has a tick beside.
+state.tool = 'primers';
 
 /* Which tool is current, without putting it on the screen. The page
    wires itself at load and has to mark the remembered tool then; it
@@ -5236,27 +5236,14 @@ function renderNebChart(box, d) {
 
 /* ── Double digest ───────────────────────────────────────────────── */
 
-function fillDoubleDigestPickers() {
-  const names = state.enzymes.map(e => e.name).sort((a, b) =>
-    a.toLowerCase().localeCompare(b.toLowerCase()));
-  for (const id of ['dd-first', 'dd-second']) {
-    const sel = $(id);
-    if (!sel || sel.options.length) continue;
-    for (const name of names) {
-      const opt = document.createElement('option');
-      opt.value = opt.textContent = name;
-      sel.append(opt);
-    }
-  }
-  const first = $('dd-first'), second = $('dd-second');
-  if (first && second && names.length > 1) {
-    if (names.includes('EcoRI')) first.value = 'EcoRI';
-    if (names.includes('BamHI')) second.value = 'BamHI';
-  }
-}
-
-function renderDoubleDigest(d, into) {
-  const box = into || $('dd-results');
+/* The buffer advice for a pair of enzymes.
+ *
+ * It had a pane of its own on the Action menu, with two more enzyme
+ * pickers in it. Asking which buffer runs the pair you have already
+ * chosen, in a window that does not know what you chose, is the same
+ * question twice; it is drawn in the digest window now, under the
+ * digest it is about, and `box` is where. */
+function renderDoubleDigest(d, box) {
   box.innerHTML = '';
 
   if (!d.answerable) {
@@ -5326,25 +5313,6 @@ function renderDoubleDigest(d, into) {
   box.append(who);
 }
 
-function wireDoubleDigest() {
-  const button = $('btn-dd');
-  if (!button) return;
-  button.addEventListener('click', async () => {
-    const first = $('dd-first').value, second = $('dd-second').value;
-    if (!first || !second) return;
-    try {
-      const d = await getJSON(
-        `/api/doubledigest?name=${encodeURIComponent(first)}`
-        + `&name=${encodeURIComponent(second)}`);
-      renderDoubleDigest(d);
-    } catch (err) {
-      $('dd-results').textContent = String(err.message || err);
-    }
-  });
-}
-
-wireDoubleDigest();
-
 /* ── Workspaces ──────────────────────────────────────────────────── */
 
 /* A full-screen view that takes over the window. The main page is a
@@ -5364,7 +5332,7 @@ const WORKSPACES = {
 
 let openWorkspaceName = '';
 
-function openWorkspace(which) {
+async function openWorkspace(which) {
   const spec = WORKSPACES[which];
   if (!spec) return;
   openWorkspaceName = which;
@@ -5374,7 +5342,14 @@ function openWorkspace(which) {
   $('ws-title').textContent = spec.title;
   $('workspace').hidden = false;
   document.body.classList.add('in-workspace');
-  refreshWorkspaceMolecules();
+  await refreshWorkspaceMolecules();
+  // The cloning window now opens with nothing chosen, so both piece
+  // columns are empty. Empty under a heading reads as a result, and
+  // the result it reads as is "no pieces"; these say what to do.
+  if (which === 'rc') {
+    await rcCut('vector');
+    await rcCut('insert');
+  }
 }
 
 function closeWorkspace() {
@@ -5745,11 +5720,17 @@ async function refreshWorkspaceMolecules() {
     molecules = [];
   }
 
-  const fill = (id, preferred) => {
+  const fill = (id, { blank = false } = {}) => {
     const sel = $(id);
     if (!sel) return;
     const had = sel.value;
     sel.innerHTML = '';
+    if (blank) {
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = '— none —';
+      sel.append(none);
+    }
     for (const m of molecules) {
       const opt = document.createElement('option');
       opt.value = String(m.key);
@@ -5759,17 +5740,19 @@ async function refreshWorkspaceMolecules() {
       sel.append(opt);
     }
     if (had && molecules.some(m => String(m.key) === had)) sel.value = had;
-    else if (preferred !== undefined && molecules[preferred]) {
-      sel.value = String(molecules[preferred].key);
-    }
+    else if (blank) sel.value = '';
+    else if (molecules.length) sel.value = String(molecules[0].key);
   };
 
   fill('ws-molecule');
   fill('pd-molecule');
-  fill('rc-vector', 0);
-  /* Vector and insert default to different molecules, because
-     cloning something into itself is not the common case. */
-  fill('rc-insert', molecules.length > 1 ? 1 : 0);
+  /* Both start at none. They used to start at the first two tabs
+     open, which is a cloning nobody asked for: the window came up
+     having already decided what goes into what, and the two names
+     sitting there read as a choice that had been made rather than
+     one waiting to be. */
+  fill('rc-vector', { blank: true });
+  fill('rc-insert', { blank: true });
 
   const enough = molecules.length > 0;
   $('ws-hint').textContent = enough
@@ -5789,12 +5772,13 @@ async function refreshWorkspaceMolecules() {
   if (openWorkspaceName === 'pd') pdNote();
 }
 
-/* The enzyme lists are long -- 652 -- so each has a search box over
-   it. A dropdown of 652 names is a list you scroll past, not one you
-   choose from. */
-function enzymeOptionsFor(select, filter,
-                          { blank = false, taken = '', keep = null } = {}) {
-  const want = (filter || '').trim().toLowerCase();
+/* Fill a hidden <select> with the whole catalogue.
+ *
+ * It is never dropped down, so its length costs nothing: the
+ * combobox over it is what anyone reads, and that shows what the
+ * typing matches. Holding all 652 here is what lets the popup
+ * narrow without the choice underneath it ever disappearing. */
+function enzymeOptionsFor(select, { blank = false, taken = '' } = {}) {
   const had = select.value;
   select.innerHTML = '';
   let shown = 0;
@@ -5805,12 +5789,6 @@ function enzymeOptionsFor(select, filter,
     select.append(none);
   }
   for (const e of state.enzymes) {
-    // A named set narrows the list before the search box does. Same
-    // exemption as the search: what is chosen stays on the list.
-    if (keep && !keep(e) && e.name !== had) continue;
-    // What is chosen here stays on the list whatever the search says,
-    // or typing in the box would quietly un-pick it.
-    if (want && !e.name.toLowerCase().includes(want) && e.name !== had) continue;
     const opt = document.createElement('option');
     opt.value = opt.textContent = e.name;
     if (!e.available) opt.classList.add('unsold');
@@ -5830,30 +5808,24 @@ function enzymeOptionsFor(select, filter,
   return shown;
 }
 
-/* Named sets in the cloning window.
+/* The enzyme pickers in the cloning window.
  *
- * The main window has had these since the enzyme list grew past what
- * anyone scrolls. The cloning window asks the same question twice --
- * which enzymes are worth considering -- about two DIFFERENT
- * molecules, so the counts behind "Unique Cutters" cannot be the
- * main window's: they have to be counted against the vector and the
- * insert separately, or the list would name enzymes that are unique
- * somewhere else. */
-
-const cloningSet = { vector: 'all', insert: 'all' };
-
-//: Cuts per enzyme, per molecule key. One request per molecule.
-const cloningCounts = new Map();
+ * Two comboboxes a side, not two dropdowns behind a search box and a
+ * set filter. The search box sat above shut dropdowns, so typing in
+ * it changed nothing you could see; the set filter asked "which
+ * enzymes are worth considering" a third time, after the main window
+ * and the digest window had each asked it, and about a different
+ * molecule again. Typing a name is the shorter road to the same
+ * place, so that is all this is now.
+ */
 
 const RC_SIDES = {
   // Two single pickers rather than one multi-select: a double digest
   // is two named slots, and "pick several from a list of 652" does
-  // not say that. The blank entry is how a single digest is asked
-  // for, which is a real if non-directional cloning.
-  vector: { picker: 'rc-vset', slots: ['rc-venz1', 'rc-venz2'],
-            search: 'rc-venz-search', molecule: 'rc-vector' },
-  insert: { picker: 'rc-iset', slots: ['rc-ienz1', 'rc-ienz2'],
-            search: 'rc-ienz-search', molecule: 'rc-insert' },
+  // not say that. Empty is how a single digest is asked for, which is
+  // a real if non-directional cloning.
+  vector: { slots: ['rc-venz1', 'rc-venz2'], molecule: 'rc-vector' },
+  insert: { slots: ['rc-ienz1', 'rc-ienz2'], molecule: 'rc-insert' },
 };
 
 function cloningKey(side) {
@@ -5861,74 +5833,8 @@ function cloningKey(side) {
   return el && el.value !== '' ? el.value : null;
 }
 
-/* The set dropdowns are the main window's, copied. Written out twice
-   more by hand, the three would drift apart the first time a set was
-   added to one of them. */
-function fillCloningSets() {
-  const source = $('enzyme-set');
-  if (!source) return;
-  for (const side of Object.keys(RC_SIDES)) {
-    const picker = $(RC_SIDES[side].picker);
-    if (!picker || picker.options.length) continue;
-    picker.innerHTML = source.innerHTML;
-    picker.value = cloningSet[side];
-    labelCloningSets(side);
-  }
-}
-
-/* The counts beside each set, for THIS side's molecule.
- *
- * The labels arrive carrying the main window's numbers, and those
- * are about the molecule the main window is showing. Next to an
- * insert that is a different molecule they would be a wrong answer
- * stated confidently, so they are stripped and recomputed here. */
-function labelCloningSets(side) {
-  const picker = $(RC_SIDES[side].picker);
-  if (!picker) return;
-  const counts = cloningCounts.get(cloningKey(side));
-  for (const option of picker.options) {
-    const set = ENZYME_SETS[option.value];
-    if (!set) continue;
-    if (set.needsCounts && !counts) {
-      option.textContent = set.label;
-      continue;
-    }
-    const n = state.enzymes.filter(
-      (e) => set.keep(e, counts ? (counts[e.name] || 0) : 0)).length;
-    option.textContent = `${set.label}  (${n.toLocaleString()})`;
-  }
-}
-
-async function countCloningEnzymes(side) {
-  const key = cloningKey(side);
-  if (key === null || cloningCounts.has(key)) return;
-  try {
-    const data = await getJSON(
-      `/api/sites?enzymes=*&key=${encodeURIComponent(key)}`
-      + (state.dnaSource ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''));
-    const counts = {};
-    for (const site of data.sites || []) {
-      counts[site.name] = (counts[site.name] || 0) + 1;
-    }
-    cloningCounts.set(key, counts);
-  } catch (err) {
-    toast(err.message);
-  }
-  labelCloningSets(side);
-}
-
-/** The predicate one side's list is filtered by, or null for all. */
-function cloningKeep(side) {
-  const set = ENZYME_SETS[cloningSet[side]];
-  if (!set || cloningSet[side] === 'all') return null;
-  const counts = cloningCounts.get(cloningKey(side)) || {};
-  return (e) => set.keep(e, counts[e.name] || 0);
-}
-
 function fillCloningList(side) {
-  const { slots, search } = RC_SIDES[side];
-  const keep = cloningKeep(side);
-  const text = $(search) ? $(search).value : '';
+  const { slots } = RC_SIDES[side];
   // Each slot greys out what the other holds: the same enzyme twice
   // is one digest written as two, and a list that simply dropped the
   // name would leave the reader wondering where it went.
@@ -5936,28 +5842,19 @@ function fillCloningList(side) {
   slots.forEach((id, i) => {
     const select = $(id);
     if (!select) return;
-    // Rebuilding the options would drop the choice the filter hides,
-    // so narrowing the set would quietly un-pick an enzyme.
+    // Unfiltered: the whole catalogue lives in the hidden select and
+    // the popup narrows it as you type, so nothing you have chosen
+    // can be hidden out from under you.
     const had = select.value;
-    enzymeOptionsFor(select, text,
-                     { blank: true, taken: held[1 - i], keep });
-    if (had && [...select.options].some(o => o.value === had)) {
+    enzymeOptionsFor(select, { blank: true, taken: held[1 - i] });
+    if (had && [...select.options].some((o) => o.value === had)) {
       select.value = had;
     }
+    showComboValue(id);
   });
 }
 
-async function chooseCloningSet(side, value) {
-  cloningSet[side] = ENZYME_SETS[value] ? value : 'all';
-  if (ENZYME_SETS[cloningSet[side]].needsCounts) {
-    await countCloningEnzymes(side);
-  }
-  labelCloningSets(side);
-  fillCloningList(side);
-}
-
 function fillWorkspaceEnzymes() {
-  fillCloningSets();
   for (const side of Object.keys(RC_SIDES)) fillCloningList(side);
   // Nothing is chosen to begin with. A digest that runs itself on two
   // enzymes you did not pick is a result you have to check before you
@@ -6000,8 +5897,8 @@ function syncWorkbenchPickers() {
   // Unfiltered: the whole catalogue lives in the select, and the
   // search narrows the list that drops down, not the select behind
   // it. Filtering both meant a name could be chosen and then hidden.
-  enzymeOptionsFor(first, '', { blank: true, taken: second.value });
-  enzymeOptionsFor(second, '', { blank: true, taken: first.value });
+  enzymeOptionsFor(first, { blank: true, taken: second.value });
+  enzymeOptionsFor(second, { blank: true, taken: first.value });
   for (const id of ['ws-enz1', 'ws-enz2']) showComboValue(id);
   showChosenWorkbenchEnzymes();
 }
@@ -6755,7 +6652,7 @@ function wireWorkspaces() {
   const back = $('ws-back');
   if (!back) return;
   back.addEventListener('click', closeWorkspace);
-  for (const id of ['open-dd', 'open-dd-alias']) {
+  for (const id of ['open-dd']) {
     const button = $(id);
     if (button) button.addEventListener('click', () => openWorkspace('dd'));
   }
@@ -6879,7 +6776,18 @@ async function rcCut(side) {
   const names = rcEnzymes(side);
   const warnBox = $(side === 'vector' ? 'rc-vwarn' : 'rc-iwarn');
   const pieceBox = $(side === 'vector' ? 'rc-vfrags' : 'rc-ifrags');
-  if (!key) { RC.cut[side] = null; return; }
+  // Nothing picked yet. Said, rather than left blank: an empty
+  // column under a heading reads as a result, and the result it
+  // reads as is "no pieces".
+  if (!key) {
+    RC.cut[side] = null;
+    warnBox.innerHTML = '';
+    pieceBox.innerHTML =
+      `<p class="muted small">Choose ${side === 'vector' ? 'a vector'
+        : 'an insert'} and an enzyme, and the pieces appear here.</p>`;
+    rcSyncNav();
+    return;
+  }
   if (!names.length) {
     RC.cut[side] = null;
     warnBox.innerHTML = '';
@@ -7460,7 +7368,7 @@ async function rcPasteInsert() {
     note.textContent = `Opened "${name}". It is chosen as the insert.`;
     $('rc-paste-box').open = false;
     cloningChoice.insert = null;
-    await chooseCloningSet('insert', cloningSet.insert);
+    fillCloningList('insert');
     await rcCut('insert');
   } catch (err) {
     note.textContent = String(err.message || err);
@@ -7586,13 +7494,7 @@ function wireCloning() {
   fillInsertTypes();
 
   for (const side of Object.keys(RC_SIDES)) {
-    const picker = $(RC_SIDES[side].picker);
-    if (!picker) continue;
-    picker.addEventListener('change', () => chooseCloningSet(side, picker.value));
-    // Counted when the list is opened, so the sets about this
-    // molecule are ready rather than arriving after the choice.
-    picker.addEventListener('mousedown', () => countCloningEnzymes(side));
-    picker.addEventListener('focus', () => countCloningEnzymes(side));
+    for (const id of RC_SIDES[side].slots) wireCombo(id);
   }
 
   for (const [id, side] of [['rc-venz1', 'vector'], ['rc-venz2', 'vector'],
@@ -7616,7 +7518,7 @@ function wireCloning() {
     el.addEventListener('change', () => {
       cloningChoice[side] = null;
       cloningChoice.orient = 0;
-      chooseCloningSet(side, cloningSet[side]);
+      fillCloningList(side);
       rcCut(side);
     });
   }
@@ -7634,6 +7536,10 @@ function wireCloning() {
       const names = rcEnzymes('vector');
       $('rc-ienz1').value = names[0] || '';
       $('rc-ienz2').value = names[1] || '';
+      // The boxes are what the reader sees; the selects behind them
+      // are only the model, so a copied choice that does not reach
+      // the boxes has not happened as far as anyone can tell.
+      fillCloningList('insert');
       cloningChoice.insert = null;
       rcCut('insert');
     });

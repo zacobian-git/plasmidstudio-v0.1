@@ -535,19 +535,18 @@ class TestTheStaticFiles(unittest.TestCase):
         self.assertIn('id="open-dd"', HTML)
         self.assertIn('id="open-rc"', HTML)
 
-    def test_the_long_enzyme_lists_have_a_search_box(self):
+    def test_every_long_enzyme_list_is_a_combobox(self):
         """652 names in a plain dropdown is a list you scroll past,
-        not one you choose from."""
-        for box in ("rc-venz-search", "rc-ienz-search"):
+        not one you choose from -- and a search box above a shut
+        dropdown searches nothing you can see. Each picker, in the
+        digest window and in the cloning window, types into its own
+        list."""
+        for box in ("ws-enz1", "ws-enz2",
+                    "rc-venz1", "rc-venz2", "rc-ienz1", "rc-ienz2"):
             with self.subTest(box=box):
-                self.assertIn(f'id="{box}"', HTML)
-                self.assertIn(box, JS)
-        # The digest pickers search from inside the control itself.
-        for box in ("ws-enz1-search", "ws-enz2-search"):
-            with self.subTest(box=box):
-                self.assertIn(f'id="{box}"', HTML)
+                self.assertIn(f'id="{box}-search"', HTML)
                 self.assertIn('role="combobox"',
-                              HTML.split(f'id="{box}"')[1][:260])
+                              HTML.split(f'id="{box}-search"')[1][:300])
 
     def test_typing_in_a_picker_drops_the_matches_into_view(self):
         """A search box over a shut dropdown filters a list nobody
@@ -575,8 +574,12 @@ class TestTheStaticFiles(unittest.TestCase):
         """Filtering the select too meant an enzyme could be chosen
         and then hidden by the next keystroke."""
         body = JS.split("function syncWorkbenchPickers")[1].split("\n}")[0]
-        self.assertIn("enzymeOptionsFor(first, '',", body)
-        self.assertIn("enzymeOptionsFor(second, '',", body)
+        self.assertIn("enzymeOptionsFor(first, {", body)
+        self.assertIn("enzymeOptionsFor(second, {", body)
+        # No filter argument left to pass: the select holds the whole
+        # catalogue and only the popup narrows.
+        maker = JS.split("function enzymeOptionsFor")[1].split("\n}")[0]
+        self.assertNotIn("filter", maker)
 
     def test_a_name_the_other_picker_holds_cannot_be_clicked(self):
         self.assertIn("is-taken", JS)

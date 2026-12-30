@@ -80,13 +80,12 @@
     <div class="menu">
       <button class="menu-title" aria-haspopup="true" aria-expanded="false">Action</button>
       <ul class="menu-list" role="menu">
+        <!-- One entry, not three. "Double digestion" opened the same
+             window under a second name, and "Double digest buffer" was
+             a pane that answered one question the window now answers
+             in place, beside the digest it is about. -->
         <li><button id="open-dd" role="menuitem">Restriction digest…</button></li>
-        <!-- The same window. People look for the term, and it did used
-             to be a separate tool, so the name still opens it. -->
-        <li><button id="open-dd-alias" role="menuitem">Double digestion…</button></li>
         <li><button id="open-rc" role="menuitem">Restriction cloning…</button></li>
-        <li class="sep" role="separator"></li>
-        <li><button class="checkable" role="menuitemradio" data-tool="doubledigest">Double digest buffer</button></li>
         <li class="sep" role="separator"></li>
         <li><button class="checkable" role="menuitemradio" data-tool="cloning">Cut &amp; ligate</button></li>
         <li><button class="checkable" role="menuitemradio" data-tool="assembly">Golden Gate &amp; Gibson</button></li>
@@ -395,19 +394,6 @@
          scrolled past rather than a panel you read; the Tools menu picks
          which one is in front of you. -->
     <div id="tool-panes">
-
-      <section class="tool-pane" data-tool="doubledigest" hidden>
-        <p class="hint muted">Which single buffer runs two enzymes at once.
-          New England Biolabs' measurements of their own enzymes in their
-          own buffers &mdash; they do not carry over to the same enzyme
-          bought elsewhere.</p>
-        <div class="tool-form stacked">
-          <label>first <select id="dd-first"></select></label>
-          <label>second <select id="dd-second"></select></label>
-          <button id="btn-dd" class="btn ghost small">Compare</button>
-        </div>
-        <div id="dd-results"></div>
-      </section>
 
       <section class="tool-pane" data-tool="primers" hidden>
         <div class="tool-form">
@@ -986,6 +972,16 @@ turning the map, which only changes the view.</p>
       </section>
       <section class="help-topic" id="help-cloning">
         <h2>Cloning, assembly and checking clones</h2>
+<p><strong>Action → Restriction cloning…</strong> is the three steps in
+order: cut the vector, cut the insert, ligate. It opens with nothing
+chosen — no vector, no insert, no enzymes — because a window that has
+already decided what goes into what is one whose answer you have to
+check before you can use it. Each enzyme box is a combobox: type a few
+letters and the matches drop down under what you typed. Whichever
+enzyme one slot holds is greyed out in the other, since the same enzyme
+twice is a single digest written as two; leaving the second empty is how
+you ask for a single digest, which is a real if non-directional
+cloning.</p>
 <p><strong>Action → Cut &amp; ligate</strong> cuts a vector and an insert,
 shows the fragments, and builds the products — including which way round
 the insert went. An insert in the wrong orientation ligates perfectly,
@@ -1220,15 +1216,31 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
           <span>Vector</span>
           <select id="rc-vector"></select>
         </label>
-        <div class="ws-field">
+        <div class="ws-field rc-enz-field">
           <span class="ws-label">Cut it with</span>
-          <select id="rc-vset" class="rc-set"
-                  title="Narrow the list to a named set"></select>
-          <input id="rc-venz-search" type="search" placeholder="search…"
-                 autocomplete="off">
-          <select id="rc-venz1" class="rc-enz"></select>
+          <div class="combo">
+            <input id="rc-venz1-search" class="combo-input" type="text"
+                   role="combobox" aria-expanded="false"
+                   aria-autocomplete="list" aria-controls="rc-venz1-list"
+                   aria-label="First enzyme for the vector" autocomplete="off"
+                   placeholder="none — type to search">
+            <ul id="rc-venz1-list" class="combo-list" role="listbox"
+                aria-label="First enzyme for the vector" hidden></ul>
+            <select id="rc-venz1" class="rc-enz" hidden tabindex="-1"
+                    aria-hidden="true"></select>
+          </div>
           <span class="rc-and">and</span>
-          <select id="rc-venz2" class="rc-enz"></select>
+          <div class="combo">
+            <input id="rc-venz2-search" class="combo-input" type="text"
+                   role="combobox" aria-expanded="false"
+                   aria-autocomplete="list" aria-controls="rc-venz2-list"
+                   aria-label="Second enzyme for the vector" autocomplete="off"
+                   placeholder="none — type to search">
+            <ul id="rc-venz2-list" class="combo-list" role="listbox"
+                aria-label="Second enzyme for the vector" hidden></ul>
+            <select id="rc-venz2" class="rc-enz" hidden tabindex="-1"
+                    aria-hidden="true"></select>
+          </div>
           <p class="hint muted">Two different enzymes give a directional
             cloning. One opens the circle, and the insert can then go in
             either way round.</p>
@@ -1271,15 +1283,31 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
           <button id="rc-paste-go" class="btn" type="button">Use this</button>
           <p id="rc-paste-note" class="hint muted"></p>
         </details>
-        <div class="ws-field">
+        <div class="ws-field rc-enz-field">
           <span class="ws-label">Cut it with</span>
-          <select id="rc-iset" class="rc-set"
-                  title="Narrow the list to a named set"></select>
-          <input id="rc-ienz-search" type="search" placeholder="search…"
-                 autocomplete="off">
-          <select id="rc-ienz1" class="rc-enz"></select>
+          <div class="combo">
+            <input id="rc-ienz1-search" class="combo-input" type="text"
+                   role="combobox" aria-expanded="false"
+                   aria-autocomplete="list" aria-controls="rc-ienz1-list"
+                   aria-label="First enzyme for the insert" autocomplete="off"
+                   placeholder="none — type to search">
+            <ul id="rc-ienz1-list" class="combo-list" role="listbox"
+                aria-label="First enzyme for the insert" hidden></ul>
+            <select id="rc-ienz1" class="rc-enz" hidden tabindex="-1"
+                    aria-hidden="true"></select>
+          </div>
           <span class="rc-and">and</span>
-          <select id="rc-ienz2" class="rc-enz"></select>
+          <div class="combo">
+            <input id="rc-ienz2-search" class="combo-input" type="text"
+                   role="combobox" aria-expanded="false"
+                   aria-autocomplete="list" aria-controls="rc-ienz2-list"
+                   aria-label="Second enzyme for the insert" autocomplete="off"
+                   placeholder="none — type to search">
+            <ul id="rc-ienz2-list" class="combo-list" role="listbox"
+                aria-label="Second enzyme for the insert" hidden></ul>
+            <select id="rc-ienz2" class="rc-enz" hidden tabindex="-1"
+                    aria-hidden="true"></select>
+          </div>
           <button id="rc-same-enz" class="btn btn-quiet" type="button">
             Use the vector's enzymes</button>
         </div>

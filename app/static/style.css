@@ -1747,59 +1747,73 @@ body.in-workspace { overflow: hidden; }
 }
 .combo-input::placeholder { color: var(--muted); }
 
+.combo-input:focus { background-image: none; }   /* typing, not picking */
+
 .combo-list {
   position: absolute;
   z-index: 40;
-  top: calc(100% + 4px);
+  top: calc(100% + 5px);
   left: 0; right: 0;
-  max-height: 248px;
+  max-height: 264px;
   overflow-y: auto;
+  overscroll-behavior: contain;   /* the page does not scroll with it */
   margin: 0;
-  padding: 4px;
+  padding: 5px;
   list-style: none;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, .14);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06),
+              0 12px 28px -6px rgba(15, 23, 42, .18);
+  /* It arrives rather than appearing: a list that is simply there on
+     the next frame reads as the page having jumped. */
+  animation: combo-open .12s cubic-bezier(.2, .8, .3, 1);
+  transform-origin: top center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
+@keyframes combo-open {
+  from { opacity: 0; transform: translateY(-4px) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+.combo-list::-webkit-scrollbar { width: 9px; }
+.combo-list::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border: 3px solid var(--surface);   /* inset, so it is a hairline */
+  border-radius: 99px;
+}
+.combo-list::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
 .combo-option {
   padding: 6px 9px;
-  border-radius: 6px;
+  border-radius: 7px;
   font-size: 12.5px;
+  line-height: 1.5;
   cursor: pointer;
+  /* No transition on the background: the arrow keys run faster than
+     a fade, and a trail of half-lit rows loses which one is current. */
 }
-.combo-option.is-active { background: var(--accent-soft); }
+/* Pointer and keyboard are separate states. Sharing one would light
+   two rows whenever the hand and the arrow keys disagree, and the
+   row Enter takes is the keyboard's. */
+.combo-option:hover:not(.is-taken) { background: var(--surface-2); }
+.combo-option.is-active {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .combo-option.unsold { color: var(--muted); }
 /* Already chosen in the other picker: shown rather than dropped,
    because a name that vanishes from a list is a question. */
 .combo-option.is-taken { color: var(--muted); cursor: default; }
-.combo-option.is-taken.is-active { background: none; }
+.combo-option.is-taken.is-active { background: none; box-shadow: none; }
 .combo-none { color: var(--muted); }
 .combo-empty {
   padding: 7px 9px;
   font-size: 12px;
   color: var(--muted);
 }
-
-/* The search box above each one, so the pair reads as one control. */
-.ws-field input[type="search"] {
-  padding: 7px 10px;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  transition: border-color .13s ease, box-shadow .13s ease;
-}
-.ws-field input[type="search"]:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.ws-field input[type="search"]:disabled {
-  background: var(--surface-2);
-  color: var(--muted);
+@media (prefers-reduced-motion: reduce) {
+  .combo-list { animation: none; }
 }
 
 /* ── single or double ─────────────────────────────────────────────
@@ -2317,10 +2331,15 @@ body.in-workspace { overflow: hidden; }
 .ws-label { display: block; font-size: 11px; letter-spacing: .04em;
             text-transform: uppercase; color: var(--muted);
             margin-bottom: 4px; }
-.rc-enz { width: 100%; }
 .rc-and { display: block; text-align: center; font-size: 11px;
-          color: var(--muted); margin: 3px 0; }
-.rc-set { margin-bottom: 6px; }
+          color: var(--muted); margin: 5px 0; }
+/* The two boxes and the "and" between them are one control, so they
+   are spaced as one and the popup is free to overhang what is under
+   it rather than pushing the column about. */
+.rc-enz-field { position: relative; z-index: 2; }
+.rc-enz-field .combo + .rc-and { margin-top: 6px; }
+.rc-enz-field .hint { margin-top: 8px; }
+.rc-enz-field .btn-quiet { margin-top: 8px; }
 
 .rc-paste summary { cursor: pointer; font-size: 12px; color: var(--accent); }
 .rc-paste textarea { width: 100%; font: 11px/1.4 var(--mono); resize: vertical; }
