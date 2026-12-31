@@ -256,9 +256,15 @@ deletions by size.
 
 ### 6. Feature library: the pipeline, not the hand-curation **(not code-bound)**
 
-*Why:* 31 built-in features against an incumbent’s ~2,500. This is their
+*Why:* 63 built-in features against an incumbent’s ~2,500. This is their
 real moat, and auto-annotation is how a user judges a tool in the first
 minute: a plasmid that comes up blank looks broken.
+
+*Where 1.0 got to:* 31 short motifs recovered 10% of what real vectors
+are annotated with. 32 long elements cut from public GenBank records,
+approximate matching at 80% identity and a chance filter take that to
+67%, and to 82% once a lab loads twenty of its own vectors through
+File → Reference vectors…  The hand-curation below is still the gap.
 
 *What for phase 1:* not two and a half thousand hand-curated elements —
 that is a scientist's months, not a programmer's. Instead:
