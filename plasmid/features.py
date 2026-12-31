@@ -153,6 +153,21 @@ class Record:
         """
         return [f for f in self.features if f.type not in BOOKKEEPING_TYPES]
 
+    def feature_at(self, index: int) -> int:
+        """Where in ``features`` the ``index``-th shown feature lives.
+
+        Everything outside the engine counts features the way they are
+        shown -- the map's ``data-feature``, the rows of the feature
+        list, the index the edit and sequence routes take.  The
+        bookkeeping is not shown and so is not counted, and this is the
+        one place that turns the one numbering into the other.
+        """
+        shown = self.shown_features()
+        if not 0 <= index < len(shown):
+            raise IndexError(f"no feature {index}")
+        wanted = shown[index]
+        return next(i for i, f in enumerate(self.features) if f is wanted)
+
     def sorted_features(self) -> list[Feature]:
         """Largest first, so small features draw on top of the ones enclosing them."""
         return sorted(self.shown_features(), key=lambda f: -f.length(self.seq))

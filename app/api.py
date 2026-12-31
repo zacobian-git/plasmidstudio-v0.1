@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any
 
 from plasmid import (
-    BOOKKEEPING_TYPES,
     DnaSeq,
     Feature,
     Record,
@@ -163,9 +162,7 @@ def feature_sequence_json(record: Record, index: int) -> dict[str, Any]:
     record stores it; for a minus-strand feature the two differ, and which
     one is on screen is not a detail.
     """
-    if not 0 <= index < len(record.features):
-        raise IndexError(f"no feature {index}")
-    feature = record.features[index]
+    feature = record.features[record.feature_at(index)]
     data = feature_json(record, index, feature)
     bases = feature.extract(record.seq)
     data["bases"] = bases
@@ -198,8 +195,7 @@ def record_json(record: Record) -> dict[str, Any]:
         "metadata": dict(record.metadata),
         "features": [
             feature_json(record, i, f)
-            for i, f in enumerate(record.features)
-            if f.type not in BOOKKEEPING_TYPES
+            for i, f in enumerate(record.shown_features())
         ],
     }
 
@@ -2368,13 +2364,15 @@ def apply_edit(record: Record, operation: str, params: dict[str, Any]):
     if operation == "set_origin":
         return editing.set_origin(record, number("origin"))
     if operation == "delete_feature":
-        return editing.delete_feature(record, number("index"))
+        return editing.delete_feature(
+            record, record.feature_at(number("index")))
     if operation == "feature":
         # Only the fields actually sent are changed: a dialog that shows
         # four of them must not blank the rest by omission.
         changes = {k: params[k] for k in editing.FEATURE_FIELDS
                    if params.get(k) is not None}
-        return editing.update_feature(record, number("index"), **changes)
+        return editing.update_feature(
+            record, record.feature_at(number("index")), **changes)
     return editing.reverse_complement_record(record)
 
 

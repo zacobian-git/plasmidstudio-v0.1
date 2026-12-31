@@ -897,11 +897,37 @@ class TestTheFilesOwnBookkeeping(unittest.TestCase):
         rows = api.record_json(self.record)["features"]
         self.assertEqual([r["label"] for r in rows], ["T7 promoter", "{TNF}"])
 
-    def test_the_rows_still_point_at_the_right_features(self):
-        """Dropping a row must not shift the indices the rows carry."""
-        for row in api.record_json(self.record)["features"]:
-            self.assertEqual(self.record.features[row["index"]].type,
-                             row["type"])
+    def test_the_rows_are_numbered_the_way_they_are_shown(self):
+        """A row's index is its place in the list, so the page can read
+        the row it drew straight out of the array it was sent."""
+        rows = api.record_json(self.record)["features"]
+        self.assertEqual([r["index"] for r in rows], list(range(len(rows))))
+
+    def test_every_route_that_takes_an_index_means_the_same_one(self):
+        """The map's data-feature, the rows, the sequence route and the
+        edit routes all count the shown features.  Disagree by one and
+        clicking a feature selects its neighbour."""
+        from plasmid.render import LinearMap
+        import re
+
+        rows = api.record_json(self.record)["features"]
+        linear = read_genbank(self.text.replace("circular SYN", "linear   SYN"))
+        drawn = re.findall(
+            r'class="feature-label" data-feature="(\d+)"[^>]*>([^<]+)<',
+            LinearMap(linear).render())
+        self.assertTrue(drawn, "the map drew no feature labels")
+        for index, label in drawn:
+            self.assertEqual(rows[int(index)]["label"], label)
+
+        for i, row in enumerate(rows):
+            self.assertEqual(
+                api.feature_sequence_json(self.record, i)["label"],
+                row["label"])
+
+        gone = api.apply_edit(self.record, "delete_feature", {"index": 0})
+        self.assertEqual(gone.removed, [rows[0]["label"]])
+        self.assertTrue(any(f.type == "source" for f in gone.record.features),
+                        "the bookkeeping must not be what gets deleted")
 
     def test_the_count_does_not_include_it(self):
         self.assertEqual(api.about_json(self.record)["open"]["features"], 2)

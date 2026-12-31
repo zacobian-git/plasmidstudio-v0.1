@@ -1214,7 +1214,7 @@ class CircularMap:
         # Index features by identity so each drawn path can name the feature
         # it came from.  An interactive viewer needs that back-reference;
         # a static SVG simply ignores the extra attribute.
-        index_of = {id(f): i for i, f in enumerate(rec.features)}
+        index_of = {id(f): i for i, f in enumerate(rec.shown_features())}
         for feat in rec.sorted_features():
             index = index_of.get(id(feat), -1)
             color, _ = feature_colors(feat)
@@ -1591,7 +1591,10 @@ class LinearMap:
 
         feature_spans = []
         feature_names = []
-        for feature in rec.features:
+        # The file's own bookkeeping names no part of the molecule; it
+        # would otherwise take a full-width bar and a row of its own.
+        shown = rec.shown_features()
+        for feature in shown:
             start, end = max(0, feature.start), min(n, feature.end)
             half = _text_width(feature.display_label, st.feature_font_size,
                                st.glyph_width_ratio) / 2
@@ -1895,7 +1898,7 @@ class LinearMap:
                 )
             body.append("</g>")
 
-        for index, feature in enumerate(rec.features):
+        for index, feature in enumerate(shown):
             y = features_top + feature_rows[index] * (row + 8)
             start, end = max(0, feature.start), min(n, feature.end)
             if not shows(*feature_spans[index]):
