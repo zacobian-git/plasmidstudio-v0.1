@@ -1242,8 +1242,11 @@ function renderMeasureBar() {
   const bar = $('measure');
   if (!bar) return;
   const sel = state.selection;
-  if (!state.record || !sel) { bar.hidden = true; return; }
-  bar.hidden = false;
+  // Not `hidden`: taking the bar out of the layout and putting it back
+  // resizes the view above it, so the map jumped every time anything was
+  // picked or dropped. It keeps its box and loses its ink instead.
+  if (!state.record || !sel) { bar.classList.add('is-empty'); return; }
+  bar.classList.remove('is-empty');
 
   const m = state.measure;
   const n = state.record.length;

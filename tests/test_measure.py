@@ -38,12 +38,25 @@ class TestTheBarIsThere(unittest.TestCase):
             with self.subTest(ident=ident):
                 self.assertIn(f'id="{ident}"', HTML)
 
-    def test_it_starts_hidden(self):
+    def test_it_starts_blank(self):
         """Nothing is selected when the page opens, and a bar reporting
         on nothing is a row of furniture."""
         tag = re.search(r'<div id="measure"[^>]*>', HTML)
         self.assertIsNotNone(tag)
-        self.assertIn("hidden", tag.group(0))
+        self.assertIn("is-empty", tag.group(0))
+
+    def test_it_keeps_its_box_when_it_is_blank(self):
+        """`hidden` would take it out of the layout, and the view above
+        it would resize every time anything was picked or dropped --
+        the map jumping under the click that chose a feature.  It goes
+        invisible instead, so the space stays spoken for."""
+        rule = re.search(r"\.measure\.is-empty\s*\{([^}]*)\}", CSS)
+        self.assertIsNotNone(rule, "no rule blanks the bar")
+        self.assertIn("visibility", rule.group(1))
+        self.assertNotIn("display", rule.group(1))
+        tag = re.search(r'<div id="measure"[^>]*>', HTML)
+        self.assertNotIn("hidden", tag.group(0))
+
 
     def test_it_is_under_the_canvas_and_not_in_a_tool_panel(self):
         """The question is the same under the map and under the
@@ -218,9 +231,12 @@ class TestWhatTheBarSays(unittest.TestCase):
         self.assertIn("cuts at", body)
         self.assertIn("Shift-click another", body)
 
-    def test_it_hides_itself_when_nothing_is_selected(self):
+    def test_it_goes_blank_when_nothing_is_selected(self):
+        """Blank, not gone: see
+        TestTheBarIsThere.test_it_keeps_its_box_when_it_is_blank."""
         body = body_of("renderMeasureBar")
-        self.assertIn("bar.hidden = true", body)
+        self.assertIn("is-empty", body)
+        self.assertNotIn("bar.hidden", body)
 
 
 class TestTheProvenanceNoteGoesAway(unittest.TestCase):

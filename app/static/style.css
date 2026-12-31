@@ -1102,6 +1102,10 @@ details.section > summary:focus-visible {
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
+/* The bar holds its height whether or not anything is selected. The
+   Clear button sets that height, so it is the same either way, and the
+   view above never resizes under a click. */
+.measure.is-empty { visibility: hidden; }
 .measure-what { color: var(--muted); }
 .measure-what b { color: var(--text); font-weight: 600; }
 .measure-size {
