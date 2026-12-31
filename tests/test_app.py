@@ -844,3 +844,79 @@ class TestNewFeatureApi(unittest.TestCase):
                                  [("artefact.ab1", write_ab1_bytes(artefact))])
         self.assertTrue(data["results"][0]["passed"])
         self.assertFalse(data["results"][0]["differences"][0]["confident"])
+
+
+class TestTheFilesOwnBookkeeping(unittest.TestCase):
+    """GenBank's ``source`` names no part of the molecule.
+
+    Every GenBank file carries one, spanning base 1 to the end and
+    holding the organism and the molecule type; a ``.dna`` file carries
+    none.  Drawn, it put a full-circle arc with a leader line on every
+    map read from GenBank.  It has to survive a round trip all the same,
+    so it is kept on the Record and left out of what is shown.
+    """
+
+    def setUp(self):
+        bases = "ACGT" * 300
+        lines = [
+            "LOCUS       VB261231                1200 bp ds-DNA     "
+            "circular SYN 31-DEC-2026",
+            "FEATURES             Location/Qualifiers",
+            "     source          1..1200",
+            '                     /organism="synthetic DNA construct"',
+            '                     /mol_type="other DNA"',
+            "     promoter        100..250",
+            '                     /label="T7 promoter"',
+            "     CDS             300..600",
+            '                     /label="{TNF}"',
+            "ORIGIN",
+        ]
+        for i in range(0, 1200, 60):
+            body = " ".join(bases[i + j:i + j + 10] for j in range(0, 60, 10))
+            lines.append(f"{i + 1:>9} {body}")
+        lines.append("//")
+        self.text = "\n".join(lines) + "\n"
+        self.record = read_genbank(self.text)
+
+    def test_reading_keeps_it(self):
+        self.assertEqual([f.type for f in self.record.features],
+                         ["source", "promoter", "CDS"])
+
+    def test_it_is_not_one_of_the_shown_features(self):
+        self.assertEqual([f.type for f in self.record.shown_features()],
+                         ["promoter", "CDS"])
+
+    def test_the_map_does_not_draw_it(self):
+        from plasmid.render import render_map
+        svg = render_map(self.record)
+        self.assertNotIn(">source<", svg)
+        self.assertIn("T7 promoter", svg)
+        self.assertIn("TNF", svg)
+
+    def test_the_feature_list_leaves_it_out(self):
+        rows = api.record_json(self.record)["features"]
+        self.assertEqual([r["label"] for r in rows], ["T7 promoter", "{TNF}"])
+
+    def test_the_rows_still_point_at_the_right_features(self):
+        """Dropping a row must not shift the indices the rows carry."""
+        for row in api.record_json(self.record)["features"]:
+            self.assertEqual(self.record.features[row["index"]].type,
+                             row["type"])
+
+    def test_the_count_does_not_include_it(self):
+        self.assertEqual(api.about_json(self.record)["open"]["features"], 2)
+
+    def test_writing_the_file_back_writes_it_back(self):
+        out = write_genbank(self.record)
+        self.assertIn("     source          1..1200", out)
+        self.assertIn("synthetic DNA construct", out)
+        self.assertEqual([f.type for f in read_genbank(out).features],
+                         ["source", "promoter", "CDS"])
+
+    def test_a_file_without_one_is_unchanged(self):
+        plain = self.text.replace(
+            "     source          1..1200\n"
+            '                     /organism="synthetic DNA construct"\n'
+            '                     /mol_type="other DNA"\n', "")
+        record = read_genbank(plain)
+        self.assertEqual(record.shown_features(), record.features)

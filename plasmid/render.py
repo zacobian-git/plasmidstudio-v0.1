@@ -481,9 +481,10 @@ class CircularMap:
         # expression cassette -- up a staircase of rings off the molecule.
         # Primers ride rings of their own beyond the features: they are
         # reagents, not parts of the molecule.
-        primers = [f for f in record.features if f.style == "primer"]
+        shown = record.shown_features()
+        primers = [f for f in shown if f.style == "primer"]
         self.tracks = assign_tracks(
-            [f for f in record.features if f.style != "primer"], self.n)
+            [f for f in shown if f.style != "primer"], self.n)
         # Room for the length each is drawn at, not only its bases.
         drawn = self.st.primer_min_length / (TAU * self.st.backbone_radius)
         self.primer_rings = assign_tracks(

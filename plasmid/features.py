@@ -34,6 +34,17 @@ FEATURE_STYLES: dict[str, str] = {
 }
 
 
+#: Feature types that are a file's bookkeeping rather than a part of the
+#: molecule.  Every GenBank file carries a ``source`` spanning base 1 to
+#: the end, holding the organism and the molecule type; a ``.dna`` file
+#: carries none.  Drawing it puts a full-circle arc with a leader line on
+#: every map read from GenBank, and a row naming no part of the construct
+#: at the top of every feature list.  It is kept on the Record, so that
+#: writing the file back writes it back unchanged, and left out of what
+#: is shown.
+BOOKKEEPING_TYPES = frozenset({"source"})
+
+
 @dataclass
 class Feature:
     """An annotation on a molecule.
@@ -133,9 +144,18 @@ class Record:
         self.features.append(feature)
         return feature
 
+    def shown_features(self) -> list[Feature]:
+        """The features that name a part of the molecule.
+
+        Everything but the file's own bookkeeping -- see
+        ``BOOKKEEPING_TYPES``.  ``features`` still holds all of them, so
+        writing the record back out loses nothing.
+        """
+        return [f for f in self.features if f.type not in BOOKKEEPING_TYPES]
+
     def sorted_features(self) -> list[Feature]:
         """Largest first, so small features draw on top of the ones enclosing them."""
-        return sorted(self.features, key=lambda f: -f.length(self.seq))
+        return sorted(self.shown_features(), key=lambda f: -f.length(self.seq))
 
     def features_of_type(self, *types: str) -> list[Feature]:
         wanted = set(types)

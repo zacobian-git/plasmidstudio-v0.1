@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from plasmid import (
+    BOOKKEEPING_TYPES,
     DnaSeq,
     Feature,
     Record,
@@ -137,7 +138,7 @@ def about_json(record: Record | None = None, source_name: str = "") -> dict[str,
             "source": source_name,
             "length": len(record.seq),
             "circular": record.seq.circular,
-            "features": len(record.features),
+            "features": len(record.shown_features()),
         },
         "citation": (
             "Roberts RJ, Vincze T, Posfai J, Macelis D. REBASE -- a database "
@@ -196,7 +197,9 @@ def record_json(record: Record) -> dict[str, Any]:
         "gc_fraction": round(seq.gc_fraction, 4),
         "metadata": dict(record.metadata),
         "features": [
-            feature_json(record, i, f) for i, f in enumerate(record.features)
+            feature_json(record, i, f)
+            for i, f in enumerate(record.features)
+            if f.type not in BOOKKEEPING_TYPES
         ],
     }
 

@@ -40,7 +40,7 @@ from .cloning import (
 from .digest import Fragment, Site, digest, find_sites, non_cutters, unique_cutters
 from .edit import EditResult
 from .enzymes import ENZYMES, VALIDATED_AGAINST, Enzyme, common_set
-from .features import Feature, Record
+from .features import BOOKKEEPING_TYPES, Feature, Record
 from .io_ab1 import Ab1Error, Trace, read_ab1, read_ab1_bytes
 from .io_fasta import (
     FastaError,
@@ -148,6 +148,7 @@ __all__ = [
     "validate_clone",
     "Enzyme",
     "ENZYMES",
+    "BOOKKEEPING_TYPES",
     "Feature",
     "Fragment",
     "Record",
