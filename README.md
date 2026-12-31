@@ -276,8 +276,26 @@ pyinstaller plasmidstudio.spec        # one executable in dist/
 PLASMIDSTUDIO_CONSOLE=1 pyinstaller plasmidstudio.spec   # with a console
 ```
 
-Build on the platform it is for; there is no cross-building, and a macOS
-build has to be signed and notarised or Gatekeeper will not open it.
+Build on the platform it is for; there is no cross-building, which is
+why releases are built by GitHub rather than on anyone's machine:
+
+```bash
+git tag v0.5.0 && git push origin v0.5.0
+```
+
+builds on a real Windows runner and a real macOS one, runs the suite and
+then a smoke check on each result -- it has to start, serve the page and
+report the whole enzyme table, because a build that imports cleanly and
+cannot find its own interface looks fine until someone opens it -- and
+attaches both to a *draft* release with checksums.  Draft, because the
+builds are unsigned: Windows warns through SmartScreen and macOS refuses
+to open an unsigned download at all, so the first launch there needs
+right-click and Open.  Signing is a separate thing and costs money.
+
+`workflow_dispatch` runs the same build without tagging, and the tag has
+to agree with `plasmid/__version__` or the run stops: a build whose
+filename and About box name different releases is confusing to discover
+later and cheap to catch here.
 
 The spec ships three things the running program opens -- the browser UI,
 the demo construct, and the cached REBASE file the start-up check

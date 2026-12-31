@@ -1,0 +1,176 @@
+# Builds what people download.  There is no cross-building: a Windows
+# .exe has to be built on Windows and a macOS .app on macOS, which is
+# the whole reason this runs here rather than on anyone's machine.
+#
+#   git tag v0.5.0 && git push origin v0.5.0
+#
+# makes a draft release with both builds attached.  Draft, not
+# published: the binaries are unsigned, so check them on a real machine
+# before anyone else downloads them.  workflow_dispatch builds the same
+# thing without tagging, for when you want to see whether it builds.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # A tag that disagrees with plasmid/__version__ would ship a build
+  # whose About box names a different release than its filename. Cheap
+  # to check, confusing to discover later.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: read
+        shell: bash
+        run: |
+          version=$(python3 -c "import re; print(re.search(r'__version__\s*=\s*[\"\x27]([^\"\x27]+)', open('plasmid/__init__.py').read()).group(1))")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "plasmid/__init__.py says $version"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$version" ]; then
+              echo "::error::tag ${GITHUB_REF_NAME} does not match __version__ $version"
+              exit 1
+            fi
+            echo "tag ${GITHUB_REF_NAME} agrees"
+          fi
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # The suite before the build: a green build of broken code is
+      # worse than no build, because it gets downloaded.
+      - name: Run the suite
+        working-directory: tests
+        run: python -m unittest discover -s .
+
+      - name: Install PyInstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller
+
+      - name: Build
+        run: pyinstaller plasmidstudio.spec --noconfirm
+
+      # Named with the version and the platform, because a file called
+      # PlasmidStudio.exe in a downloads folder says nothing about
+      # which one it is.
+      - name: Package (windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          mv dist/PlasmidStudio.exe \
+             "PlasmidStudio-${{ needs.version.outputs.version }}-windows.exe"
+
+      # ditto, not zip: it keeps the symlinks and the bundle structure
+      # a .app needs, which a plain zip quietly flattens.
+      - name: Package (macos)
+        if: matrix.platform == 'macos'
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            dist/PlasmidStudio.app \
+            "PlasmidStudio-${{ needs.version.outputs.version }}-macos.zip"
+
+      # It starts, serves the page, and reports the table it loaded.
+      # A build that imports cleanly and then cannot find its own UI
+      # looks fine until someone opens it.
+      - name: Check it runs
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys, time, urllib.request, glob, os
+          exe = (glob.glob("dist/PlasmidStudio.exe")
+                 or glob.glob("dist/PlasmidStudio.app/Contents/MacOS/PlasmidStudio")
+                 or glob.glob("dist/PlasmidStudio"))
+          if not exe:
+              sys.exit("no executable was produced")
+          proc = subprocess.Popen([exe[0], "--no-browser", "--no-rebase-check",
+                                   "--port", "8765"])
+          try:
+              for _ in range(40):
+                  time.sleep(1)
+                  try:
+                      with urllib.request.urlopen(
+                              "http://127.0.0.1:8765/api/about", timeout=2) as r:
+                          about = json.load(r)
+                      break
+                  except Exception:
+                      continue
+              else:
+                  sys.exit("it never answered")
+              with urllib.request.urlopen(
+                      "http://127.0.0.1:8765/api/enzymes", timeout=5) as r:
+                  table = json.load(r)
+              count = len(table.get("enzymes", []))
+              print(f"version {about['version']}, {count} enzymes, "
+                    f"{about['dependencies']}")
+              if count < 600:
+                  sys.exit(f"only {count} enzymes: the generated table "
+                           f"did not make it into the build")
+              with urllib.request.urlopen(
+                      "http://127.0.0.1:8765/", timeout=5) as r:
+                  page = r.read()
+              if b"<!DOCTYPE html>" not in page:
+                  sys.exit("the page did not come back")
+              print("serves the page, loads the table")
+          finally:
+              proc.terminate()
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlasmidStudio-${{ matrix.platform }}
+          path: PlasmidStudio-*
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          sha256sum PlasmidStudio-* > SHA256SUMS
+          cat SHA256SUMS
+
+      # gh rather than a third-party action: it is already on the
+      # runner, and a release workflow is a bad place to trust code
+      # from outside the repository.
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "PlasmidStudio ${{ needs.version.outputs.version }}" \
+            --draft \
+            --notes "Unsigned builds. Windows will warn through SmartScreen; macOS refuses to open an unsigned download, so the first launch needs right-click and Open.
+
+          Nothing is installed and nothing is sent anywhere: the program serves its own interface on 127.0.0.1 and opens a browser at it. Sequence stays on the machine." \
+            PlasmidStudio-* SHA256SUMS

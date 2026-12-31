@@ -24,6 +24,7 @@ a machine that has never been online.
 """
 
 import os
+import sys
 
 block_cipher = None
 
@@ -32,6 +33,21 @@ block_cipher = None
 # a start-up failure is silent. Set PLASMIDSTUDIO_CONSOLE=1 when
 # building to get a console window to read errors in.
 CONSOLE = bool(os.environ.get("PLASMIDSTUDIO_CONSOLE"))
+
+# Read rather than restated: a version in two places is a version that
+# disagrees with itself.  Parsed, not imported, so the spec does not
+# depend on the package importing cleanly under PyInstaller's own
+# interpreter.
+def _version():
+    import re
+    text = open("plasmid/__init__.py", encoding="utf-8").read()
+    match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', text)
+    if not match:
+        raise SystemExit("plasmid/__init__.py has no __version__")
+    return match.group(1)
+
+
+VERSION = _version()
 
 a = Analysis(
     ["plasmidstudio.py"],
@@ -98,3 +114,26 @@ exe = EXE(
     entitlements_file=None,
     # icon="packaging/icon.ico",   # when there is one
 )
+
+# On macOS a bare executable opens a Terminal window when it is
+# double-clicked, which is not an application.  BUNDLE wraps it in the
+# .app directory the Finder expects.  It is still unsigned: macOS
+# refuses to open an unsigned download outright rather than warning
+# about it, so until there is a signing identity the person has to
+# right-click and choose Open the first time.
+if sys.platform == "darwin":
+    app = BUNDLE(
+        exe,
+        name="PlasmidStudio.app",
+        bundle_identifier="io.plasmidstudio.app",
+        # icon="packaging/icon.icns",
+        info_plist={
+            "CFBundleShortVersionString": VERSION,
+            "CFBundleVersion": VERSION,
+            # The interface is a browser the program opens itself;
+            # nothing here draws a window, so it should not be asked
+            # to behave like something that does.
+            "NSHighResolutionCapable": True,
+            "LSApplicationCategoryType": "public.app-category.education",
+        },
+    )

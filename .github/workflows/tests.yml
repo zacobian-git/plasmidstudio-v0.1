@@ -1,0 +1,29 @@
+# The suite, on every push.  It is Python with no dependencies, so
+# there is nothing to install and nothing to cache: checkout, run.
+name: tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # From tests/, not the root: the suite's own modules import each
+      # other by name.
+      - name: Run the suite
+        working-directory: tests
+        run: python -m unittest discover -s .
