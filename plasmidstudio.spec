@@ -15,7 +15,8 @@ The enzyme table is generated source, checked in as
 plasmid/enzymes_rebase.py, so the 6 MB of REBASE downloads it was
 built from are build-time only and stay out.  So does vectors/, which
 is the corpus the .dna reader's results are quoted against and which
-nothing reads at runtime, and tests/ and tools/.
+nothing reads at runtime, and tests/, and all of tools/ but the one
+script the running program imports.
 
 That leaves three things the running program genuinely opens: the
 browser UI, the demo construct behind "see an example", and the
@@ -66,6 +67,12 @@ a = Analysis(
         # nothing to check, which is not an error but is a wasted
         # check every time.
         ("rebase_data/link_bionet", "rebase_data"),
+        # app/rebase_check.py imports this one rather than
+        # reimplementing the comparison, so the start-up check and the
+        # command-line tool cannot reach different verdicts.  Left out,
+        # every download is rejected with a missing-file error and the
+        # check silently never works in a built copy.
+        ("tools/validate_enzymes.py", "tools"),
     ],
     hiddenimports=[],
     hookspath=[],

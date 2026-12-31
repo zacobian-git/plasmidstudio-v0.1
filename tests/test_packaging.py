@@ -87,9 +87,31 @@ class TestTheSpecShipsWhatIsOpened(unittest.TestCase):
         vectors/ is the corpus the .dna reader is quoted against and
         nothing reads it at runtime."""
         shipped = " ".join(source for source, _ in spec_datas())
-        for unwanted in ("vectors", "data/rebase", "tests", "tools"):
+        for unwanted in ("vectors", "data/rebase", "tests"):
             with self.subTest(path=unwanted):
                 self.assertNotIn(unwanted, shipped)
+
+    def test_only_the_one_tool_the_program_imports_ships(self):
+        """tools/ is build-time, except validate_enzymes.py, which the
+        start-up check imports rather than reimplementing."""
+        from_tools = sorted(source for source, _ in spec_datas()
+                            if source.startswith("tools"))
+        self.assertEqual(from_tools, ["tools/validate_enzymes.py"])
+
+    def test_nothing_reaches_out_of_the_bundle_by_file_path(self):
+        """A read-only file is found with paths.bundled_dir, which the
+        test above checks against the spec.  Walking up from __file__
+        instead lands in the right place in a checkout and is not
+        checked by anything, which is how tools/validate_enzymes.py
+        came to be missing from the build while every test passed."""
+        pattern = re.compile(r"ROOT\s*/\s*[\"']([\w.]+)[\"']")
+        for source in (ROOT / "app").rglob("*.py"):
+            text = source.read_text(encoding="utf-8")
+            for name in pattern.findall(text):
+                with self.subTest(module=source.name, opens=name):
+                    self.fail(f"{source.name} opens {name} as ROOT/{name}; "
+                              f"use paths.bundled_dir({name!r}) so the "
+                              f"packaging test can see it")
 
 
 class TestItDoesNotWriteBesideItself(unittest.TestCase):

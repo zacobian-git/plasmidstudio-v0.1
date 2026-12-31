@@ -47,7 +47,6 @@ from typing import Any, Callable
 
 from app import paths
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 #: Written to on every launch, so not beside the program: a packaged
 #: build unpacks into a temporary directory that the exit deletes, and
 #: the check would re-download its quarter-megabyte reference every
@@ -77,7 +76,10 @@ def _validator():
     """
     global _tool
     if _tool is None:
-        path = ROOT / "tools" / "validate_enzymes.py"
+        # bundled_dir, not a path relative to this file: in a build
+        # the two are the same only by accident, and asking this way is
+        # what tells the packaging test the file has to ship.
+        path = paths.bundled_dir("tools") / "validate_enzymes.py"
         spec = importlib.util.spec_from_file_location("_validate_enzymes", path)
         if spec is None or spec.loader is None:      # pragma: no cover
             raise ImportError(f"cannot load {path}")
