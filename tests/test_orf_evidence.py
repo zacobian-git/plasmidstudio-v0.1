@@ -523,15 +523,15 @@ class TestWhatTheMapDraws(unittest.TestCase):
         import pathlib as _p
 
         static = _p.Path(__file__).resolve().parent.parent / "app" / "static"
-        self.assertIn('id="orf-card"', (static / "index.html").read_text())
-        self.assertIn("orfCardHtml", (static / "app.js").read_text())
+        self.assertIn('id="orf-card"', (static / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("orfCardHtml", (static / "app.js").read_text(encoding="utf-8"))
 
     def test_a_three_pixel_ring_is_widened_for_the_pointer(self) -> None:
         """Fine to look at, poor to point at."""
         import pathlib as _p, re
 
         css = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
-               / "style.css").read_text()
+               / "style.css").read_text(encoding="utf-8")
         block = re.search(r"\.map-holder \.orf \{[^}]*\}", css)
         self.assertIsNotNone(block, "the arrows need a hit area")
         self.assertIn("stroke: transparent", block.group(0))
@@ -541,7 +541,7 @@ class TestWhatTheMapDraws(unittest.TestCase):
         import pathlib as _p, re
 
         css = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
-               / "style.css").read_text()
+               / "style.css").read_text(encoding="utf-8")
         block = re.search(r"\.orf-card \{[^}]*\}", css).group(0)
         self.assertIn("pointer-events: none", block)
 
@@ -556,9 +556,9 @@ class TestWhatTheMapDraws(unittest.TestCase):
         import pathlib as _p
 
         static = _p.Path(__file__).resolve().parent.parent / "app" / "static"
-        html = (static / "index.html").read_text()
-        js = (static / "app.js").read_text()
-        css = (static / "style.css").read_text()
+        html = (static / "index.html").read_text(encoding="utf-8")
+        js = (static / "app.js").read_text(encoding="utf-8")
+        css = (static / "style.css").read_text(encoding="utf-8")
 
         switch = html[html.index('id="btn-show-orfs"'):][:420]
         self.assertIn('role="switch"', switch)
@@ -578,7 +578,7 @@ class TestWhatTheMapDraws(unittest.TestCase):
         import pathlib as _p
 
         css = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
-               / "style.css").read_text()
+               / "style.css").read_text(encoding="utf-8")
         block = css[css.index("prefers-reduced-motion"):][:260]
         self.assertIn("transition: none", block)
 

@@ -136,7 +136,7 @@ def main() -> None:
 
     svg = CircularMap(rec).render(sites=sites)
     path = out_dir / "demo_map.svg"
-    path.write_text(svg)
+    path.write_text(svg, encoding="utf-8")
     print(f"\nmap written: {path}  ({len(svg):,} bytes)")
 
 

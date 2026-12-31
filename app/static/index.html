@@ -44,7 +44,7 @@
         <li><button id="btn-annotate" role="menuitem" disabled>Auto-annotate</button></li>
         <li role="separator" class="sep"></li>
         <li><button id="mi-undo" role="menuitem" disabled>Undo edit<kbd>Ctrl Z</kbd></button></li>
-        <li><button id="mi-set-origin" role="menuitem" disabled>Set origin to “from”…</button></li>
+        <li><button id="mi-set-origin" role="menuitem" disabled>Set origin to the selection</button></li>
         <li><button id="mi-flip" role="menuitem" disabled>Reverse complement the molecule</button></li>
       </ul>
     </div>
@@ -439,7 +439,7 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
            molecule's summary and its features, so it says so. -->
       <h2>Molecule</h2>
       <button id="tool-menu-hint" class="btn ghost small"
-              title="Every tool lives in the Tools menu">Tools ▾</button>
+              title="Everything you can do to this molecule is in the Action menu">Action ▾</button>
     </div>
     <div id="summary" class="summary"></div>
 
@@ -638,8 +638,7 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
   </header>
   <div class="fd-section">
     <p id="sv-body"></p>
-    <p class="muted small">Saving writes a GenBank file through your
-      browser’s downloads. Discarding loses the edits.</p>
+    <p class="muted small">Saving writes a GenBank file. Discarding loses the edits.</p>
   </div>
   <div class="ask-actions">
     <button id="sv-cancel" class="btn ghost" type="button">Cancel</button>
@@ -664,6 +663,13 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
     </p>
     <dl id="ab-meta" class="fd-meta"></dl>
     <p id="ab-citation" class="muted"></p>
+    <p class="muted">
+      Free software under the GNU General Public License, version 3. It
+      comes with no warranty, and is for research use only: check a design
+      before you order or build from it. REBASE and New England Biolabs
+      data belong to their owners; see <code>NOTICE.txt</code> beside the
+      program.
+    </p>
   </div>
 </dialog>
 
@@ -764,8 +770,8 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
         <li><button type="button" class="help-link" data-topic="help-methylation">Methylation and where your DNA came from</button></li>
         <li><button type="button" class="help-link" data-topic="help-orfs">Predicted reading frames</button></li>
         <li><button type="button" class="help-link" data-topic="help-primers">Primers and PCR</button></li>
-        <li><button type="button" class="help-link" data-topic="help-edit">Editing the sequence</button></li>
-        <li><button type="button" class="help-link" data-topic="help-cloning">Cloning, assembly and checking clones</button></li>
+        <li><button type="button" class="help-link" data-topic="help-edit">Changing the molecule</button></li>
+        <li><button type="button" class="help-link" data-topic="help-cloning">Cloning</button></li>
         <li><button type="button" class="help-link" data-topic="help-export">Saving and exporting</button></li>
         <li><button type="button" class="help-link" data-topic="help-keys">Keyboard shortcuts</button></li>
         <li><button type="button" class="help-link" data-topic="help-privacy">Where your sequence goes</button></li>
@@ -1001,12 +1007,14 @@ so your file says so too.</p>
 circular map they ride rings just outside the features: a primer is a
 reagent, not a part of the molecule. One too short to see is drawn longer
 than it is, about its true position.</p>
-<p><strong>Tools → Primer design</strong> designs pairs over a region and
+<p class="held-note">Primer design and mutagenesis are coming in a later
+release.</p>
+<p class="held"><strong>Tools → Primer design</strong> designs pairs over a region and
 reports, for each, the length, Tm, GC, 3' clamp, self-dimer and hairpin
 scores, and anywhere else on the molecule the pair could prime.
 <strong>Add to map</strong> puts a pair on the molecule as two
 <code>primer_bind</code> features.</p>
-<p>Its <strong>Mutagenesis</strong> tab designs the oligos for one change
+<p class="held">Its <strong>Mutagenesis</strong> tab designs the oligos for one change
 and shows the plasmid they are meant to produce.</p>
 <h3>Checking a pair</h3>
 <p><strong>Action → PCR</strong> opens a window of its own. Paste both
@@ -1050,21 +1058,23 @@ not pair in the first cycles, and including it is the usual reason a
 cloning PCR designed on paper fails on the block.</p>
       </section>
       <section class="help-topic" id="help-edit">
-        <h2>Editing the sequence</h2>
-<p>In the Sequence view, click to place a caret and type: bases go in where
+        <h2>Changing the molecule</h2>
+<p class="held-note">Typing into the sequence, and inserting, deleting or
+replacing a span, are coming in a later release.</p>
+<p class="held">In the Sequence view, click to place a caret and type: bases go in where
 you are. Backspace deletes. A typed run becomes one edit and one undo
 step, and nothing appears on screen until the server has accepted it.</p>
-<p><strong>Action → Edit sequence</strong> does the same by the numbers —
+<p class="held"><strong>Action → Edit sequence</strong> does the same by the numbers —
 insert, delete or replace a named span. Every edit reports what it did to
 the features it passed through: a feature cut in half, or removed
 entirely, is told to you rather than quietly dropped.</p>
 <p><kbd>Ctrl Z</kbd> undoes, per molecule. <strong>Edit → Set origin</strong>
-renumbers a circular molecule from a new position; <strong>Reverse
+renumbers a circular molecule from where the selection starts; <strong>Reverse
 complement</strong> flips it. Both are real changes to the molecule, unlike
 turning the map, which only changes the view.</p>
       </section>
       <section class="help-topic" id="help-cloning">
-        <h2>Cloning, assembly and checking clones</h2>
+        <h2>Cloning</h2>
 <p><strong>Action → Restriction cloning…</strong> is the three steps in
 order: cut the vector, cut the insert, ligate. It opens with nothing
 chosen — no vector, no insert, no enzymes — because a window that has
@@ -1080,10 +1090,12 @@ went. An insert in the wrong orientation ligates perfectly, gives the
 right product length and draws the right map; it is simply not
 transcribed, so the window answers it rather than leaving it to be
 noticed.</p>
-<p><strong>Golden Gate &amp; Gibson</strong> assembles parts by their
+<p class="held-note">Golden Gate and Gibson assembly, and checking clones
+against Sanger traces, are coming in a later release.</p>
+<p class="held"><strong>Golden Gate &amp; Gibson</strong> assembles parts by their
 overhangs or their overlaps and reports what it could and could not
 join.</p>
-<p><strong>Tools → Clone check</strong> takes your Sanger traces (<code>.ab1</code>)
+<p class="held"><strong>Tools → Clone check</strong> takes your Sanger traces (<code>.ab1</code>)
 and aligns them to the molecule you expect, listing the differences with
 the chromatogram behind each one, so you can see whether a reported change
 is real or a noisy peak. Reads pasted as FASTA or plain bases are
@@ -1114,7 +1126,7 @@ size you need: it goes into a thesis or a poster without blurring.</p>
   <tr><td><kbd>−</kbd></td><td>Zoom out</td></tr>
   <tr><td><kbd>0</kbd></td><td>Show the whole map</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Close a menu, a window or a dialog</td></tr>
-  <tr><td>A C G T …</td><td>In the Sequence view, type bases at the caret</td></tr>
+  <tr class="held"><td>A C G T …</td><td>In the Sequence view, type bases at the caret</td></tr>
   </tbody>
 </table>
 <p>With the mouse: drag the circular map to turn it, Ctrl + wheel to zoom,
@@ -1124,9 +1136,9 @@ its details.</p>
       <section class="help-topic" id="help-privacy">
         <h2>Where your sequence goes</h2>
 <p>Nowhere. The program is a local server bound to <code>127.0.0.1</code>
-and a browser page talking to it; the sequence you open never leaves this
+and a page talking to it; the sequence you open never leaves this
 machine. Nothing is uploaded, and there is no account.</p>
-<p>What the browser does keep, in its own storage, is how you were looking
+<p>What the page does keep, in its own storage, is how you were looking
 at things — the view, the zoom, the ticked enzymes. The sequence is not
 kept there. Molecules live in the server's memory, which is why a browser
 reload does not lose them and why quitting the program does.</p>

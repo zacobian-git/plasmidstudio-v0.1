@@ -1,0 +1,46 @@
+PlasmidStudio
+Copyright (C) 2026 the PlasmidStudio authors
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License, version 3, as
+published by the Free Software Foundation. The full text is in LICENSE.
+
+It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.
+
+It is for research use only, and not for diagnosis or treatment. Check a
+design before you order or build from it.
+
+Source code: https://github.com/zacobian-git/plasmidstudio-v0.1
+
+
+DATA THAT IS NOT OURS
+---------------------
+The licence above covers the program. It does not cover the following,
+which belong to their owners and are included with attribution:
+
+* Restriction enzyme data is derived from REBASE, The Restriction Enzyme
+  Database, http://rebase.neb.com
+  Copyright (c) Dr. Richard J. Roberts. All rights reserved.
+  Roberts RJ, Vincze T, Posfai J, Macelis D. REBASE -- a database for DNA
+  restriction and modification: enzymes, genes and genomes. Nucleic Acids
+  Research.
+
+* Buffer activity data is New England Biolabs' own measurement of its own
+  enzymes, from https://www.neb.com
+
+If you mean to redistribute that data or use it commercially, ask its
+owners first.
+
+SnapGene, Gibson Assembly, NEBuilder, In-Fusion, TOPO and Gateway are
+trademarks of their owners. PlasmidStudio is independent of them and is
+not endorsed by them.
+
+
+SOFTWARE INCLUDED IN THE PACKAGED BUILD
+---------------------------------------
+Python, pywebview, pythonnet, clr_loader, cffi, pycparser, bottle,
+proxy_tools, typing_extensions, the Microsoft WebView2 SDK and the
+PyInstaller bootloader. Their licences are in the licenses folder beside
+the program.

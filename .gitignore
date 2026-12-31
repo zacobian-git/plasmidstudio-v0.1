@@ -17,6 +17,7 @@ user_data/
 # Build output
 build/
 dist/
+release/
 *.spec
 # ...except the one that describes the build, which is source.
 !plasmidstudio.spec

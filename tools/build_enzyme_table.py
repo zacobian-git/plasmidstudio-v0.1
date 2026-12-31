@@ -463,7 +463,7 @@ def main() -> int:
     out.append("}")
     out.append("")
 
-    args.output.write_text("\n".join(out))
+    args.output.write_text("\n".join(out), encoding="utf-8")
 
     print(f"source:  {version}")
     print(f"names in file:        {len(entries):,}")

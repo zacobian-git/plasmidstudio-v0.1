@@ -126,6 +126,34 @@ class TestTheMenuBar(unittest.TestCase):
                 self.assertIn(f"$('{item}')", JS)
 
 
+class TestWhatIsHeldBack(unittest.TestCase):
+    """Built but not offered in this release. A menu entry marked
+    "soon" with another door left open beside it is not held back."""
+
+    HELD = re.search(r"const HELD_BACK = \{(.*?)\n\};", JS, re.S)[1]
+
+    def test_every_entry_named_exists(self):
+        """A misspelt selector holds nothing back and says nothing."""
+        menu_part = re.search(r"menu: \[(.*?)\],\n", self.HELD, re.S)[1]
+        for ident in re.findall(r"'#([\w-]+)'", menu_part):
+            with self.subTest(ident=ident):
+                self.assertIn(f'id="{ident}"', HTML)
+        for tool in re.findall(r'data-tool="(\w+)"', menu_part):
+            with self.subTest(tool=tool):
+                self.assertIn(f'data-tool="{tool}"', menu("Action"))
+
+    def test_every_way_in_asks(self):
+        for name in ("showTool", "openWorkspace", "workspaceFromHash",
+                     "onSequenceKey", "wireSequenceKeys"):
+            with self.subTest(function=name):
+                body = re.search(rf"function {name}\(.*?\n\}}", JS, re.S)[0]
+                self.assertIn("HELD_BACK", body)
+
+    def test_opening_a_molecule_does_not_enable_them(self):
+        body = re.search(r"function syncMenuState\(.*?\n\}", JS, re.S)[0]
+        self.assertIn("contains('soon')", body)
+
+
 class TestTheGuide(unittest.TestCase):
 
     def topics(self) -> list[str]:

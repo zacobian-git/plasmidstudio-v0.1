@@ -35,7 +35,7 @@ def spec_datas() -> list[tuple[str, str]]:
     and calls names -- Analysis, EXE -- that only exist while it is
     being built.
     """
-    tree = ast.parse(SPEC.read_text())
+    tree = ast.parse(SPEC.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call)
                 and getattr(node.func, "id", None) == "Analysis"):
@@ -50,11 +50,11 @@ def spec_datas() -> list[tuple[str, str]]:
 class TestTheSpecShipsWhatIsOpened(unittest.TestCase):
     def test_the_spec_is_there_and_parses(self):
         self.assertTrue(SPEC.is_file(), "plasmidstudio.spec is missing")
-        ast.parse(SPEC.read_text())
+        ast.parse(SPEC.read_text(encoding="utf-8"))
 
     def test_the_spec_is_not_ignored_by_git(self):
         """*.spec is build output and ignored; this one is source."""
-        text = (ROOT / ".gitignore").read_text()
+        text = (ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("!plasmidstudio.spec", text)
 
     def test_everything_asked_of_bundled_dir_is_shipped(self):
@@ -64,7 +64,7 @@ class TestTheSpecShipsWhatIsOpened(unittest.TestCase):
         asked = set()
         for source in (ROOT / "app").rglob("*.py"):
             for name in re.findall(r"bundled_dir\(\s*[\"'](\w+)[\"']\)",
-                                   source.read_text()):
+                                   source.read_text(encoding="utf-8")):
                 asked.add(name)
         self.assertTrue(asked, "no bundled_dir calls found -- has it moved?")
 
@@ -170,7 +170,7 @@ class TestTheBusyPort(unittest.TestCase):
             held.server_close()
 
     def test_the_entry_point_only_searches_when_no_port_was_named(self):
-        text = (ROOT / "plasmidstudio.py").read_text()
+        text = (ROOT / "plasmidstudio.py").read_text(encoding="utf-8")
         self.assertIn("attempts = PORT_ATTEMPTS if args.port is None else 1",
                       text)
         self.assertIn('"--port", type=_port, default=None', text)

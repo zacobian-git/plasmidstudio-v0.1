@@ -115,7 +115,7 @@ def about_json(record: Record | None = None, source_name: str = "") -> dict[str,
         "version": __version__,
         "python": platform.python_version(),
         "platform": platform.system(),
-        "dependencies": "none; Python standard library only",
+        "dependencies": "none for the engine; pywebview for the window",
         "enzymes": {
             "total": len(ENZYMES),
             "unverified": len(unverified()),

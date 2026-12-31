@@ -75,6 +75,38 @@ const SEQ_GROUP = 10;
 // annotations sit beside their bases instead of over them.
 const SEQ_GUTTER = 74;
 
+/* ── held back from this release ──────────────────────────────── */
+
+/* Built, and not offered yet. Each is shown in its menu as "soon", and no
+ * other way in -- an address, the jump list, a key -- opens it either.
+ * To release one, take its entry out of here, and the matching .held
+ * passages in the guide with it. */
+const HELD_BACK = {
+  menu: ['#open-pd', '#open-cc', '#open-mut', '#btn-traces',
+    '.menu-list button[data-tool="assembly"]',
+    '.menu-list button[data-tool="edit"]'],
+  windows: ['pd', 'cc'],
+  tools: ['primers', 'inspect', 'mutagenesis', 'assembly', 'edit', 'clone'],
+  // Typing, pasting and deleting bases in the Sequence view.
+  typing: true,
+};
+
+function holdBack() {
+  for (const item of document.querySelectorAll(HELD_BACK.menu.join(','))) {
+    item.disabled = true;
+    item.classList.remove('checkable');
+    item.classList.add('soon');
+    item.setAttribute('role', 'menuitem');
+    item.title = 'Coming in a later release.';
+    const tag = document.createElement('span');
+    tag.className = 'soon-tag';
+    tag.textContent = 'soon';
+    item.append(tag);
+  }
+}
+
+holdBack();
+
 /* ── helpers ──────────────────────────────────────────────────── */
 
 const bp = (n) => n.toLocaleString('en-US');
@@ -1398,6 +1430,10 @@ function wireSequenceKeys(holder) {
   holder.addEventListener('paste', (event) => {
     const text = (event.clipboardData || window.clipboardData).getData('text');
     event.preventDefault();
+    if (HELD_BACK.typing) {
+      toast('Editing the sequence is coming soon.');
+      return;
+    }
     const bases = (text || '').replace(/\s|\d/g, '');
     if (!bases) return;
     if (!BASE_KEY.test(bases[0]) || /[^ACGTURYSWKMBDHVNacgturyswkmbdhvn]/.test(bases)) {
@@ -1413,6 +1449,12 @@ function onSequenceKey(event) {
   const sel = state.selection;
   const n = state.record.length;
 
+  if (HELD_BACK.typing && (BASE_KEY.test(event.key)
+      || event.key === 'Backspace' || event.key === 'Delete')) {
+    event.preventDefault();
+    toast('Editing the sequence is coming soon.');
+    return;
+  }
   if (BASE_KEY.test(event.key)) {
     event.preventDefault();
     insertAtSelection(event.key.toUpperCase(), { buffer: true });
@@ -2442,9 +2484,83 @@ function askToSave(title, body) {
   });
 }
 
+/* ── the desktop window ───────────────────────────────────────── */
+
+/* The packaged program shows this page in a window of its own, which can
+ * do three things a browser tab cannot: ask where to save, open a file
+ * that was double-clicked, and ask before the program closes. In a browser
+ * there is no bridge and everything below falls back to a download. */
+const bridge = () => (window.pywebview && window.pywebview.api
+  && window.pywebview.api.save_file ? window.pywebview.api : null);
+
+/** Save through the window's own dialog. The file's name, or null if the
+ *  person cancelled. */
+async function saveThroughDialog(name, text, kind) {
+  const reply = await bridge().save_file(name || 'sequence', text, kind);
+  if (reply.error) throw new Error(reply.error);
+  return reply.path ? reply.name : null;
+}
+
+/** Save one molecule as GenBank through the dialog. Its file name, or
+ *  null if cancelled -- and it only counts as saved once it is written. */
+async function saveGenbankHere(key, name) {
+  const mol = key === null ? '' : `&mol=${key}`;
+  const response = await fetch(`/api/export/genbank?draft=1${mol}`);
+  const data = await response.json().catch(() => ({ error: 'bad response' }));
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  const saved = await saveThroughDialog(name, data.text, 'gb');
+  if (saved) {
+    const told = await fetch(`/api/saved?${mol.slice(1)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: data.revision }),
+    });
+    if (!told.ok) throw new Error('the file was written, but not noted as saved');
+  }
+  return saved;
+}
+
+/** Open whatever files the program was started with, or handed since. */
+window.desktopDrain = async () => {
+  if (!bridge()) return;
+  for (const file of await bridge().take_files()) {
+    if (file.error) toast(file.error);
+    else {
+      await openInTab(() => postJSON('/api/open', {
+        data: file.data, name: file.name, path: file.path,
+      }));
+    }
+  }
+};
+
+let quitting = false;
+
+/** The window's close button was pressed with edits not yet saved. */
+window.desktopQuit = async () => {
+  bridge().closing();
+  if (quitting) return;               // already asking
+  quitting = true;
+  try {
+    flushTyping();
+    await queueStep(async () => {
+      const { molecules } = await getJSON('/api/molecules');
+      if (await settleEdits(molecules)) bridge().quit();
+    });
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    quitting = false;
+  }
+};
+
 /** Write one molecule to a GenBank file. True once the bytes are out. */
 async function saveMolecule(key, name) {
   try {
+    if (bridge()) {
+      const saved = await saveGenbankHere(key, name);
+      if (saved) toast(`Saved ${saved}.`);
+      return saved !== null;
+    }
     const response = await fetch(`/api/export/genbank?mol=${key}`);
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -3251,7 +3367,7 @@ function syncMenuState() {
   };
   for (const [id, on] of Object.entries(enable)) {
     const el = $(id);
-    if (el) el.disabled = !on;
+    if (el) el.disabled = !on || el.classList.contains('soon');
   }
   for (const item of document.querySelectorAll('[data-view]')) {
     item.classList.toggle('on', item.dataset.view === state.view);
@@ -4074,7 +4190,25 @@ function init() {
     () => openInTab(() => getJSON('/api/demo')));
 
   // Downloading from the local server keeps the file on this machine.
-  function download(route, extension) {
+  async function download(route, extension) {
+    if (bridge()) {
+      try {
+        const { name } = state.record;
+        let saved;
+        if (extension === 'gb') {
+          saved = await saveGenbankHere(state.key, name);
+        } else {
+          const response = await fetch(scoped(route));
+          const text = await response.text();
+          if (!response.ok) throw new Error(response.statusText);
+          saved = await saveThroughDialog(name, text, extension);
+        }
+        if (saved) toast(`Saved ${saved}.`);
+      } catch (err) {
+        toast(`Could not save: ${err.message}`);
+      }
+      return;
+    }
     const a = document.createElement('a');
     a.href = scoped(route);
     a.download = `${state.record.name}.${extension}`;
@@ -4104,7 +4238,11 @@ function init() {
     // Renumbering is a change to the molecule's coordinates, not to the
     // view, so it goes through the same edit path as everything else and
     // can be undone the same way.
-    const origin = Number($('edit-start').value) - 1;
+    if (!state.selection) {
+      toast('Click the base to start from, in the Sequence view, first.');
+      return;
+    }
+    const origin = state.selection.start % state.record.length;
     queueEdit(() => applyEdit({ op: 'set_origin', origin }));
   });
 
@@ -4277,6 +4415,12 @@ async function boot() {
   // Last, so the window opens onto a molecule that is already there
   // rather than onto empty pickers it would have to fill again.
   await followTheAddress();
+  // The bridge arrives on its own schedule, before or after this point.
+  if (bridge()) window.desktopDrain();
+  else {
+    window.addEventListener('pywebviewready', () => window.desktopDrain(),
+      { once: true });
+  }
 }
 
 /** Put the UI where the address says it should be.
@@ -4437,6 +4581,7 @@ function markTool(name) {
 }
 
 function showTool(name) {
+  if (HELD_BACK.tools.includes(name)) return;
   if (!markTool(name)) return;
   // Every tool opens in the full-screen shell, the way double
   // digestion does. A tool squeezed into a side column next to a map
@@ -5424,7 +5569,7 @@ function wireNewUi() {
   }
   $('tool-menu-hint').addEventListener('click', () => {
     const tools = [...document.querySelectorAll('.menu-title')]
-      .find((b) => b.textContent.trim() === 'Tools');
+      .find((b) => b.textContent.trim() === 'Action');
     if (tools) tools.click();
   });
 
@@ -6079,10 +6224,13 @@ function workspaceFromHash(hash) {
   if (!name) return [null, null];
   if (name.startsWith('tool/')) {
     const tool = name.slice(5);
-    return TOOL_TITLES[tool] ? ['tool', tool] : [null, null];
+    return TOOL_TITLES[tool] && !HELD_BACK.tools.includes(tool)
+      ? ['tool', tool] : [null, null];
   }
   for (const [which, slug] of Object.entries(WORKSPACE_SLUGS)) {
-    if (slug === name) return [which, null];
+    if (slug === name && !HELD_BACK.windows.includes(which)) {
+      return [which, null];
+    }
   }
   return [null, null];
 }
@@ -6104,7 +6252,7 @@ function recordWorkspace(which, tool) {
 
 async function openWorkspace(which) {
   const spec = WORKSPACES[which];
-  if (!spec) return;
+  if (!spec || HELD_BACK.windows.includes(which)) return;
   // 'tool' records itself from openToolWorkspace, which is the only
   // place that knows which tool is being opened.
   if (which !== 'tool') recordWorkspace(which, null);
@@ -8406,6 +8554,11 @@ async function rcExport() {
   if (!RC.saved) await rcSave();
   if (!RC.saved) return;
   try {
+    if (bridge()) {
+      const saved = await saveGenbankHere(RC.saved.key ?? null, RC.saved.name);
+      if (saved) $('rc-save-note').textContent = `Saved ${saved}.`;
+      return;
+    }
     const res = await fetch('/api/export/genbank');
     const text = await res.text();
     const link = document.createElement('a');

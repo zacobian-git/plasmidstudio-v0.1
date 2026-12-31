@@ -157,9 +157,9 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
     """Markup and stylesheet facts that no Python test would catch."""
 
     def setUp(self):
-        self.html = (STATIC / "index.html").read_text()
-        self.css = (STATIC / "style.css").read_text()
-        self.js = (STATIC / "app.js").read_text()
+        self.html = (STATIC / "index.html").read_text(encoding="utf-8")
+        self.css = (STATIC / "style.css").read_text(encoding="utf-8")
+        self.js = (STATIC / "app.js").read_text(encoding="utf-8")
 
     def test_there_is_a_favicon_so_the_browser_stops_asking(self):
         self.assertIn('rel="icon"', self.html)
@@ -331,7 +331,7 @@ class TestTheStaticFilesThemselves(unittest.TestCase):
         import re
 
         css = (pathlib.Path(__file__).resolve().parent.parent
-               / "app" / "static" / "style.css").read_text()
+               / "app" / "static" / "style.css").read_text(encoding="utf-8")
         rule = re.search(r"\.enzyme-list \{(.*?)\}", css, re.S).group(1)
         self.assertIn("overflow-y: auto", rule)
         self.assertIn(".panel-left {", css)
@@ -430,9 +430,9 @@ class TestTheSidePanelHandles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         static = pathlib.Path(__file__).resolve().parent.parent / "app" / "static"
-        cls.html = (static / "index.html").read_text()
-        cls.css = (static / "style.css").read_text()
-        cls.js = (static / "app.js").read_text()
+        cls.html = (static / "index.html").read_text(encoding="utf-8")
+        cls.css = (static / "style.css").read_text(encoding="utf-8")
+        cls.js = (static / "app.js").read_text(encoding="utf-8")
 
     def test_there_is_a_handle_for_each_side(self):
         self.assertIn('class="panel-tab" data-panel="left"', self.html)

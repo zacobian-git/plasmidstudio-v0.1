@@ -78,7 +78,7 @@ class TestTheGenerator(unittest.TestCase):
                  str(src), "-o", str(out), *extra],
                 capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            text = out.read_text()
+            text = out.read_text(encoding="utf-8")
         # Execute it with a stub Enzyme so the test does not depend on the
         # package's import machinery for a file written to a temp dir.
         from plasmid.enzymes import Enzyme

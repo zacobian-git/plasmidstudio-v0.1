@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Launch the PlasmidStudio viewer.
 
-    python plasmidstudio.py [--port 8765] [--no-browser]
+    python plasmidstudio.py [file ...] [--port 8765] [--browser | --no-browser]
+
+It opens in a window of its own when pywebview is installed, which it
+always is in the packaged build, and in the browser when it is not.
 
 The server binds to the loopback interface only, so the sequence you open
 never leaves this machine.  This same entry point is what a PyInstaller
@@ -44,7 +47,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--no-browser", action="store_true",
-        help="do not open a browser window on start",
+        help="only run the server; open neither a window nor a browser",
+    )
+    parser.add_argument(
+        "--browser", action="store_true",
+        help="use the browser rather than a window",
+    )
+    parser.add_argument(
+        "files", nargs="*",
+        help="sequence files to open (window only)",
     )
 
     group = parser.add_argument_group("enzyme table check")
@@ -75,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     # other point in the workflow, so the check cannot be something anyone
     # has to remember to run.  It never delays the server coming up, and
     # being offline is not an error.
+    # A second launch that only hands its files to the first checks too;
+    # it is a daemon thread, and is gone before it gets anywhere.
     if not args.no_rebase_check:
         from app.rebase_check import start_background
 
@@ -92,6 +105,12 @@ def main(argv: list[str] | None = None) -> int:
     # icon asked for -- so take the next free one rather than refuse.
     port = 8765 if args.port is None else args.port
     attempts = PORT_ATTEMPTS if args.port is None else 1
+
+    if not (args.browser or args.no_browser):
+        from app import desktop
+
+        if desktop.available():
+            return desktop.run(args.files, port=port, attempts=attempts)
 
     try:
         serve(port=port, open_browser=not args.no_browser,

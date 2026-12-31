@@ -10,9 +10,9 @@ from app import api
 from plasmid import ladders
 
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "app" / "static"
-HTML = (STATIC / "index.html").read_text()
-JS = (STATIC / "app.js").read_text()
-CSS = (STATIC / "style.css").read_text()
+HTML = (STATIC / "index.html").read_text(encoding="utf-8")
+JS = (STATIC / "app.js").read_text(encoding="utf-8")
+CSS = (STATIC / "style.css").read_text(encoding="utf-8")
 
 
 class TestTheWorkbenchCall(unittest.TestCase):
@@ -209,7 +209,7 @@ class TestTheWorkbenchCall(unittest.TestCase):
         self.assertIn("Dam", {a["system"] for a in m["affected"]})
 
     def test_the_window_says_which_rather_than_just_uncut(self):
-        js = (STATIC / "app.js").read_text()
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
         self.assertIn("m.site_count && !m.cutting", js)
 
     def test_an_uncut_molecule_says_so(self):

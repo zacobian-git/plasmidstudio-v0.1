@@ -23,7 +23,10 @@ from dataclasses import dataclass, field
 import json
 import math
 import errno
+import hmac
 import mimetypes
+import os
+import socket
 import threading
 import webbrowser
 from http import HTTPStatus
@@ -200,6 +203,11 @@ class Session:
             self._molecules.clear()
             self._active = -1
 
+    @property
+    def edited(self) -> bool:
+        """Whether closing the program now would lose an edit."""
+        return any(m.revision != m.saved for m in self._molecules)
+
     def listing(self) -> list[dict[str, object]]:
         """What the molecule pickers show."""
         return [
@@ -245,11 +253,21 @@ class Session:
         if here is not None:
             here.revision += 1
 
-    def mark_saved(self) -> None:
-        """This molecule has just been written to a file as it stands."""
+    @property
+    def revision(self) -> int:
+        here = self._current
+        return here.revision if here else 0
+
+    def mark_saved(self, revision: int | None = None) -> None:
+        """This molecule was written to a file, as it stood at ``revision``.
+
+        The revision is named when the writing took a while -- a Save
+        dialog can stand open through another edit -- so that only what
+        is really in the file counts as saved.
+        """
         here = self._current
         if here is not None:
-            here.saved = here.revision
+            here.saved = here.revision if revision is None else revision
 
     def undo(self) -> Record:
         with self._lock:
@@ -416,8 +434,80 @@ def _opened(record: Record, key: int | None) -> dict[str, object]:
             "can_undo": SESSION.can_undo}
 
 
+#: Said here rather than left to ``mimetypes``, which on Windows reads
+#: the registry: other software sets .js to text/plain there, and a
+#: browser told not to guess then refuses to run the page's own script.
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
+
+#: The cookie that carries the desktop window's token.
+TOKEN_COOKIE = "plasmidstudio_token"
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PlasmidStudio"
+
+    #: Set by the desktop shell. When it is, only the window that was
+    #: opened with it is answered: loopback is shared by everyone
+    #: logged in to the machine, and a lab PC has several.
+    token: str | None = None
+
+    #: Set by the desktop shell: called with the paths a second launch
+    #: was asked to open, so that they open in the window already there.
+    on_open = None
+
+    # -- who is asking --------------------------------------------------
+
+    def _refusal(self, url) -> str | None:
+        """Why this request should not be answered, or None.
+
+        Binding to loopback keeps the network out. It does not keep out
+        a web page open in the same machine's browser, which can send
+        requests here too, or point a name of its own at 127.0.0.1 and
+        read the replies.
+        """
+        port = self.server.server_address[1]
+        ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if (self.headers.get("Host") or "").lower() not in ours:
+            return "unexpected host"
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.lower() not in {
+                f"http://{name}" for name in ours}:
+            return "requests from other pages are not answered"
+        if (url.path.startswith("/api/")
+                and self.headers.get("Sec-Fetch-Site")
+                in ("cross-site", "same-site")):
+            return "requests from other pages are not answered"
+        if self.token is not None and not self._has_token():
+            return "open PlasmidStudio from its own window"
+        return None
+
+    def _has_token(self) -> bool:
+        given = [self.headers.get("X-PlasmidStudio-Token") or ""]
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == TOKEN_COOKIE:
+                given.append(value)
+        return any(self._is_token(value) for value in given)
+
+    def _is_token(self, value: str) -> bool:
+        return self.token is not None and hmac.compare_digest(
+            value.encode("utf-8", "replace"), self.token.encode("ascii"))
+
+    def _admit(self) -> None:
+        """Swap the token in the window's first address for a cookie."""
+        self.send_response(HTTPStatus.SEE_OTHER)
+        self.send_header("Location", "/")
+        self.send_header(
+            "Set-Cookie",
+            f"{TOKEN_COOKIE}={self.token}; Path=/; HttpOnly; SameSite=Strict")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     # -- plumbing -------------------------------------------------------
 
@@ -430,6 +520,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         # This app is local-only; make sure nothing is cached between runs.
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(body)
 
@@ -452,6 +544,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         route = url.path
+        if (route == "/" and self.token is not None
+                and self._is_token(query.get("token", [""])[0])):
+            return self._admit()
+        refusal = self._refusal(url)
+        if refusal:
+            return self._error(refusal, HTTPStatus.FORBIDDEN)
         SESSION.bind(_molecule_from(query))
 
         try:
@@ -534,7 +632,13 @@ class Handler(BaseHTTPRequestHandler):
                     HTTPStatus.OK, svg.encode("utf-8"), "image/svg+xml")
 
             if route == "/api/export/genbank":
+                revision = SESSION.revision
                 text = write_genbank(SESSION.require())
+                # A desktop Save dialog can still be cancelled, so that
+                # window asks for a draft and reports back once the file
+                # is written.
+                if query.get("draft"):
+                    return self._json({"text": text, "revision": revision})
                 # GenBank holds the whole record, so writing one is the
                 # save this app has.  FASTA below is not: it keeps the
                 # bases and drops every annotation, so it leaves the
@@ -745,8 +849,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         url = urlparse(self.path)
         route = url.path
+        refusal = self._refusal(url)
+        if refusal:
+            # Read first, for the reason /api/close gives, but never
+            # more than an honest request could have sent.
+            try:
+                self._read_body()
+            except ValueError:
+                self.close_connection = True
+            return self._error(refusal, HTTPStatus.FORBIDDEN)
         SESSION.bind(_molecule_from(parse_qs(url.query)))
         try:
+            if route == "/api/desktop/open":
+                payload = json.loads(self._read_body().decode("utf-8"))
+                if self.on_open is None:
+                    return self._error("not found", HTTPStatus.NOT_FOUND)
+                type(self).on_open([str(p) for p in payload.get("paths", [])])
+                return self._json({"ok": True})
+            if route == "/api/saved":
+                payload = json.loads(self._read_body().decode("utf-8"))
+                SESSION.mark_saved(int(payload["revision"]))
+                return self._json({"ok": True})
             if route == "/api/paste/preview":
                 payload = json.loads(
                     self._read_body().decode("utf-8", errors="replace"))
@@ -947,7 +1070,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._error("forbidden", HTTPStatus.FORBIDDEN)
         if not target.is_file():
             return self._error("not found", HTTPStatus.NOT_FOUND)
-        ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        ctype = (CONTENT_TYPES.get(target.suffix.lower())
+                 or mimetypes.guess_type(target.name)[0]
+                 or "application/octet-stream")
         self._send(HTTPStatus.OK, target.read_bytes(), ctype)
 
 
@@ -957,6 +1082,25 @@ class Handler(BaseHTTPRequestHandler):
 #: console for "port 8765 is busy" to be printed to, so refusing looks
 #: exactly like nothing happening.
 PORT_ATTEMPTS = 20
+
+
+class Server(ThreadingHTTPServer):
+    """A server that does not share its port.
+
+    ``http.server`` sets SO_REUSEADDR. On Unix that only skips the wait
+    after a restart; on Windows it lets a second program listen on a
+    port already in use, and which of the two answers is undefined -- so
+    two copies of this one would show each other's molecules.
+    """
+
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            self.socket.setsockopt(
+                socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 def bind(port: int = 8765, attempts: int = PORT_ATTEMPTS):
@@ -971,7 +1115,7 @@ def bind(port: int = 8765, attempts: int = PORT_ATTEMPTS):
     last: OSError | None = None
     for offset in range(max(1, attempts)):
         try:
-            return ThreadingHTTPServer(("127.0.0.1", port + offset), Handler)
+            return Server(("127.0.0.1", port + offset), Handler)
         except OSError as exc:
             # Only "already in use" is worth stepping past. A refused
             # bind for any other reason -- no permission, no loopback --

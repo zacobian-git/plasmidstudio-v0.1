@@ -135,6 +135,8 @@ html, body {
    Disabled rather than silently inert, because an entry that looks
    live and does nothing teaches people to distrust the whole menu. */
 .menu-list button.soon { cursor: default; }
+/* Passages of the guide about what HELD_BACK in app.js holds back. */
+.held { display: none; }
 .soon-tag {
   /* Pushed to the right edge, where the shortcut hints go: a column
      of tags reads as one answer repeated, a ragged line as noise. */

@@ -174,8 +174,8 @@ class TestTheCloningWindowsEnzymePickers(unittest.TestCase):
 
         self.static = (_p.Path(__file__).resolve().parent.parent
                        / "app" / "static")
-        self.html = (self.static / "index.html").read_text()
-        self.js = (self.static / "app.js").read_text()
+        self.html = (self.static / "index.html").read_text(encoding="utf-8")
+        self.js = (self.static / "app.js").read_text(encoding="utf-8")
 
     def test_every_slot_is_a_combobox(self):
         """It was a search box over two shut dropdowns, with a set
@@ -263,7 +263,7 @@ class TestTheSitesCallCanAnswerAboutAnyMolecule(unittest.TestCase):
         import pathlib as _p
 
         server = (_p.Path(__file__).resolve().parent.parent / "app"
-                  / "server.py").read_text()
+                  / "server.py").read_text(encoding="utf-8")
         route = server[server.index('if route == "/api/sites":'):]
         self.assertIn("SESSION.get(int(key))", route[:600])
 
@@ -436,8 +436,8 @@ class TestTheWizardIsThreeSteps(unittest.TestCase):
         import pathlib as _p
 
         static = _p.Path(__file__).resolve().parent.parent / "app" / "static"
-        self.html = (static / "index.html").read_text()
-        self.js = (static / "app.js").read_text()
+        self.html = (static / "index.html").read_text(encoding="utf-8")
+        self.js = (static / "app.js").read_text(encoding="utf-8")
 
     def test_there_are_three_stages_and_a_stepper(self):
         self.assertIn('id="rc-steps"', self.html)
@@ -583,7 +583,7 @@ class TestTheSuggestedProtocol(unittest.TestCase):
         import pathlib as _p
 
         js = (_p.Path(__file__).resolve().parent.parent / "app" / "static"
-              / "app.js").read_text()
+              / "app.js").read_text(encoding="utf-8")
         self.assertIn("not a validated protocol", js)
 
 

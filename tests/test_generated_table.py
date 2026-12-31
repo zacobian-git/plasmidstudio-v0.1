@@ -52,7 +52,7 @@ class TestTheTableMatchesItsSources(unittest.TestCase):
                 capture_output=True, text=True, cwd=ROOT, timeout=120)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(
-                out.read_text(), TABLE.read_text(),
+                out.read_text(encoding="utf-8"), TABLE.read_text(encoding="utf-8"),
                 "plasmid/enzymes_rebase.py is not what the files in "
                 "data/rebase produce. Either it was edited by hand, or "
                 "the tool changed and it was not regenerated.")
@@ -64,7 +64,7 @@ class TestTheTableMatchesItsSources(unittest.TestCase):
         instruction is worse than none -- it looks authoritative and
         quietly produces a different table.
         """
-        header = TABLE.read_text()[:2000]
+        header = TABLE.read_text(encoding="utf-8")[:2000]
         for path in SOURCES.values():
             self.assertIn(path.name, header)
         for flag in ("--with-references", "--with-buffers", "--with-star"):

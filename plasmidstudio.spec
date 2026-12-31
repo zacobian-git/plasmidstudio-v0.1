@@ -1,9 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller build. Run from the repository root:
 
-    pyinstaller plasmidstudio.spec
+    python tools/build_release.py
 
-The result is one executable in dist/. Build it on the platform it is
+which runs this and then makes the installer. The result here is a
+folder, dist/PlasmidStudio. Build it on the platform it is
 for -- a Windows .exe has to be built on Windows and a macOS .app on
 macOS; there is no cross-building, and a macOS build also has to be
 signed and notarised or Gatekeeper will refuse to open it.
@@ -71,7 +72,7 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        # Nothing here draws a GUI: the interface is a browser.
+        # The window is pywebview's, which does not use Tk.
         "tkinter",
         # Pulled in by the standard library's own tooling, not by us.
         "pydoc",
@@ -87,53 +88,75 @@ a = Analysis(
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
-# One file rather than a folder: a single download is what a website
-# asks for.  The cost is start-up -- the executable unpacks itself
-# into a temporary directory on every launch, which is why nothing
-# writable may live beside it.  app/paths.py is what keeps the
-# recents list and the REBASE state out of that directory.
+# The numbers Explorer shows under Properties, and what Windows calls
+# the program in "Open with" and Task Manager.
+version_info = None
+if sys.platform == "win32":
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+        VarFileInfo, VarStruct, VSVersionInfo)
+
+    numbers = tuple(int(n) for n in (VERSION.split(".") + ["0"] * 4)[:4])
+    version_info = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
+        kids=[
+            StringFileInfo([StringTable("040904B0", [
+                StringStruct("CompanyName", "PlasmidStudio"),
+                StringStruct("FileDescription", "PlasmidStudio"),
+                StringStruct("FileVersion", VERSION),
+                StringStruct("LegalCopyright",
+                             "(C) 2026 the PlasmidStudio authors, GPLv3"),
+                StringStruct("OriginalFilename", "PlasmidStudio.exe"),
+                StringStruct("ProductName", "PlasmidStudio"),
+                StringStruct("ProductVersion", VERSION),
+            ])]),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ])
+
+# A folder rather than one file. The installer makes a single download
+# of it either way, and a one-file build unpacks itself into a temporary
+# directory on every launch: slow, and the behaviour antivirus software
+# most often mistakes for something else.
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="PlasmidStudio",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    upx_exclude=[],
-    runtime_tmpdir=None,
     console=CONSOLE,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    # icon="packaging/icon.ico",   # when there is one
+    icon="packaging/icon.icns" if sys.platform == "darwin"
+         else "packaging/icon.ico",
+    version=version_info,
 )
 
-# On macOS a bare executable opens a Terminal window when it is
-# double-clicked, which is not an application.  BUNDLE wraps it in the
-# .app directory the Finder expects.  It is still unsigned: macOS
-# refuses to open an unsigned download outright rather than warning
-# about it, so until there is a signing identity the person has to
-# right-click and choose Open the first time.
+folder = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False,
+                 name="PlasmidStudio")
+
+# The .app directory the Finder expects. It is unsigned: macOS refuses
+# to open an unsigned download outright, so until there is a signing
+# identity the person has to allow it in System Settings, under Privacy
+# & Security, the first time.
 if sys.platform == "darwin":
     app = BUNDLE(
-        exe,
+        folder,
         name="PlasmidStudio.app",
         bundle_identifier="io.plasmidstudio.app",
-        # icon="packaging/icon.icns",
+        icon="packaging/icon.icns",
         info_plist={
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
-            # The interface is a browser the program opens itself;
-            # nothing here draws a window, so it should not be asked
-            # to behave like something that does.
             "NSHighResolutionCapable": True,
             "LSApplicationCategoryType": "public.app-category.education",
+            # The page is served over plain HTTP, from this machine only.
+            "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         },
     )

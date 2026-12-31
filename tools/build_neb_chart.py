@@ -243,7 +243,7 @@ def main() -> int:
               f"NEBuffer performance chart page?", file=sys.stderr)
         return 2
 
-    args.output.write_text(render(chart))
+    args.output.write_text(render(chart), encoding="utf-8")
     if not args.quiet:
         starred = sum(1 for r in chart.values()
                       for a in r["activity"] if a["star"])

@@ -2,7 +2,7 @@
 # .exe has to be built on Windows and a macOS .app on macOS, which is
 # the whole reason this runs here rather than on anyone's machine.
 #
-#   git tag v0.5.0 && git push origin v0.5.0
+#   git tag v1.0.0 && git push origin v1.0.0
 #
 # makes a draft release with both builds attached.  Draft, not
 # published: the binaries are unsigned, so check them on a real machine
@@ -68,81 +68,22 @@ jobs:
         working-directory: tests
         run: python -m unittest discover -s .
 
-      - name: Install PyInstaller
-        run: python -m pip install --disable-pip-version-check pyinstaller
+      - name: Install what the build needs
+        run: python -m pip install --disable-pip-version-check -r packaging/requirements.txt
 
-      - name: Build
-        run: pyinstaller plasmidstudio.spec --noconfirm
-
-      # Named with the version and the platform, because a file called
-      # PlasmidStudio.exe in a downloads folder says nothing about
-      # which one it is.
-      - name: Package (windows)
+      - name: Install Inno Setup
         if: matrix.platform == 'windows'
-        shell: bash
-        run: |
-          mv dist/PlasmidStudio.exe \
-             "PlasmidStudio-${{ needs.version.outputs.version }}-windows.exe"
+        run: choco install innosetup --no-progress -y
 
-      # ditto, not zip: it keeps the symlinks and the bundle structure
-      # a .app needs, which a plain zip quietly flattens.
-      - name: Package (macos)
-        if: matrix.platform == 'macos'
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent \
-            dist/PlasmidStudio.app \
-            "PlasmidStudio-${{ needs.version.outputs.version }}-macos.zip"
-
-      # It starts, serves the page, and reports the table it loaded.
-      # A build that imports cleanly and then cannot find its own UI
-      # looks fine until someone opens it.
-      - name: Check it runs
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import json, subprocess, sys, time, urllib.request, glob, os
-          exe = (glob.glob("dist/PlasmidStudio.exe")
-                 or glob.glob("dist/PlasmidStudio.app/Contents/MacOS/PlasmidStudio")
-                 or glob.glob("dist/PlasmidStudio"))
-          if not exe:
-              sys.exit("no executable was produced")
-          proc = subprocess.Popen([exe[0], "--no-browser", "--no-rebase-check",
-                                   "--port", "8765"])
-          try:
-              for _ in range(40):
-                  time.sleep(1)
-                  try:
-                      with urllib.request.urlopen(
-                              "http://127.0.0.1:8765/api/about", timeout=2) as r:
-                          about = json.load(r)
-                      break
-                  except Exception:
-                      continue
-              else:
-                  sys.exit("it never answered")
-              with urllib.request.urlopen(
-                      "http://127.0.0.1:8765/api/enzymes", timeout=5) as r:
-                  table = json.load(r)
-              count = len(table.get("enzymes", []))
-              print(f"version {about['version']}, {count} enzymes, "
-                    f"{about['dependencies']}")
-              if count < 600:
-                  sys.exit(f"only {count} enzymes: the generated table "
-                           f"did not make it into the build")
-              with urllib.request.urlopen(
-                      "http://127.0.0.1:8765/", timeout=5) as r:
-                  page = r.read()
-              if b"<!DOCTYPE html>" not in page:
-                  sys.exit("the page did not come back")
-              print("serves the page, loads the table")
-          finally:
-              proc.terminate()
-          PY
+      # Builds, checks that the result starts and has its whole enzyme
+      # table, and packages it. The same script as on anyone's machine.
+      - name: Build
+        run: python tools/build_release.py
 
       - uses: actions/upload-artifact@v4
         with:
           name: PlasmidStudio-${{ matrix.platform }}
-          path: PlasmidStudio-*
+          path: release/PlasmidStudio-*
           if-no-files-found: error
 
   release:
@@ -156,8 +97,8 @@ jobs:
 
       - name: Checksums
         run: |
-          sha256sum PlasmidStudio-* > SHA256SUMS
-          cat SHA256SUMS
+          sha256sum PlasmidStudio-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       # gh rather than a third-party action: it is already on the
       # runner, and a release workflow is a bad place to trust code
@@ -170,7 +111,9 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --title "PlasmidStudio ${{ needs.version.outputs.version }}" \
             --draft \
-            --notes "Unsigned builds. Windows will warn through SmartScreen; macOS refuses to open an unsigned download, so the first launch needs right-click and Open.
+            --notes "Free software under GPLv3, for research use only.
 
-          Nothing is installed and nothing is sent anywhere: the program serves its own interface on 127.0.0.1 and opens a browser at it. Sequence stays on the machine." \
-            PlasmidStudio-* SHA256SUMS
+          The builds are unsigned. Windows warns through SmartScreen: choose More info, then Run anyway. macOS refuses the first launch: allow it in System Settings, under Privacy & Security.
+
+          Your sequence stays on your machine." \
+            PlasmidStudio-* SHA256SUMS.txt

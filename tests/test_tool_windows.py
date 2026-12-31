@@ -10,9 +10,9 @@ import re
 import unittest
 
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "app" / "static"
-HTML = (STATIC / "index.html").read_text()
-JS = (STATIC / "app.js").read_text()
-CSS = (STATIC / "style.css").read_text()
+HTML = (STATIC / "index.html").read_text(encoding="utf-8")
+JS = (STATIC / "app.js").read_text(encoding="utf-8")
+CSS = (STATIC / "style.css").read_text(encoding="utf-8")
 
 TOOLS = sorted(set(re.findall(
     r'<section class="tool-pane" data-tool="([a-z]+)"', HTML)))

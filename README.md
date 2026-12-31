@@ -2,13 +2,21 @@
 
 An open desktop alternative to SnapGene, for molecular biology labs.
 
-Status: **engine v0.5 plus a working local viewer.** Sequence model,
+Status: **1.0, a free desktop program for Windows.** Sequence model,
 restriction analysis, GenBank and FASTA I/O, SnapGene `.dna` import,
 auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
-are implemented and tested, with a browser UI served from localhost.
-1445 tests.
+are implemented and tested, in a window of its own or in a browser.
+
+Primer design, mutagenesis, Gibson and Golden Gate assembly, sequence
+editing and clone checking are in the engine but held back from the 1.0
+interface, where they are marked "soon". `HELD_BACK` in
+`app/static/app.js` is the list.
+
+Licence: **GPLv3** for the program ([LICENSE](LICENSE)). The REBASE and
+New England Biolabs data in it belong to their owners and are not covered
+by that; see [NOTICE.txt](NOTICE.txt).
 
 The enzyme table has been checked against REBASE: all 86 entries agree.
 
@@ -271,46 +279,45 @@ uses that port or nothing, because something is pointed at it.
 ## Building something to download
 
 ```bash
-pip install pyinstaller
-pyinstaller plasmidstudio.spec        # one executable in dist/
-PLASMIDSTUDIO_CONSOLE=1 pyinstaller plasmidstudio.spec   # with a console
+pip install -r packaging/requirements.txt
+python tools/build_release.py
 ```
 
-Build on the platform it is for; there is no cross-building, which is
-why releases are built by GitHub rather than on anyone's machine:
+On Windows this needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`winget install JRSoftware.InnoSetup`). It leaves in `release/` an
+installer, the source as a zip and SHA-256 checksums; on macOS, a zipped
+`.app` in place of the installer. There is no cross-building, so for both
+at once:
 
 ```bash
-git tag v0.5.0 && git push origin v0.5.0
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
-builds on a real Windows runner and a real macOS one, runs the suite and
-then a smoke check on each result -- it has to start, serve the page and
-report the whole enzyme table, because a build that imports cleanly and
-cannot find its own interface looks fine until someone opens it -- and
-attaches both to a *draft* release with checksums.  Draft, because the
-builds are unsigned: Windows warns through SmartScreen and macOS refuses
-to open an unsigned download at all, so the first launch there needs
-right-click and Open.  Signing is a separate thing and costs money.
+has GitHub build each on its own platform and attach them to a *draft*
+release. The tag has to agree with `plasmid/__version__`.
 
-`workflow_dispatch` runs the same build without tagging, and the tag has
-to agree with `plasmid/__version__` or the run stops: a build whose
-filename and About box name different releases is confusing to discover
-later and cheap to catch here.
+The script starts what it built and checks that it serves the page and
+has the whole enzyme table before packaging it, because a build that
+cannot find its own interface looks fine until someone opens it. The
+macOS build has not been opened on a real Mac yet.
 
-The spec ships three things the running program opens -- the browser UI,
-the demo construct, and the cached REBASE file the start-up check
-compares the table against.  It leaves out the 6 MB of REBASE downloads,
-because the table built from them is checked in, and `vectors/`, which
-is the corpus quoted below and which nothing reads at runtime.
+The builds are unsigned: Windows warns through SmartScreen, and macOS
+refuses the first launch until it is allowed in System Settings.
 
-A one-file build unpacks itself into a temporary directory that is
-deleted on exit, so nothing writable may live beside the program.
-`app/paths.py` is what keeps the recents list and the REBASE check state
-out of it: in a checkout they stay in `user_data/` and `rebase_data/` as
-always, and in a build they go to the per-user data directory the
-platform provides.  `tests/test_packaging.py` checks that the spec ships
-every directory the code asks `bundled_dir` for, because a file the
-build forgets fails only on a machine that has no checkout.
+`app/desktop.py` is the window: pywebview around the same page and
+server. It is the only dependency, and only the packaged build needs it;
+from a checkout without it, `python plasmidstudio.py` opens the browser
+as it always has. In the window, a second launch or a double-clicked file
+joins the copy already running, saving asks where, and closing with
+unsaved edits asks first.
+
+The server answers only its own page: requests that name another host or
+come from another site are refused, and the window's session also carries
+a token made fresh at each start.
+
+Nothing is written beside the program. Recent constructs, view settings
+and `desktop.log` go in the per-user data directory the platform provides
+(`%APPDATA%\PlasmidStudio` on Windows) and stay there after an uninstall.
 
 In the viewer: **File → Load demo plasmid** to see it working, or
 **File → Open sequence file…** for a real file: GenBank, FASTA or a

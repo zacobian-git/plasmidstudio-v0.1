@@ -82,11 +82,11 @@ class TestCheck(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def state(self) -> dict:
-        return json.loads((self.dir / "check_state.json").read_text())
+        return json.loads((self.dir / "check_state.json").read_text(encoding="utf-8"))
 
     def log(self) -> str:
         path = self.dir / "validation.log"
-        return path.read_text() if path.exists() else ""
+        return path.read_text(encoding="utf-8") if path.exists() else ""
 
     # -- offline ------------------------------------------------------
 
