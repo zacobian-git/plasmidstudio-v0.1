@@ -257,7 +257,7 @@ class TestThePage(unittest.TestCase):
                 self.assertIn(f'id="{name}"', self.html)
                 self.assertIn(f"'{name}'", self.js)
 
-    def test_snapgene_styled_duplicates_are_not_listed(self):
+    def test_dna_styled_duplicates_are_not_listed(self):
         """A .dna file stores /note twice, once wrapped in HTML. Listing
         both prints the same sentence again as markup, directly above
         the form that edits it."""

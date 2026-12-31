@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Read a folder of real SnapGene .dna files and report what came through.
+"""Read a folder of real .dna files and report what came through.
 
 Why this exists
 ---------------
-``tests/test_snapgene.py`` builds its fixtures in Python, so it tests the
+``tests/test_dna.py`` builds its fixtures in Python, so it tests the
 reader against this project's understanding of the format.  That is worth
 having, and it is not the same thing as being right: the format is
 undocumented, and a misunderstanding would be baked into the fixtures as
 faithfully as into the parser.
 
-So the real check is this script, pointed at files SnapGene itself wrote::
+So the real check is this script, pointed at files written elsewhere::
 
-    python3 tools/check_snapgene.py ~/lab-plasmids/
+    python3 tools/check_dna.py ~/lab-plasmids/
 
 For every file it reports the molecule, its features, and anything the
 import could not model.  Then it does the part that actually proves the
@@ -32,10 +32,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from plasmid.io_snapgene import (  # noqa: E402
+from plasmid.io_dna import (  # noqa: E402
     NOTE_SEPARATOR,
-    SnapGeneError,
-    read_snapgene_file,
+    DnaFileError,
+    read_dna_file,
 )
 from plasmid.seq import translate  # noqa: E402
 
@@ -43,8 +43,8 @@ from plasmid.seq import translate  # noqa: E402
 def check_file(path: Path, verbose: bool) -> tuple[int, int]:
     """Report on one file.  Returns (translations checked, disagreements)."""
     try:
-        record = read_snapgene_file(path)
-    except SnapGeneError as exc:
+        record = read_dna_file(path)
+    except DnaFileError as exc:
         print(f"{path.name}: FAILED TO OPEN -- {exc}")
         return 0, 1
     except Exception as exc:  # noqa: BLE001 - a crash is a result too
@@ -61,7 +61,7 @@ def check_file(path: Path, verbose: bool) -> tuple[int, int]:
     if notes:
         for note in notes.split(NOTE_SEPARATOR):
             print(f"    not imported: {note}")
-    unread = record.metadata.get("snapgene_unread")
+    unread = record.metadata.get("dna_unread")
     if unread and verbose:
         print(f"    sections not read: {unread}")
 
@@ -90,7 +90,7 @@ def main(argv: list[str]) -> int:
     verbose = "-v" in argv or "--verbose" in argv
     if len(args) != 1:
         print(__doc__)
-        print("usage: python3 tools/check_snapgene.py FOLDER_OR_FILE [-v]")
+        print("usage: python3 tools/check_dna.py FOLDER_OR_FILE [-v]")
         return 2
 
     target = Path(args[0]).expanduser()

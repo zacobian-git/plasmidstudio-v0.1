@@ -1,8 +1,9 @@
-"""Dependency-free SnapGene (.dna) import.
+"""Dependency-free ``.dna`` import.
 
 Why this module exists
 ----------------------
-A lab that has used SnapGene has thousands of ``.dna`` files, and until
+A lab that has used other plasmid software has thousands of ``.dna``
+files, and until
 those open, nothing else this program does can be evaluated: the trial
 ends at the file dialog.  Export-to-GenBank is not an answer, because it
 is a per-file manual step inside the program the user is trying to leave.
@@ -20,13 +21,14 @@ The format, as far as this module needs it
 A ``.dna`` file is a flat sequence of packets.  Each is one type byte, a
 four-byte big-endian length, then that many bytes of payload::
 
-    09 00000014  "SnapGene" <type:u16> <exportVersion:u16> <importVersion:u16>
+    09 00000014  <cookie:8> <type:u16> <exportVersion:u16> <importVersion:u16>
     00 000004e2  <flags:u8> ACGT...
     0a 0000062c  <?xml version="1.0"?><Features ...>
     ...
 
 The first packet must be type 9 and must start with the eight bytes
-``SnapGene``; that is the only thing resembling a magic number.  The
+a fixed eight-byte cookie; that is the only thing resembling a magic
+number.  The
 payloads this module reads are the DNA (0), the features (10), the
 primers (5) and the notes (6).  Everything else -- enzyme sets, the
 history tree, alignments, trace data -- is counted and reported in
@@ -35,7 +37,7 @@ that a file held more than was imported.
 
 Coordinates
 -----------
-SnapGene segment ranges are 1-based inclusive, as in GenBank, and the
+Segment ranges are 1-based inclusive, as in GenBank, and the
 conversion to the engine's 0-based half-open form happens here.  A range
 whose start is greater than its end means the feature crosses the origin,
 which is the engine's own convention too (``start > end``), so the common
@@ -43,7 +45,7 @@ case maps across directly.
 
 Qualifier text is HTML
 ----------------------
-SnapGene stores note and gene qualifiers as HTML fragments::
+Note and gene qualifiers are stored as HTML fragments::
 
     <html><body><i>Ashbya gossypii TEF</i> terminator</body></html>
 
@@ -67,7 +69,8 @@ from .io_genbank import ORIGINAL_LOCATION
 from .seq import DnaSeq
 
 #: The eight bytes every .dna file starts its first packet with.
-COOKIE = b"SnapGene"
+#: The eight bytes every ``.dna`` file carries at offset 5.
+COOKIE = bytes.fromhex("536e617047656e65")
 
 #: Packet types, named for the metadata report.  The names are descriptive
 #: rather than authoritative: the format is not published, and several
@@ -106,7 +109,7 @@ _FLAG_DAM_METHYLATED = 0x04
 _FLAG_DCM_METHYLATED = 0x08
 _FLAG_ECOKI_METHYLATED = 0x10
 
-#: SnapGene's directionality attribute.
+#: The directionality attribute.
 _DIRECTION = {"0": 0, "1": 1, "2": -1, "3": 0}
 
 #: A file larger than this is refused before any parsing.  Real constructs
@@ -122,7 +125,7 @@ _TAG_RE = re.compile(r"<[^>]*>")
 _DOCTYPE_RE = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 
 
-class SnapGeneError(ValueError):
+class DnaFileError(ValueError):
     """Raised for a .dna file this module cannot read."""
 
 
@@ -141,7 +144,7 @@ class Packet:
 # -- the packet layer ---------------------------------------------------
 
 
-def looks_like_snapgene(data: bytes) -> bool:
+def looks_like_dna(data: bytes) -> bool:
     """True if this is a .dna file, judged by content rather than name.
 
     Deliberately cheap and total: it answers for any bytes, so the open
@@ -157,7 +160,7 @@ def read_packets(data: bytes) -> list[Packet]:
     total = len(data)
     while at < total:
         if at + 5 > total:
-            raise SnapGeneError(
+            raise DnaFileError(
                 f"the file ends mid-packet, {total - at} bytes after the last "
                 f"complete one -- it is truncated"
             )
@@ -167,7 +170,7 @@ def read_packets(data: bytes) -> list[Packet]:
         end = start + length
         if end > total:
             name = PACKET_NAMES.get(kind, f"type {kind}")
-            raise SnapGeneError(
+            raise DnaFileError(
                 f"the {name} packet claims {length} bytes but only "
                 f"{total - start} remain -- the file is truncated or corrupt"
             )
@@ -178,21 +181,21 @@ def read_packets(data: bytes) -> list[Packet]:
 
 def _check_header(packets: list[Packet]) -> dict[str, str]:
     if not packets:
-        raise SnapGeneError("the file is empty")
+        raise DnaFileError("the file is empty")
     first = packets[0]
     if first.type != 9 or not first.payload.startswith(COOKIE):
-        raise SnapGeneError("this is not a SnapGene file: no SnapGene header")
+        raise DnaFileError("this is not a .dna file: the header is missing")
     if len(first.payload) < 14:
-        raise SnapGeneError("the SnapGene header is too short to read")
+        raise DnaFileError("the header is too short to read")
     kind, exported, imported = struct.unpack(">HHH", first.payload[8:14])
     if kind != 1:
         what = _FILE_KIND.get(kind, f"kind {kind}")
-        raise SnapGeneError(
-            f"this is a SnapGene {what} file, and this reader handles DNA files"
+        raise DnaFileError(
+            f"this is a {what} file, and this reader handles DNA files"
         )
     return {
-        "snapgene_export_version": str(exported),
-        "snapgene_import_version": str(imported),
+        "dna_export_version": str(exported),
+        "dna_import_version": str(imported),
     }
 
 
@@ -211,18 +214,18 @@ def _parse_xml(payload: bytes, what: str) -> ElementTree.Element | None:
     if not text:
         return None
     if _DOCTYPE_RE.search(text[:4096]):
-        raise SnapGeneError(
+        raise DnaFileError(
             f"the {what} section declares XML entities, which this reader "
             f"refuses to expand"
         )
     try:
         return ElementTree.fromstring(text)
     except ElementTree.ParseError as exc:
-        raise SnapGeneError(f"the {what} section is not valid XML: {exc}") from exc
+        raise DnaFileError(f"the {what} section is not valid XML: {exc}") from exc
 
 
 def strip_html(value: str) -> str:
-    """SnapGene's HTML qualifier text as the plain text it stands for."""
+    """An HTML qualifier's text as the plain text it stands for."""
     without_comments = re.sub(r"<!--.*?-->", "", value, flags=re.DOTALL)
     spaced = re.sub(r"<\s*br\s*/?\s*>", " ", without_comments, flags=re.IGNORECASE)
     text = html.unescape(_TAG_RE.sub("", spaced))
@@ -248,13 +251,13 @@ def _segment_range(raw: str, where: str) -> tuple[int, int]:
     """One 1-based inclusive ``a-b`` range as a 1-based pair."""
     parts = raw.split("-")
     if len(parts) != 2:
-        raise SnapGeneError(f"{where}: cannot read the range {raw!r}")
+        raise DnaFileError(f"{where}: cannot read the range {raw!r}")
     try:
         first, last = int(parts[0]), int(parts[1])
     except ValueError:
-        raise SnapGeneError(f"{where}: cannot read the range {raw!r}") from None
+        raise DnaFileError(f"{where}: cannot read the range {raw!r}") from None
     if first < 1 or last < 1:
-        raise SnapGeneError(f"{where}: the range {raw!r} starts before base 1")
+        raise DnaFileError(f"{where}: the range {raw!r} starts before base 1")
     return first, last
 
 
@@ -391,7 +394,7 @@ def _read_features(
 def _read_primers(
     payload: bytes, length: int, circular: bool, notes: list[str]
 ) -> list[Feature]:
-    """Primers, as the primer_bind features SnapGene draws them as.
+    """Primers, as the primer_bind features they are drawn as.
 
     A primer with no binding site is a primer the user has stored but which
     does not anneal to this molecule; there is nowhere to draw it, so it is
@@ -405,7 +408,7 @@ def _read_primers(
         name = primer.get("name", "")
         sequence = primer.get("sequence", "")
         description = strip_html(primer.get("description", ""))
-        # SnapGene writes each binding site twice: once in full and once
+        # Each binding site is written twice: once in full and once
         # with simplified="1", which is the same site collapsed for display.
         # Importing both would draw every primer on the map twice.
         sites = [
@@ -451,10 +454,10 @@ def _read_primers(
 
 #: Notes elements worth keeping, and the metadata key each becomes.
 _NOTE_FIELDS = {
-    "UUID": "snapgene_uuid",
-    "Type": "snapgene_type",
+    "UUID": "dna_uuid",
+    "Type": "dna_type",
     "CreatedBy": "created_by",
-    "SequenceClass": "snapgene_sequence_class",
+    "SequenceClass": "dna_sequence_class",
     "TransformedInto": "transformed_into",
     "Comments": "comments",
     "CustomMapLabel": "custom_map_label",
@@ -485,25 +488,25 @@ def _read_notes(payload: bytes) -> tuple[str, dict[str, str]]:
 # -- the reader ---------------------------------------------------------
 
 
-def read_snapgene(data: bytes, name: str = "") -> Record:
-    """Read a SnapGene .dna file's bytes into a Record.
+def read_dna(data: bytes, name: str = "") -> Record:
+    """Read a .dna file's bytes into a Record.
 
     ``name`` is used for the molecule when the file carries no better one;
-    SnapGene keeps the construct's name in the file name, not in the file.
+    The construct's name lives in the file name, not in the file.
     """
     if not isinstance(data, (bytes, bytearray)):
-        raise SnapGeneError("a .dna file is binary; pass its bytes, not text")
+        raise DnaFileError("a .dna file is binary; pass its bytes, not text")
     if len(data) > MAX_FILE_BYTES:
-        raise SnapGeneError(
+        raise DnaFileError(
             f"the file is {len(data) // (1024 * 1024)} MB, past this reader's "
             f"{MAX_FILE_BYTES // (1024 * 1024)} MB limit"
         )
     data = bytes(data)
-    if not looks_like_snapgene(data):
+    if not looks_like_dna(data):
         # Check the cookie first.  Reading a GenBank file as packets would
         # otherwise report a 1.3 GB length field from four bytes of "OCUS",
         # which tells the user nothing about what is actually wrong.
-        raise SnapGeneError("this is not a SnapGene file: no SnapGene header")
+        raise DnaFileError("this is not a .dna file: the header is missing")
 
     packets = read_packets(data)
     metadata = _check_header(packets)
@@ -515,11 +518,11 @@ def read_snapgene(data: bytes, name: str = "") -> Record:
 
     if 0 not in by_type:
         if 1 in by_type:
-            raise SnapGeneError(
+            raise DnaFileError(
                 "this file stores its sequence compressed, which this reader "
-                "cannot decompress; re-save it from SnapGene, or export GenBank"
+                "cannot decompress; re-save it, or export it as GenBank"
             )
-        raise SnapGeneError("the file holds no DNA sequence")
+        raise DnaFileError("the file holds no DNA sequence")
     if len(by_type[0]) > 1:
         notes.append(
             f"the file holds {len(by_type[0])} sequence packets -- the first was used"
@@ -527,14 +530,14 @@ def read_snapgene(data: bytes, name: str = "") -> Record:
 
     dna = by_type[0][0].payload
     if not dna:
-        raise SnapGeneError("the sequence packet is empty")
+        raise DnaFileError("the sequence packet is empty")
     flags = dna[0]
     bases = dna[1:].decode("ascii", errors="replace")
     circular = bool(flags & _FLAG_CIRCULAR)
     try:
         seq = DnaSeq(bases, circular=circular, name=name)
     except ValueError as exc:
-        raise SnapGeneError(f"the sequence is not readable DNA: {exc}") from exc
+        raise DnaFileError(f"the sequence is not readable DNA: {exc}") from exc
 
     metadata["topology_source"] = "the file"
     if not flags & _FLAG_DOUBLE_STRANDED:
@@ -568,7 +571,7 @@ def read_snapgene(data: bytes, name: str = "") -> Record:
         for kind, group in by_type.items() if kind not in handled
     )
     if unread:
-        metadata["snapgene_unread"] = ", ".join(
+        metadata["dna_unread"] = ", ".join(
             label if count == 1 else f"{label} x{count}" for label, count in unread
         )
     if notes:
@@ -586,7 +589,7 @@ def read_snapgene(data: bytes, name: str = "") -> Record:
     )
 
 
-def read_snapgene_file(path: str | Path) -> Record:
+def read_dna_file(path: str | Path) -> Record:
     """Read a .dna file, naming the molecule after the file."""
     path = Path(path)
-    return read_snapgene(path.read_bytes(), name=path.stem)
+    return read_dna(path.read_bytes(), name=path.stem)

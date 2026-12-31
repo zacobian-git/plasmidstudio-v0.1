@@ -108,7 +108,15 @@ def smoke(executable: pathlib.Path) -> None:
                 raise SystemExit("the page did not come back")
             if not json.loads(_get("/api/demo")).get("length"):
                 raise SystemExit("the demo did not open")
-            print(f"smoke check: version {about['version']}, {count} enzymes")
+            # The feature library is imported inside a function, so a
+            # packager that only reads top-level imports would leave it
+            # out -- and a build that annotates nothing looks fine.
+            elements = about.get("features", {}).get("builtin", 0)
+            if elements < 60:
+                raise SystemExit(f"only {elements} library elements: the "
+                                 f"feature library is not in the build")
+            print(f"smoke check: version {about['version']}, {count} "
+                  f"enzymes, {elements} feature elements")
         finally:
             process.terminate()
             process.wait(timeout=10)

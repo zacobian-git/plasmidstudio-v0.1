@@ -54,7 +54,7 @@ Name: "{autodesktop}\PlasmidStudio"; Filename: "{app}\PlasmidStudio.exe"; Tasks:
 
 [Registry]
 ; Offered in "Open with" for each type, never taken from the program that
-; has it now: someone with SnapGene installed keeps SnapGene.
+; has it now: whatever already opens .dna files keeps opening them.
 Root: HKA; Subkey: "Software\Classes\PlasmidStudio.Sequence"; ValueType: string; ValueData: "Sequence file"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\PlasmidStudio.Sequence\DefaultIcon"; ValueType: string; ValueData: "{app}\PlasmidStudio.exe,0"
 Root: HKA; Subkey: "Software\Classes\PlasmidStudio.Sequence\shell\open\command"; ValueType: string; ValueData: """{app}\PlasmidStudio.exe"" ""%1"""

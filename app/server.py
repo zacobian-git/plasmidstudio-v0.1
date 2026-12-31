@@ -39,15 +39,16 @@ from plasmid import (
     Record,
     Trace,
     looks_like_fasta,
-    looks_like_snapgene,
+    looks_like_dna,
     read_fasta,
     read_genbank,
-    read_snapgene,
+    read_dna,
     write_fasta,
     write_genbank,
 )
 
 from . import api
+from . import library
 from . import recents
 
 # bundled_dir, not __file__: a one-file build unpacks itself into a
@@ -557,6 +558,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._static("index.html")
             if route.startswith("/static/"):
                 return self._static(route[len("/static/"):])
+            if route == "/api/library":
+                return self._json(library.summary())
             if route == "/api/enzymes":
                 return self._json(api.enzyme_catalogue())
             if route == "/api/record":
@@ -866,6 +869,25 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error("not found", HTTPStatus.NOT_FOUND)
                 type(self).on_open([str(p) for p in payload.get("paths", [])])
                 return self._json({"ok": True})
+            if route == "/api/library/add":
+                payload = json.loads(
+                    self._read_body().decode("utf-8", errors="replace"))
+                files = []
+                for item in payload.get("files", [])[:500]:
+                    try:
+                        files.append((str(item.get("name", "file")),
+                                      base64.b64decode(item.get("data", ""),
+                                                       validate=True)))
+                    except (ValueError, binascii.Error):
+                        return self._error("one of those files was not "
+                                           "readable")
+                if not files:
+                    return self._error("no files were sent")
+                return self._json(library.add(files))
+            if route == "/api/library/clear":
+                self._read_body()
+                return self._json({**library.summary(),
+                                   "forgotten": library.clear()})
             if route == "/api/saved":
                 payload = json.loads(self._read_body().decode("utf-8"))
                 SESSION.mark_saved(int(payload["revision"]))
@@ -909,15 +931,15 @@ class Handler(BaseHTTPRequestHandler):
                 # name: a GenBank record saved as .txt is ordinary, and so is
                 # a FASTA with no extension at all.
                 try:
-                    if looks_like_snapgene(blob):
-                        record = read_snapgene(blob, name=Path(name).stem)
+                    if looks_like_dna(blob):
+                        record = read_dna(blob, name=Path(name).stem)
                     else:
                         text = blob.decode("utf-8", errors="replace")
                         reader = (read_fasta if looks_like_fasta(text)
                                   else read_genbank)
                         record = reader(text)
                 except ValueError as exc:
-                    # GenBankError, FastaError and SnapGeneError all subclass
+                    # GenBankError, FastaError and DnaFileError all subclass
                     # ValueError.
                     return self._error(f"could not read that file: {exc}")
                 key = SESSION.set(record, name)

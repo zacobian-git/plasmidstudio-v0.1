@@ -116,6 +116,7 @@ def about_json(record: Record | None = None, source_name: str = "") -> dict[str,
         "python": platform.python_version(),
         "platform": platform.system(),
         "dependencies": "none for the engine; pywebview for the window",
+        "features": _feature_library_json(),
         "enzymes": {
             "total": len(ENZYMES),
             "unverified": len(unverified()),
@@ -1555,11 +1556,39 @@ def _orfs_for_map(record: Record, confidence: str) -> list[tuple]:
 # ---------------------------------------------------------------------------
 
 
+def _feature_library_json() -> dict[str, Any]:
+    """How many elements auto-annotation has to work with, and whence."""
+    from plasmid import features_library
+    from plasmid.annotate import library as feature_library
+
+    reference = _reference_library()
+    return {
+        "builtin": len(feature_library()),
+        "reference": len(reference),
+        "records": sorted(features_library.RECORDS),
+    }
+
+
+def _reference_library():
+    """The lab's own reference files, if any have been added.
+
+    Read on every annotation rather than held: the library can change
+    while the program is running, and a stale copy would annotate the
+    next molecule from files the user has just replaced.
+    """
+    from app import library
+
+    try:
+        return library.load()
+    except Exception:  # noqa: BLE001  -- annotation is worth more
+        return []
+
+
 def annotate_json(record: Record, replace: bool = True) -> dict[str, Any]:
     """Run auto-annotation and report what was added."""
     from plasmid.annotate import annotate as run_annotate
 
-    added = run_annotate(record, replace=replace)
+    added = run_annotate(record, replace=replace, extra=_reference_library())
     return {
         "added": len(added),
         "features": [
@@ -2580,7 +2609,8 @@ def paste_preview(text: str, annotate: bool = True) -> dict[str, Any]:
     for i, record in enumerate(records):
         if annotate:
             try:
-                run_annotate(record, replace=True)
+                run_annotate(record, replace=True,
+                             extra=_reference_library())
             except Exception:  # noqa: BLE001
                 # A paste should open even when annotation cannot run on
                 # it. An empty component list is a worse answer than a
@@ -2643,7 +2673,7 @@ def open_pasted(text: str, index: int = 0, circular: bool | None = None):
         record.seq = DnaSeq(record.seq.bases, circular=circular,
                             name=record.seq.name)
     try:
-        run_annotate(record, replace=True)
+        run_annotate(record, replace=True, extra=_reference_library())
     except Exception:  # noqa: BLE001
         pass
     return record

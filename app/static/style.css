@@ -134,6 +134,9 @@ html, body {
    plan, and a reader who cannot see what is coming assumes it is not.
    Disabled rather than silently inert, because an entry that looks
    live and does nothing teaches people to distrust the whole menu. */
+.lib-dialog { max-width: 620px; }
+.lib-dialog .tool-form { margin: 14px 0 6px; }
+.lib-problem { color: var(--danger, #a3303a); font-size: 12px; }
 .menu-list button.soon { cursor: default; }
 /* Passages of the guide about what HELD_BACK in app.js holds back. */
 .held { display: none; }

@@ -30,10 +30,16 @@ which belong to their owners and are included with attribution:
 * Buffer activity data is New England Biolabs' own measurement of its own
   enzymes, from https://www.neb.com
 
+* The feature library in plasmid/features_library.py is cut from GenBank
+  records at coordinates the file records, one span per element. NCBI
+  places no restrictions on the use or distribution of GenBank data.
+  tools/build_feature_library.py lists the records and can fetch every
+  span again to check what is shipped against them.
+
 If you mean to redistribute that data or use it commercially, ask its
 owners first.
 
-SnapGene, Gibson Assembly, NEBuilder, In-Fusion, TOPO and Gateway are
+Gibson Assembly, NEBuilder, In-Fusion, TOPO and Gateway are
 trademarks of their owners. PlasmidStudio is independent of them and is
 not endorsed by them.
 

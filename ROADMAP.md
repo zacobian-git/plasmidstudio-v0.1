@@ -10,19 +10,19 @@ their entries.
 
 One wet lab, not our own, uses PlasmidStudio for one week of ordinary
 cloning work — opening their existing files, designing a construct,
-ordering primers, checking colonies — and does not go back to SnapGene
-during that week for anything except a feature we decided to leave out.
+ordering primers, checking colonies — and does not go back to their
+old tool during that week for anything except a feature we decided to leave out.
 
 That is the exit criterion. It is deliberately one lab and one week,
 because the question phase 1 answers is "is this usable at all by
-someone who did not write it", not "is this as big as SnapGene".
+someone who did not write it", not "is this as big as the incumbent".
 
 Target: **three months**, of which the code is not the long pole.
 
 ## What phase 1 is not
 
-Not feature parity. SnapGene is about fifteen years of a team's work,
-and chasing its checklist means being permanently a year behind a
+Not feature parity. The incumbent is about fifteen years of a team's
+work, and chasing its checklist means being permanently a year behind a
 better-resourced product. Two things it structurally cannot offer are
 worth more than ten features it already has:
 
@@ -45,12 +45,12 @@ Ordered by what unblocks a real lab week, not by what is interesting.
 Sizes are rough and the error bars are wide; the three marked **(not
 code-bound)** will not go faster by writing code faster.
 
-### 1. Read `.dna` files — SnapGene's own format — **done**
+### 1. Read `.dna` files — **done**
 
 *Why first:* a lab has thousands of them. Until we can open them, nothing
 else matters, because the evaluation ends at the file dialog.
 
-*What shipped:* `plasmid/io_snapgene.py`. Packets, sequence and topology,
+*What shipped:* `plasmid/io_dna.py`. Packets, sequence and topology,
 features with their segments, colours and HTML-wrapped qualifiers,
 primers as `primer_bind` features, and the notes. The open route sniffs
 the bytes, so a `.dna` is recognised by content like every other format.
@@ -62,8 +62,7 @@ export are enough to leave.
 *How it was checked:* the unit tests build their fixtures in Python, so
 they test the reader against our own understanding of the format, which
 is not the same as being right. The real check is
-`tools/check_snapgene.py`, pointed at a folder of files SnapGene itself
-wrote: for every CDS carrying a `/translation` it translates the DNA the
+`tools/check_dna.py`, pointed at a folder of files written elsewhere: for every CDS carrying a `/translation` it translates the DNA the
 imported coordinates select and compares. An off-by-one, a dropped
 reverse strand or a mishandled split feature each change the protein, and
 none of them is visible by eye in a feature table. Against the eight real
@@ -257,7 +256,7 @@ deletions by size.
 
 ### 6. Feature library: the pipeline, not the hand-curation **(not code-bound)**
 
-*Why:* 31 built-in features against SnapGene's ~2,500. This is their
+*Why:* 31 built-in features against an incumbent’s ~2,500. This is their
 real moat, and auto-annotation is how a user judges a tool in the first
 minute: a plasmid that comes up blank looks broken.
 

@@ -26,6 +26,9 @@
         <li><button id="btn-export-fasta" role="menuitem" disabled>Export FASTA…</button></li>
         <li><button id="btn-traces" role="menuitem" disabled>Check clones (.ab1)…</button></li>
         <li class="sep" role="separator"></li>
+        <li class="sep" role="separator"></li>
+        <li><button id="open-lib" role="menuitem">Reference vectors…</button></li>
+        <li class="sep" role="separator"></li>
         <li><button id="btn-close" role="menuitem" disabled>Close tab</button></li>
         <li><button id="btn-close-all" role="menuitem" disabled>Close all tabs</button></li>
       </ul>
@@ -139,6 +142,8 @@
   <input type="file" id="file-input" multiple
          accept=".dna,.gb,.gbk,.genbank,.fa,.fas,.fasta,.fna,.ffn,.seq,.txt" hidden>
   <input type="file" id="trace-input" accept=".ab1" multiple hidden>
+  <input type="file" id="lib-input" multiple hidden
+         accept=".dna,.gb,.gbk,.genbank">
 </header>
 
 <div id="banner" class="banner" hidden></div>
@@ -309,7 +314,7 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
               </svg>
             </span>
             <span class="sc-title">Open a file</span>
-            <span class="sc-sub">GenBank, FASTA, or SnapGene <code>.dna</code></span>
+            <span class="sc-sub">GenBank, FASTA, or <code>.dna</code></span>
           </button>
           <button id="start-paste" class="start-card">
             <span class="sc-icon" aria-hidden="true">
@@ -673,6 +678,40 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
   </div>
 </dialog>
 
+<!-- The reference library: vectors you already have, used to recognise
+     what is in the next sequence you open. -->
+<dialog id="lib-dialog" class="feature-dialog lib-dialog">
+  <header class="fd-head">
+    <div>
+      <h2>Reference vectors</h2>
+      <p class="muted">What auto-annotation knows about, besides the
+        built-in list</p>
+    </div>
+    <button id="lib-close" class="btn ghost small" aria-label="Close">Close</button>
+  </header>
+  <div class="fd-section">
+    <p>A pasted sequence carries no features, so what gets named on the
+      map is whatever the program recognises. It knows the elements most
+      plasmids are built from — origins, resistance markers, the common
+      promoters and tags — and it does not know the ones your lab made.</p>
+    <p>Add vectors you already trust, as <code>.dna</code> or
+      GenBank files. Every named feature in them becomes something to
+      look for, and a close copy in the next construct is found and
+      labelled with how close it was. The files are read once; they are
+      not kept and not sent anywhere.</p>
+    <div class="tool-form">
+      <button id="lib-add" class="btn">Add vector files…</button>
+      <button id="lib-clear" class="btn ghost danger">Forget all</button>
+    </div>
+    <p id="lib-note" class="muted"></p>
+    <div id="lib-problems"></div>
+    <details id="lib-names-wrap" hidden>
+      <summary>What it knows</summary>
+      <p id="lib-names" class="muted small"></p>
+    </details>
+  </div>
+</dialog>
+
 <dialog id="enzyme-dialog" class="feature-dialog enzyme-dialog">
   <header class="fd-head">
     <div>
@@ -766,6 +805,7 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
         <li><button type="button" class="help-link" data-topic="help-pointing">Pointing at things</button></li>
         <li><button type="button" class="help-link" data-topic="help-select">Selecting part of the molecule</button></li>
         <li><button type="button" class="help-link" data-topic="help-features">Features and annotation</button></li>
+        <li><button type="button" class="help-link" data-topic="help-reference">What gets recognised</button></li>
         <li><button type="button" class="help-link" data-topic="help-enzymes">Enzymes and cut sites</button></li>
         <li><button type="button" class="help-link" data-topic="help-methylation">Methylation and where your DNA came from</button></li>
         <li><button type="button" class="help-link" data-topic="help-orfs">Predicted reading frames</button></li>
@@ -783,7 +823,7 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
 <p>Three ways in, all on the start screen or the <strong>File</strong> menu.</p>
 <ul>
   <li><strong>Open a file.</strong> GenBank (<code>.gb</code>, <code>.gbk</code>),
-    FASTA (<code>.fa</code>, <code>.fasta</code>) and SnapGene
+    FASTA (<code>.fa</code>, <code>.fasta</code>) and
     (<code>.dna</code>) are all read. The format is decided by what is
     inside the file, not by its name, so a GenBank record saved as
     <code>.txt</code> opens anyway.</li>
@@ -921,6 +961,31 @@ because a disagreement between the two is worth seeing.</p>
 common promoters, origins, resistance markers, tags and sequencing primer
 sites. It is a lookup against known sequence, not a prediction, and it
 tells you what it added.</p>
+      </section>
+      <section class="help-topic" id="help-reference">
+        <h2>What gets recognised, and teaching it more</h2>
+<p>A file you open brings its own features. A sequence you <strong>paste</strong>
+brings none, so everything named on its map comes from auto-annotation —
+and the same is true of <strong>Action → Auto-annotate</strong> on any
+molecule.</p>
+<p>Two libraries are searched. The built-in one holds the elements most
+plasmids are built from: the pUC and f1 origins, AmpR, CmR, KanR and the
+other markers, the CMV, SV40 and lac promoters, the polyadenylation
+signals, EGFP, lacI, ccdB, and the short tags and protease sites. Each
+long element was cut from a public GenBank record, and About names the
+records.</p>
+<p>Long elements are matched <em>approximately</em>, because they have to
+be: the AmpR in one vector and the AmpR in the next differ by a few
+silent bases and a trimmed end. Anything matched at less than 100% says
+so in its note, so a near miss is never reported as a certainty. Short
+motifs are matched exactly, since one base is the difference between a
+site and not a site.</p>
+<p>What the built-in library cannot know is your lab's own parts.
+<strong>File → Reference vectors…</strong> takes
+<code>.dna</code> or GenBank files you already trust and learns every
+named feature in them. Where several files disagree about a name, the
+commonest sequence wins. Nothing is uploaded: the files are read on this
+machine and only the elements are kept.</p>
       </section>
       <section class="help-topic" id="help-enzymes">
         <h2>Enzymes and cut sites</h2>

@@ -354,9 +354,9 @@ class TestServerRoutes(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
         self.assertIn("error", json.loads(caught.exception.read()))
 
-    def test_open_reads_a_snapgene_file_from_its_bytes(self):
+    def test_open_reads_a_dna_file_from_its_bytes(self):
         """The format comes from the content; .dna never arrives as text."""
-        from tests.test_snapgene import SIMPLE, build
+        from tests.test_dna import SIMPLE, build
 
         blob = build(bases="ACGT" * 150, circular=True, features=SIMPLE)
         try:
@@ -374,9 +374,9 @@ class TestServerRoutes(unittest.TestCase):
         finally:
             SESSION.set(build_demo.build(), "test")
 
-    def test_open_reports_what_a_snapgene_file_lost(self):
+    def test_open_reports_what_a_dna_file_lost(self):
         """Nothing is dropped quietly -- including over HTTP."""
-        from tests.test_snapgene import build
+        from tests.test_dna import build
 
         body = ('<Feature name="all" type="misc_feature">'
                 '<Segment range="3-2"/></Feature>')
@@ -392,8 +392,8 @@ class TestServerRoutes(unittest.TestCase):
         finally:
             SESSION.set(build_demo.build(), "test")
 
-    def test_open_refuses_a_corrupt_snapgene_file_with_a_plain_message(self):
-        from tests.test_snapgene import build
+    def test_open_refuses_a_corrupt_dna_file_with_a_plain_message(self):
+        from tests.test_dna import build
 
         blob = build()[:-5]
         with self.assertRaises(urllib.error.HTTPError) as caught:

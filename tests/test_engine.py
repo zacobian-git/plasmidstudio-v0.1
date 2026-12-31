@@ -521,7 +521,7 @@ class TestRender(unittest.TestCase):
                         f"a leader runs through a name at {degrees} degrees")
 
     def test_a_white_feature_is_still_visible(self):
-        """SnapGene colours promoters white, which on this page is nothing."""
+        """Some files colour promoters white, which on this page is nothing."""
         from plasmid.features import Feature
         from plasmid.render import PALE, feature_colors
         for white in ("#ffffff", "#FFF", "#fefefe"):

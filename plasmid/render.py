@@ -260,7 +260,7 @@ def _ink_for(fill: str) -> str:
 def feature_colors(feature: Feature) -> tuple[str, str]:
     """A feature's fill, and the ink that reads against it.
 
-    SnapGene files colour promoters and terminators white.  Here that is
+    Some files colour promoters and terminators white.  Here that is
     white on white: the feature vanishes, takes the stretch of backbone
     under it along, and leaves its leader pointing at nothing.  Those are
     drawn in a pale grey; the record keeps the colour it came with.

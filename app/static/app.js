@@ -133,7 +133,7 @@ function scoped(url) {
  * dropped by throwing, so that callers still tidy up after themselves, with
  * an empty message, which toast() and warnBlock() take as nothing to say.
  * These routes are about no tab in particular and are always let through. */
-const ANY_TAB = /^\/api\/(molecules|enzymes|workbench|cloning|doubledigest|inserttypes|closeone)\b/;
+const ANY_TAB = /^\/api\/(molecules|enzymes|workbench|cloning|doubledigest|inserttypes|closeone|library)\b/;
 
 async function requestJSON(url, options) {
   const asked = state.key;
@@ -2231,7 +2231,7 @@ async function openFeatureDialog(index) {
     // other programs store as if they were annotation.
     const qualifiers = f.qualifiers || {};
     const first = ['gene', 'product', 'note'];
-    // _html_note and friends are SnapGene's styled copy of a value that
+    // _html_note and friends are a styled copy of a value that
     // is already in this list; shown, they print the same sentence again
     // wrapped in markup. The plain one is what the file means.
     const rest = Object.keys(qualifiers).filter((key) => !first.includes(key)
@@ -3543,6 +3543,83 @@ function showNothingOpen() {
   syncMenuState();
 }
 
+/* ── the reference library ────────────────────────────────────── */
+
+/* Vectors the user already trusts, read once and turned into things to
+ * look for. The window reads the files; the server only ever sees their
+ * bytes, the same way opening one works. */
+
+function libRender(data) {
+  const note = $('lib-note');
+  note.textContent = data.entries
+    ? `${data.entries} element${data.entries === 1 ? '' : 's'} known`
+      + `${data.files ? ` from ${data.files} file${data.files === 1 ? '' : 's'}` : ''}`
+      + `${data.updated ? `, last added ${data.updated.replace('T', ' ')}` : ''}.`
+    : 'Nothing added yet — only the built-in elements are recognised.';
+  const problems = $('lib-problems');
+  problems.innerHTML = (data.problems || [])
+    .map((p) => `<p class="lib-problem">Could not read ${escapeHtml(p.file)}:`
+      + ` ${escapeHtml(p.why)}</p>`).join('');
+  const wrap = $('lib-names-wrap');
+  wrap.hidden = !data.names || !data.names.length;
+  if (!wrap.hidden) {
+    $('lib-names').textContent = data.names.join(' · ')
+      + (data.entries > data.names.length ? ' …' : '');
+  }
+}
+
+async function showLibrary() {
+  try {
+    libRender(await getJSON('/api/library'));
+    const dialog = $('lib-dialog');
+    if (!dialog.open) dialog.showModal();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function libAdd(files) {
+  if (!files.length) return;
+  $('lib-note').textContent = `Reading ${files.length} file`
+    + `${files.length === 1 ? '' : 's'}…`;
+  try {
+    const payload = [];
+    for (const file of files) {
+      payload.push({
+        name: file.name,
+        data: toBase64(new Uint8Array(await file.arrayBuffer())),
+      });
+    }
+    const data = await postJSON('/api/library/add', { files: payload });
+    libRender(data);
+    toast(`Learned ${data.added} element${data.added === 1 ? '' : 's'}.`);
+  } catch (err) {
+    $('lib-note').textContent = '';
+    toast(`Could not read those: ${err.message}`);
+  }
+}
+
+function wireLibrary() {
+  const open = $('open-lib');
+  if (open) open.addEventListener('click', showLibrary);
+  $('lib-close').addEventListener('click', () => $('lib-dialog').close());
+  $('lib-add').addEventListener('click', () => $('lib-input').click());
+  $('lib-input').addEventListener('change', (e) => {
+    libAdd([...e.target.files]);
+    e.target.value = '';
+  });
+  $('lib-clear').addEventListener('click', async () => {
+    try {
+      libRender(await postJSON('/api/library/clear', {}));
+      toast('The reference library is empty again.');
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+wireLibrary();
+
 /* ── about ────────────────────────────────────────────────────── */
 
 async function showAbout() {
@@ -3566,6 +3643,11 @@ async function showAbout() {
       ['Dependencies', a.dependencies],
       ['Enzyme table', `${a.enzymes.total} enzymes, ${a.enzymes.unverified} unverified`],
       ['Checked against', a.enzymes.validated_against],
+      ['Feature library', a.features
+        ? `${a.features.builtin} built-in`
+          + (a.features.reference
+            ? `, ${a.features.reference} from your reference vectors` : '')
+        : '—'],
       ['Last check', r.version ? `REBASE ${r.version} — ${verdict}` : verdict,
         bad ? 'ab-bad' : ''],
       ['Checked on',
@@ -4882,14 +4964,15 @@ function renderPasteComponents(record) {
 
   if (!record.components.length) {
     $('paste-components-note').textContent =
-      'Nothing recognised. The built-in library holds short elements only '
-      + '— promoters, tags, RBSs — and no reading frame reached 60 amino '
-      + 'acids, so there is nothing to list. The sequence opens all the same.';
+      'Nothing recognised, and no reading frame long enough to list. The '
+      + 'sequence opens all the same. File → Reference vectors… '
+      + 'teaches it the elements your own constructs are made of.';
     return;
   }
   $('paste-components-note').textContent =
-    'Found by the built-in library and by reading frames, largest first. '
-    + 'A reading frame is a run of codons, not an identified gene.';
+    'Found in the feature library and by reading frames, largest first. '
+    + 'A reading frame is a run of codons, not an identified gene. An '
+    + 'element matched at less than 100% says so when you open it.';
 
   for (const c of record.components) {
     const li = document.createElement('li');

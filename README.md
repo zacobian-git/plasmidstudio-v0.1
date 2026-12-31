@@ -1,13 +1,45 @@
 # PlasmidStudio
 
-An open desktop alternative to SnapGene, for molecular biology labs.
+An open desktop program for molecular biology labs.
 
 Status: **1.0, a free desktop program for Windows.** Sequence model,
-restriction analysis, GenBank and FASTA I/O, SnapGene `.dna` import,
+restriction analysis, GenBank, FASTA and `.dna` I/O,
 auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, in a window of its own or in a browser.
+
+**What a pasted sequence gets named.** A file brings its own features; a
+paste brings none, so its map is whatever auto-annotation recognises.
+The built-in library used to be 31 short motifs and no long elements at
+all, on the reasoning that an approximate 800-base "AmpR" is worse than
+none -- which left a pasted vector annotated to a handful of six-base
+hexamers. Across 176 commercial vectors it named 10% of what their own
+files name.
+
+Two changes. `plasmid/features_library.py` adds the elements a map is
+actually labelled with -- the pUC and f1 origins, AmpR, CmR, KanR, HygR,
+the CMV, SV40 and lac promoters, the polyadenylation signals, lacI,
+ccdB, EGFP, GST -- each one cut from a public GenBank record at
+coordinates it records, so every base can be traced and re-checked with
+`python tools/build_feature_library.py --verify`. Nothing is typed in
+from memory and nothing is copied out of another program's library.
+
+And long elements are now matched approximately, because they have to
+be: the AmpR in one vector differs from the next by a few silent bases
+and a trimmed end, so exact matching found it in 9 of 50 vectors and
+approximate matching in all 50. A hit under 100% carries the identity on
+the feature, since "AmpR" and "AmpR, 96% identical to the reference" are
+different claims. Short motifs are still matched exactly, IUPAC codes
+and all. Together: 10% to 69%, and the slowest molecule in the
+collection takes 0.04 s.
+
+The rest is a lab's own parts, which no shipped list can know.
+**File → Reference vectors…** reads `.dna` or GenBank files
+and learns every named feature in them; where files disagree about a
+name the commonest sequence wins. Twenty reference vectors take the same
+measurement from 69% to 82%. The files are read on the machine and only
+the elements are kept, in the per-user data directory.
 
 Primer design, mutagenesis, Gibson and Golden Gate assembly, sequence
 editing and clone checking are in the engine but held back from the 1.0
@@ -222,7 +254,7 @@ plasmid/
   render.py     Circular map -> SVG
   io_genbank.py GenBank read/write, including origin-spanning joins
   io_fasta.py   FASTA and multi-FASTA read/write; topology is never guessed
-  io_snapgene.py  SnapGene .dna import (read only, by design)
+  io_dna.py     .dna import (read only, by design)
   io_ab1.py     Sanger .ab1 (ABIF) reader, writer and quality trimming
   render_trace.py  Sanger chromatogram -> SVG
   specificity.py  where else a primer binds, and what it makes there
@@ -240,7 +272,7 @@ app/
   static/       index.html, app.js, style.css
 tools/
   validate_enzymes.py   Check the enzyme table against a REBASE download
-  check_snapgene.py     Read a folder of real .dna files and cross-check them
+  check_dna.py     Read a folder of real .dna files and cross-check them
 demo/
   build_demo.py         Synthetic construct + rendered map
 tests/
@@ -248,7 +280,7 @@ tests/
   test_annotate.py      Auto-annotation
   test_cloning.py       Restriction/ligation, Golden Gate, Gibson
   test_fasta.py         FASTA import and export
-  test_snapgene.py      SnapGene .dna import
+  test_dna.py           .dna import
   test_chromatogram.py  Chromatogram drawing and its peak arithmetic
   test_specificity.py   Second binding sites and spurious products
   test_fast_paths.py    The optimised paths against the ones they replaced
@@ -321,7 +353,7 @@ and `desktop.log` go in the per-user data directory the platform provides
 
 In the viewer: **File → Load demo plasmid** to see it working, or
 **File → Open sequence file…** for a real file: GenBank, FASTA or a
-SnapGene `.dna`. The format is read from the content, not the extension. Tick enzymes on the left to
+a `.dna` file. The format is read from the content, not the extension. Tick enzymes on the left to
 change the map and the digest; click a feature on the map or in the list
 to select it, double-click it for its own sequence, and switch to the
 sequence view to see the same span highlighted. **Drag the circular map
@@ -539,7 +571,7 @@ for DNA restriction and modification. http://rebase.neb.com
 Three ways, and the start screen offers the first two — with, underneath
 them, the last ten constructs you opened:
 
-**Open a file.** GenBank, FASTA, or SnapGene `.dna`. The format is decided
+**Open a file.** GenBank, FASTA, or `.dna`. The format is decided
 by what the file holds, not by its extension.
 
 **Paste.** A FASTA record, several of them, or just the bases — no `>`

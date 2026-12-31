@@ -21,7 +21,7 @@ from . import (
     io_ab1,
     io_fasta,
     io_genbank,
-    io_snapgene,
+    io_dna,
     mutagenesis,
     orfs,
     primers,
@@ -52,11 +52,11 @@ from .io_fasta import (
     write_fasta_file,
 )
 from .io_genbank import read_genbank, read_genbank_file, write_genbank, write_genbank_file
-from .io_snapgene import (
-    SnapGeneError,
-    looks_like_snapgene,
-    read_snapgene,
-    read_snapgene_file,
+from .io_dna import (
+    DnaFileError,
+    looks_like_dna,
+    read_dna,
+    read_dna_file,
 )
 from .mutagenesis import (
     MutagenesisDesign,
@@ -103,7 +103,7 @@ __all__ = [
     "Primer",
     "PrimerPair",
     "ReadResult",
-    "SnapGeneError",
+    "DnaFileError",
     "Trace",
     "VALIDATED_AGAINST",
     "align",          # the module
@@ -121,7 +121,7 @@ __all__ = [
     "mutant_record",
     "longest_orf",
     "looks_like_fasta",
-    "looks_like_snapgene",
+    "looks_like_dna",
     "orfs_as_features",
     "pcr",
     "TooRepetitive",
@@ -133,7 +133,7 @@ __all__ = [
     "io_ab1",         # the module
     "io_fasta",       # the module
     "io_genbank",     # the module
-    "io_snapgene",    # the module
+    "io_dna",    # the module
     "mutagenesis",    # the module
     "orfs",           # the module
     "primers",        # the module
@@ -158,8 +158,8 @@ __all__ = [
     "non_cutters",
     "read_genbank",
     "read_genbank_file",
-    "read_snapgene",
-    "read_snapgene_file",
+    "read_dna",
+    "read_dna_file",
     "reverse_complement",
     "translate",
     "unique_cutters",
