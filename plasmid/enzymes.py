@@ -342,16 +342,18 @@ def unverified() -> list[str]:
 # ---------------------------------------------------------------------------
 # The optional expanded table
 # ---------------------------------------------------------------------------
-# tools/build_enzyme_table.py writes plasmid/enzymes_rebase.py from a REBASE
-# download.  That file is deliberately not in version control: it is derived
-# from REBASE, and redistributing it is a licensing decision rather than a
-# build step.  So this import is conditional, and everything below degrades
-# to the built-in 71 when the file is absent.
+# tools/build_enzyme_table.py writes plasmid/enzymes_rebase.py from the
+# REBASE downloads in data/rebase.  That file used to be left out of version
+# control; it is checked in now, so the expanded table works without anyone
+# downloading anything, and the downloads themselves are build-time only.
+# Everything below still degrades to the curated built-ins when it is absent.
 #
 # The import is *inside* a try rather than guarded by a path check so that a
 # half-written or syntactically broken generated file cannot stop the engine
 # from loading.  A broken table should cost you the extra enzymes, not the
-# program.
+# program.  The cost of that is silence: an import error here leaves a
+# working program with a smaller table and says nothing, so when the count
+# looks low this is the first place to look.
 try:  # pragma: no cover - exercised by tests/test_enzyme_table.py
     from .enzymes_rebase import REBASE_ENZYMES as _REBASE
     from .enzymes_rebase import SOURCE as _REBASE_SOURCE

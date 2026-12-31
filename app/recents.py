@@ -30,15 +30,15 @@ import sqlite3
 import time
 from typing import Any
 
+from app import paths
 from plasmid.io_genbank import Record, read_genbank, write_genbank
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_DATA_DIR = ROOT / "user_data"
 DB_NAME = "recents.sqlite3"
 #: Where the file goes when it should not go in the usual place --
 #: a test run, which would otherwise write its fixtures into the list
 #: of things this machine's owner has opened.
-DATA_DIR_ENV = "PLASMIDSTUDIO_DATA_DIR"
+DATA_DIR_ENV = paths.DATA_DIR_ENV
 
 #: What the start screen shows.
 SHOWN = 10
@@ -74,9 +74,11 @@ def database_path(data_dir: str | pathlib.Path | None = None) -> pathlib.Path:
     Read at the point of use rather than at import, so that setting the
     environment variable works whenever it is set.
     """
+    # Not beside the program: in a packaged build that is a temporary
+    # directory the installer unpacks and the exit deletes, so the
+    # list would be empty at every launch.
     directory = (pathlib.Path(data_dir) if data_dir
-                 else pathlib.Path(os.environ.get(DATA_DIR_ENV)
-                                   or DEFAULT_DATA_DIR))
+                 else paths.writable_dir("user_data"))
     return directory / DB_NAME
 
 

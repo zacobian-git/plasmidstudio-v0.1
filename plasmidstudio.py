@@ -38,8 +38,9 @@ def build_parser() -> argparse.ArgumentParser:
         description="Local plasmid map viewer and restriction analysis.",
     )
     parser.add_argument(
-        "--port", type=_port, default=8765,
-        help="port on 127.0.0.1 to listen on (default: 8765)",
+        "--port", type=_port, default=None,
+        help="port on 127.0.0.1 to listen on, exactly this one "
+             "(default: 8765, or the next free port after it)",
     )
     parser.add_argument(
         "--no-browser", action="store_true",
@@ -83,14 +84,23 @@ def main(argv: list[str] | None = None) -> int:
             max_age_days=args.rebase_interval,
         )
 
-    from app.server import serve
+    from app.server import PORT_ATTEMPTS, serve
+
+    # A port named on the command line is an instruction: something is
+    # pointed at it. Without one, a busy port means another copy is
+    # already running, and a second window is what double-clicking the
+    # icon asked for -- so take the next free one rather than refuse.
+    port = 8765 if args.port is None else args.port
+    attempts = PORT_ATTEMPTS if args.port is None else 1
 
     try:
-        serve(port=args.port, open_browser=not args.no_browser)
+        serve(port=port, open_browser=not args.no_browser,
+              attempts=attempts)
     except OSError as exc:
-        print(f"could not start on port {args.port}: {exc}", file=sys.stderr)
-        print("another copy may already be running; try --port 8766",
-              file=sys.stderr)
+        print(f"could not start on port {port}: {exc}", file=sys.stderr)
+        if attempts == 1:
+            print("drop --port to use the next free one instead",
+                  file=sys.stderr)
         return 1
     return 0
 

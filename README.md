@@ -8,7 +8,7 @@ auto-annotation, ORF finding, cloning simulation, primer design with a
 whole-molecule specificity screen, site-directed mutagenesis, sequence
 editing, Sanger clone validation with chromatograms and map rendering
 are implemented and tested, with a browser UI served from localhost.
-1431 tests.
+1445 tests.
 
 The enzyme table has been checked against REBASE: all 86 entries agree.
 
@@ -263,6 +263,36 @@ python3 plasmidstudio.py        # opens the viewer at http://127.0.0.1:8765
 python3 demo/build_demo.py      # prints an analysis, writes demo/demo_map.svg
 python3 -m unittest discover -s tests
 ```
+
+A busy port is not an error: without `--port` the server takes the next
+free one, so a second copy opens rather than refusing.  With `--port` it
+uses that port or nothing, because something is pointed at it.
+
+## Building something to download
+
+```bash
+pip install pyinstaller
+pyinstaller plasmidstudio.spec        # one executable in dist/
+PLASMIDSTUDIO_CONSOLE=1 pyinstaller plasmidstudio.spec   # with a console
+```
+
+Build on the platform it is for; there is no cross-building, and a macOS
+build has to be signed and notarised or Gatekeeper will not open it.
+
+The spec ships three things the running program opens -- the browser UI,
+the demo construct, and the cached REBASE file the start-up check
+compares the table against.  It leaves out the 6 MB of REBASE downloads,
+because the table built from them is checked in, and `vectors/`, which
+is the corpus quoted below and which nothing reads at runtime.
+
+A one-file build unpacks itself into a temporary directory that is
+deleted on exit, so nothing writable may live beside the program.
+`app/paths.py` is what keeps the recents list and the REBASE check state
+out of it: in a checkout they stay in `user_data/` and `rebase_data/` as
+always, and in a build they go to the per-user data directory the
+platform provides.  `tests/test_packaging.py` checks that the spec ships
+every directory the code asks `bundled_dir` for, because a file the
+build forgets fails only on a machine that has no checkout.
 
 In the viewer: **File → Load demo plasmid** to see it working, or
 **File → Open sequence file…** for a real file: GenBank, FASTA or a

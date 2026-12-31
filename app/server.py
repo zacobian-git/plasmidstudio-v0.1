@@ -22,6 +22,7 @@ import binascii
 from dataclasses import dataclass, field
 import json
 import math
+import errno
 import mimetypes
 import threading
 import webbrowser
@@ -30,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from app import paths
 from plasmid import (
     Record,
     Trace,
@@ -45,7 +47,11 @@ from plasmid import (
 from . import api
 from . import recents
 
-STATIC_DIR = Path(__file__).parent / "static"
+# bundled_dir, not __file__: a one-file build unpacks itself into a
+# temporary directory and __file__ points inside it, which happens to
+# work -- but the demo below resolves through parents[1], which does
+# not. One rule for both, so neither surprises the other.
+STATIC_DIR = paths.bundled_dir("app") / "static"
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 
 
@@ -284,7 +290,7 @@ def _demo_record() -> Record:
     """The synthetic construct from demo/build_demo.py, for a first look."""
     import sys
 
-    demo_dir = Path(__file__).resolve().parent.parent / "demo"
+    demo_dir = paths.bundled_dir("demo")
     sys.path.insert(0, str(demo_dir))
     try:
         import build_demo  # type: ignore
@@ -945,8 +951,45 @@ class Handler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, target.read_bytes(), ctype)
 
 
-def serve(port: int = 8765, open_browser: bool = True) -> None:
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+#: How many ports after the asked-for one to try before giving up.
+#: A second copy of a desktop application should open, not refuse: the
+#: person double-clicked the icon, and in a windowed build there is no
+#: console for "port 8765 is busy" to be printed to, so refusing looks
+#: exactly like nothing happening.
+PORT_ATTEMPTS = 20
+
+
+def bind(port: int = 8765, attempts: int = PORT_ATTEMPTS):
+    """A server on the first free port at or after ``port``.
+
+    Separate from :func:`serve` so the search can be tested without
+    starting anything. ``attempts=1`` means the caller asked for that
+    port and nothing else will do -- ``--port`` is an instruction, not
+    a hint, and silently listening somewhere else would break whatever
+    the person pointed at it.
+    """
+    last: OSError | None = None
+    for offset in range(max(1, attempts)):
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", port + offset), Handler)
+        except OSError as exc:
+            # Only "already in use" is worth stepping past. A refused
+            # bind for any other reason -- no permission, no loopback --
+            # will refuse the next port too, and trying twenty of them
+            # turns one clear error into a twenty-second pause.
+            if exc.errno not in (errno.EADDRINUSE, errno.EACCES):
+                raise
+            last = exc
+    raise OSError(
+        last.errno if last else errno.EADDRINUSE,
+        f"ports {port} to {port + max(1, attempts) - 1} are all in use",
+    )
+
+
+def serve(port: int = 8765, open_browser: bool = True,
+          attempts: int = PORT_ATTEMPTS) -> None:
+    httpd = bind(port, attempts)
+    port = httpd.server_address[1]
     url = f"http://127.0.0.1:{port}/"
     print(f"PlasmidStudio running at {url}")
     print("Sequence stays on this machine. Press Ctrl+C to stop.")

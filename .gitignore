@@ -18,6 +18,8 @@ user_data/
 build/
 dist/
 *.spec
+# ...except the one that describes the build, which is source.
+!plasmidstudio.spec
 
 # plasmid/enzymes_rebase.py used to be ignored here. It is checked in
 # now, so the 652-enzyme table works without anyone downloading

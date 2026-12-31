@@ -9,6 +9,7 @@ dropped, and a failure to write that must not stop a plasmid opening.
 from __future__ import annotations
 
 import os
+import pathlib
 import re
 import sqlite3
 import sys
@@ -244,14 +245,69 @@ class TestWhereItLives(unittest.TestCase):
             else:
                 os.environ[recents.DATA_DIR_ENV] = old
 
-    def test_the_default_is_beside_the_enzyme_cache(self):
+    def test_the_default_is_beside_the_checkout(self):
+        """While developing. A development copy that scatters files
+        into the home directory is its own nuisance."""
+        from app import paths
+
         old = os.environ.pop(recents.DATA_DIR_ENV, None)
         try:
             self.assertEqual(recents.database_path().parent,
-                             recents.DEFAULT_DATA_DIR)
+                             paths.writable_dir("user_data"))
+            self.assertEqual(recents.database_path().parent,
+                             paths.ROOT / "user_data")
         finally:
             if old is not None:
                 os.environ[recents.DATA_DIR_ENV] = old
+
+    def test_but_not_beside_the_program_once_it_is_installed(self):
+        """A one-file build unpacks into a temporary directory, hands
+        the code a __file__ inside it and deletes the lot on exit.
+        Writing there does not fail -- it succeeds, and then the file
+        is gone, so the list would be empty at every launch and
+        nothing would look broken."""
+        import sys
+
+        from app import paths
+
+        old_env = os.environ.pop(recents.DATA_DIR_ENV, None)
+        frozen = getattr(sys, "frozen", None)
+        sys.frozen = True
+        try:
+            where = paths.writable_dir("user_data")
+            self.assertNotIn(paths.ROOT, where.parents)
+            self.assertEqual(where, paths.user_data_root() / "user_data")
+        finally:
+            if frozen is None:
+                del sys.frozen
+            else:
+                sys.frozen = frozen
+            if old_env is not None:
+                os.environ[recents.DATA_DIR_ENV] = old_env
+
+    def test_the_override_wins_either_way(self):
+        """Tests set it, so a fixture never lands in the list of what
+        this machine's owner has opened."""
+        import sys
+
+        from app import paths
+
+        old_env = os.environ.get(recents.DATA_DIR_ENV)
+        frozen = getattr(sys, "frozen", None)
+        os.environ[recents.DATA_DIR_ENV] = "/tmp/somewhere-else"
+        sys.frozen = True
+        try:
+            self.assertEqual(paths.writable_dir("user_data"),
+                             pathlib.Path("/tmp/somewhere-else"))
+        finally:
+            if frozen is None:
+                del sys.frozen
+            else:
+                sys.frozen = frozen
+            if old_env is None:
+                del os.environ[recents.DATA_DIR_ENV]
+            else:
+                os.environ[recents.DATA_DIR_ENV] = old_env
 
     def test_the_history_is_not_committed(self):
         """One machine's own history, and copies of what was opened on

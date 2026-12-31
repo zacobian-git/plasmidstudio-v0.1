@@ -45,8 +45,14 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
+from app import paths
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_DATA_DIR = ROOT / "rebase_data"
+#: Written to on every launch, so not beside the program: a packaged
+#: build unpacks into a temporary directory that the exit deletes, and
+#: the check would re-download its quarter-megabyte reference every
+#: time without ever reporting that anything was wrong.
+DEFAULT_DATA_DIR = paths.writable_dir("rebase_data")
 SOURCE_URL = "http://rebase.neb.com/rebase/link_bionet"
 
 #: An outage is still served with status 200.  A genuine bionet file is a
