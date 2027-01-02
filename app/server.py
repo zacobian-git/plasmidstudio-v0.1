@@ -50,6 +50,7 @@ from plasmid import (
 from . import api
 from . import library
 from . import recents
+from . import update_check
 
 # bundled_dir, not __file__: a one-file build unpacks itself into a
 # temporary directory and __file__ points inside it, which happens to
@@ -593,6 +594,13 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if route == "/api/methylation":
                 return self._json(api.methylation_sources_json())
+            if route == "/api/update":
+                # A read of what the background check recorded, never a
+                # check of its own: the page asks for this on every
+                # start, and a start that waited on GitHub would be a
+                # start that needs GitHub.
+                return self._json(update_check.last_result())
+
             if route == "/api/about":
                 return self._json(
                     api.about_json(SESSION.record, SESSION.source_name)
@@ -975,6 +983,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._read_body()
                 return self._json({**library.summary(),
                                    "forgotten": library.clear()})
+            if route == "/api/update/check":
+                # A POST because it goes to the network.  This is what
+                # Help -> Check for updates means: the once-a-day
+                # interval is there so that the program is not asking at
+                # every launch, not to stop anybody asking.
+                self._read_body()
+                return self._json(update_check.check(force=True))
+
+            if route == "/api/update/dismiss":
+                payload = json.loads(
+                    self._read_body().decode("utf-8", errors="replace"))
+                return self._json(
+                    update_check.dismiss(str(payload.get("version", ""))[:40]))
+
+            if route == "/api/update/open":
+                # The address comes from what the check recorded and is
+                # checked against the project's own releases, not taken
+                # from this request.  A route that opens whatever URL it
+                # is handed turns a local viewer into a launcher for
+                # anyone who can reach it, and loopback is shared by
+                # everyone logged in to the machine.
+                self._read_body()
+                try:
+                    return self._json({"opened": update_check.open_release()})
+                except ValueError as err:
+                    return self._error(str(err))
+
             if route == "/api/saved":
                 payload = json.loads(self._read_body().decode("utf-8"))
                 SESSION.mark_saved(int(payload["revision"]))

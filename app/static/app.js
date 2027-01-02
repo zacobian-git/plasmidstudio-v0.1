@@ -3795,6 +3795,162 @@ function wireLibrary() {
 
 wireLibrary();
 
+/* ═══════════════════════════════════════════════════════════════════
+   A newer release
+   ═══════════════════════════════════════════════════════════════════
+
+   The program is downloaded from a web page and installed by hand, so
+   nothing otherwise tells anyone a fix exists: the copy on disk keeps
+   working, keeps being wrong in whatever way it was wrong, and its
+   user has no way of finding out short of remembering to look.
+
+   Everything here reads state the background check wrote. The page
+   never waits on GitHub to draw itself, and asking on demand is a
+   button somebody pressed. */
+
+let release = null;
+
+/** What the last check recorded. Reads a file on the other end; no
+    socket is opened to anyone outside this machine. */
+async function loadRelease() {
+  try {
+    release = await getJSON('/api/update');
+  } catch (err) {
+    release = null;                   // nothing to say is not an error
+  }
+  renderRelease();
+}
+
+function renderRelease() {
+  const bar = $('update-bar');
+  if (!bar) return;
+  /* Put away for this version, not for good: somebody not ready for
+     1.1.0 today still wants to hear about 1.2.0. */
+  const show = !!(release && release.newer
+                  && release.dismissed !== release.latest);
+  bar.hidden = !show;
+  if (!show) return;
+  const version = String(release.latest || '').replace(/^v/, '');
+  $('update-say').innerHTML =
+    `<strong>PlasmidStudio ${escapeHtml(version)}</strong> is available. `
+    + `You are running ${escapeHtml(release.current)}.`;
+}
+
+/** The release notes, as they were written on the release. */
+function showRelease() {
+  if (!release || !release.latest) return;
+  const version = String(release.latest).replace(/^v/, '');
+  $('up-title').textContent = release.name || `PlasmidStudio ${version}`;
+  $('up-sub').textContent =
+    `Released ${release.published || 'recently'} · you are running `
+    + `${release.current}`;
+
+  /* Built as elements, not as a string of HTML: every line of this
+     came down a wire, and the one thing a local page must not do with
+     text from a network reply is let it be markup. */
+  const box = $('up-notes');
+  box.innerHTML = '';
+  const notes = (release.notes && release.notes.sections) || [];
+  if (!notes.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'No notes were written for this release. The release '
+      + 'page says what is in it.';
+    box.append(p);
+  }
+  for (const section of notes) {
+    if (section.heading) {
+      const h = document.createElement('h3');
+      h.textContent = section.heading;
+      box.append(h);
+    }
+    const list = document.createElement('ul');
+    for (const item of section.items) {
+      const li = document.createElement('li');
+      li.textContent = item;
+      list.append(li);
+    }
+    box.append(list);
+  }
+  const more = $('up-more');
+  const left = (release.notes && release.notes.more) || 0;
+  more.hidden = !left;
+  more.textContent = left
+    ? `And ${left} more line${left === 1 ? '' : 's'} on the release page.`
+    : '';
+
+  const asset = $('up-asset');
+  asset.textContent = release.download
+    ? `The file is ${release.download.split('/').pop()}.`
+    : 'This release has no Windows installer attached; the release page '
+      + 'has whatever it does have.';
+
+  const dialog = $('update-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+/** Hand the release page to the real browser.
+
+    Which address that is comes from what the check recorded, on the
+    server, checked against the project's own releases. The page does
+    not get to name it: a route that opens whatever URL it is handed
+    turns a local viewer into a launcher for anyone who can reach it. */
+async function getRelease() {
+  try {
+    await postJSON('/api/update/open', {});
+    toast('The release page is open in your browser.');
+  } catch (err) {
+    toast(err.message || 'could not open the release page');
+  }
+}
+
+async function dismissRelease() {
+  if (!release) return;
+  try {
+    release = await postJSON('/api/update/dismiss',
+                             { version: release.latest });
+  } catch (err) {
+    release.dismissed = release.latest;     // at least for this session
+  }
+  renderRelease();
+  const dialog = $('update-dialog');
+  if (dialog.open) dialog.close();
+}
+
+/** Help → Check for updates. The once-a-day interval is there so the
+    program is not asking at every launch, not to stop anybody asking. */
+async function askAboutRelease() {
+  toast('Asking GitHub…');
+  try {
+    release = await postJSON('/api/update/check', {});
+  } catch (err) {
+    toast(`Could not ask: ${err.message}`);
+    return;
+  }
+  renderRelease();
+  if (release.error) {
+    toast(release.error);
+  } else if (release.newer) {
+    showRelease();
+  } else {
+    toast(`PlasmidStudio ${release.current} is the latest release.`);
+  }
+}
+
+function wireRelease() {
+  const act = (id, run) => {
+    const button = $(id);
+    if (button) button.addEventListener('click', run);
+  };
+  act('update-what', showRelease);
+  act('update-get', getRelease);
+  act('update-later', dismissRelease);
+  act('up-get', getRelease);
+  act('up-later', dismissRelease);
+  act('up-close', () => $('update-dialog').close());
+  act('mi-help-update', askAboutRelease);
+}
+
 /* ── about ────────────────────────────────────────────────────── */
 
 async function showAbout() {
@@ -3828,6 +3984,20 @@ async function showAbout() {
       ['Checked on',
         (r.last_validated || '').replace('T', ' ').replace('+00:00', ' UTC') || '—'],
     ];
+    /* Whether this copy is the newest one, from the same state the
+       bar reads.  Opening About must not make a network request, so
+       this is what the last check recorded and says when that was. */
+    const u = a.update || {};
+    if (u.error) {
+      rows.push(['Updates', u.error]);
+    } else if (u.newer) {
+      rows.push(['Updates',
+        `${String(u.latest).replace(/^v/, '')} is available`, 'ab-bad']);
+    } else if (u.last_checked) {
+      rows.push(['Updates', `${u.current} is the latest release`]);
+    } else {
+      rows.push(['Updates', 'not yet asked on this machine']);
+    }
     if (a.open) {
       rows.push(['Open', `${a.open.name} — ${bp(a.open.length)} bp, `
         + `${a.open.circular ? 'circular' : 'linear'}, ${a.open.features} features`]);
@@ -4575,6 +4745,7 @@ function init() {
 
   wireMenus($('menubar'));
   wireMenus($('ws-menubar'));
+  wireRelease();
   syncEditForm();   // the form starts on Insert, which has no "to"
   syncMutagenesisForm();
   wireShortcuts();
@@ -4649,6 +4820,9 @@ async function boot() {
   }
   renderEnzymes();
   applyPanels();
+  // Not awaited: whether a newer release exists has nothing to do with
+  // the molecule coming up, and the window must not wait on it.
+  loadRelease();
   await restoreRecord();
   syncMenuState();
   // Last, so the window opens onto a molecule that is already there

@@ -18,6 +18,12 @@ its public data file exists.  Nothing about the open sequence is sent --
 the request is a conditional GET of a file anyone can download, and the
 usual answer is "not modified".  ``--rebase-offline`` keeps the
 validation and drops the network; ``--no-rebase-check`` drops both.
+
+The same thread asks GitHub, at most once a day, whether a newer
+PlasmidStudio has been released, so that somebody running an old copy
+finds out that a fix exists.  It installs nothing and sends nothing
+about this machine or the open sequence: it is a conditional GET of a
+public release description.  ``--no-update-check`` drops it.
 """
 
 from __future__ import annotations
@@ -75,6 +81,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--rebase-interval", type=float, default=1.0, metavar="DAYS",
         help="days between update checks (default: 1)",
     )
+
+    updates = parser.add_argument_group("new releases")
+    updates.add_argument(
+        "--no-update-check", action="store_true",
+        help="never ask whether a newer PlasmidStudio has been released",
+    )
+    updates.add_argument(
+        "--update-check-now", action="store_true",
+        help="ask now, ignoring the interval",
+    )
+    updates.add_argument(
+        "--update-interval", type=float, default=1.0, metavar="DAYS",
+        help="days between asking about new releases (default: 1)",
+    )
     return parser
 
 
@@ -95,6 +115,22 @@ def main(argv: list[str] | None = None) -> int:
             online=not args.rebase_offline,
             force=args.rebase_check_now,
             max_age_days=args.rebase_interval,
+        )
+
+    # And whether a newer PlasmidStudio exists.  The program is
+    # downloaded from a web page and installed by hand, so nothing
+    # otherwise tells anyone that a fix has been released: the copy on
+    # disk keeps working, keeps being wrong in whatever way it was
+    # wrong, and its user has no way of finding out short of
+    # remembering to go and look.  Nothing is installed and nothing
+    # about this machine or the open sequence is sent -- see
+    # app/update_check.py, which says exactly what the request is.
+    if not args.no_update_check:
+        from app.update_check import start_background as watch_releases
+
+        watch_releases(
+            force=args.update_check_now,
+            max_age_days=args.update_interval,
         )
 
     from app.server import PORT_ATTEMPTS, serve

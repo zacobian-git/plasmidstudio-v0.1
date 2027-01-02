@@ -132,6 +132,7 @@
         <li><button id="mi-help-guide" role="menuitem">How to use PlasmidStudio…</button></li>
         <li><button id="mi-help-keys" role="menuitem">Keyboard shortcuts…</button></li>
         <li class="sep" role="separator"></li>
+        <li><button id="mi-help-update" role="menuitem">Check for updates…</button></li>
         <li><button id="mi-help-about" role="menuitem">About PlasmidStudio…</button></li>
       </ul>
     </div>
@@ -145,6 +146,19 @@
   <input type="file" id="lib-input" multiple hidden
          accept=".dna,.gb,.gbk,.genbank">
 </header>
+
+<!-- A newer release, when there is one. Above the molecule rather
+     than in a dialog over it: this is news, not a question, and a
+     dialog in the way of the thing you opened the program to do is how
+     people learn to dismiss updates without reading them. It stays
+     dismissed for that version and comes back for the next one. -->
+<div id="update-bar" class="update-bar" hidden role="status">
+  <span class="update-dot" aria-hidden="true"></span>
+  <p id="update-say"></p>
+  <button id="update-what" class="btn ghost small" type="button">What’s new</button>
+  <button id="update-get" class="btn small btn-primary" type="button">Download…</button>
+  <button id="update-later" class="btn ghost small" type="button">Not now</button>
+</div>
 
 <div id="banner" class="banner" hidden></div>
 
@@ -678,6 +692,41 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
   </div>
 </dialog>
 
+<!-- What changed, as it was written on the release. The notes are
+     reduced to headings and lines on the way here rather than
+     rendered: this is a local page being handed text from a network
+     reply, and arbitrary markup is not a trade worth making for some
+     bold type. -->
+<dialog id="update-dialog" class="feature-dialog update-dialog">
+  <header class="fd-head">
+    <div>
+      <h2 id="up-title">A new version</h2>
+      <p id="up-sub" class="muted"></p>
+    </div>
+    <button id="up-close" class="btn ghost small" aria-label="Close">Close</button>
+  </header>
+  <div class="fd-section">
+    <div id="up-notes" class="up-notes"></div>
+    <p id="up-more" class="muted small" hidden></p>
+  </div>
+  <div class="fd-section">
+    <p class="muted small">
+      Nothing is installed for you. <strong>Download</strong> opens the
+      release page in your browser; the installer there replaces the copy
+      you have and leaves your own files alone. The builds are unsigned,
+      so Windows warns through SmartScreen: choose <em>More info</em>,
+      then <em>Run anyway</em>.
+    </p>
+    <p id="up-asset" class="muted small"></p>
+    <div class="up-actions">
+      <button id="up-get" class="btn btn-primary" type="button">Download…</button>
+      <!-- ghost: two filled buttons side by side read as two things
+           worth doing, and putting this version away is not one. -->
+      <button id="up-later" class="btn ghost" type="button">Not now</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- The reference library: vectors you already have, used to recognise
      what is in the next sequence you open. -->
 <dialog id="lib-dialog" class="feature-dialog lib-dialog">
@@ -834,6 +883,7 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
         <li><button type="button" class="help-link" data-topic="help-edit">Changing the molecule</button></li>
         <li><button type="button" class="help-link" data-topic="help-cloning">Cloning</button></li>
         <li><button type="button" class="help-link" data-topic="help-export">Saving and exporting</button></li>
+        <li><button type="button" class="help-link" data-topic="help-updates">New versions</button></li>
         <li><button type="button" class="help-link" data-topic="help-keys">Keyboard shortcuts</button></li>
         <li><button type="button" class="help-link" data-topic="help-privacy">Where your sequence goes</button></li>
       </ul>
@@ -1210,6 +1260,25 @@ FASTA</strong> writes the bases and drops every annotation, so it leaves
 the molecule as unsaved as it was.</p>
 <p>The map itself is SVG. Right-click it to save the picture at whatever
 size you need: it goes into a thesis or a poster without blurring.</p>
+      </section>
+      <section class="help-topic" id="help-updates">
+        <h2>New versions</h2>
+<p>PlasmidStudio is downloaded and installed by hand, so nothing would
+otherwise tell you that a fix had been released. At most once a day it
+asks GitHub whether a newer version exists, in the background, and if
+one does a line appears above the map saying so. <strong>What’s
+new</strong> shows the release notes; <strong>Download</strong> opens
+the release page in your browser. <strong>Not now</strong> puts the
+line away until the version after this one.</p>
+<p>Nothing is installed for you, and nothing about this machine or the
+sequence you have open is sent: the request is for a public release
+description, and what the other end can see is an IP address — the same
+thing downloading the installer showed it. <strong>Help → Check for
+updates</strong> asks on demand, and
+<code>--no-update-check</code> stops it asking at all.</p>
+<p>The installer replaces the copy you have. Your plasmids, your
+reference vectors and your recent list are kept somewhere else and are
+not touched by it.</p>
       </section>
       <section class="help-topic" id="help-keys">
         <h2>Keyboard shortcuts</h2>

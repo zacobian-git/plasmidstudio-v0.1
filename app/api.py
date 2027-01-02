@@ -108,6 +108,7 @@ def about_json(record: Record | None = None, source_name: str = "") -> dict[str,
     import platform
 
     from .rebase_check import last_result
+    from .update_check import last_result as last_release
 
     state = last_result()
     return {
@@ -139,6 +140,10 @@ def about_json(record: Record | None = None, source_name: str = "") -> dict[str,
             "circular": record.seq.circular,
             "features": len(record.shown_features()),
         },
+        # What the last release check found.  Read from its state file,
+        # like the REBASE numbers above and for the same reason:
+        # opening About must not wait on somebody else's server.
+        "update": last_release(),
         "citation": (
             "Roberts RJ, Vincze T, Posfai J, Macelis D. REBASE -- a database "
             "for DNA restriction and modification: enzymes, genes and genomes. "
