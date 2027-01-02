@@ -33,6 +33,9 @@ WEBVIEW2_URL = "https://developer.microsoft.com/microsoft-edge/webview2/"
 SAVE_TYPES = {
     "gb": "GenBank file (*.gb;*.gbk)",
     "fasta": "FASTA file (*.fasta;*.fa)",
+    # A tool window's result, as text for a notebook.  Not a molecule:
+    # nothing that writes one of these marks anything as saved.
+    "txt": "Text file (*.txt)",
 }
 
 

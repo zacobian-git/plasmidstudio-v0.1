@@ -533,6 +533,17 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, message: str, status: int = HTTPStatus.BAD_REQUEST) -> None:
         self._json({"error": message}, status)
 
+    def _report(self, text: str) -> None:
+        """A result as text, for a notebook.
+
+        Sent as a body rather than wrapped in JSON: both the browser and
+        the desktop window have to turn it into a file, and a string
+        that has been through JSON has to be unwrapped again by each of
+        them first.
+        """
+        self._send(HTTPStatus.OK, text.encode("utf-8"),
+                   "text/plain; charset=utf-8")
+
     def _read_body(self) -> bytes:
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_UPLOAD_BYTES:
@@ -799,6 +810,82 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return self._send(HTTPStatus.OK, svg.encode("utf-8"),
                                   "image/svg+xml")
+
+            # -- keeping what a window worked out ---------------------
+            #
+            # Each of these windows used to end at the screen.  The
+            # fragment and the amplicon are molecules, so they open as
+            # tabs of their own and are then saved by every route that
+            # already saves a molecule; the reports are text, for a
+            # notebook, and go out as text.
+
+            if route == "/api/digest/save":
+                try:
+                    fragment = api.digest_fragment_record(
+                        _keyed(query), query.get("enzymes", []),
+                        int(query.get("piece", ["0"])[0] or 0),
+                        _dna_source(query))
+                except ValueError as err:
+                    return self._error(str(err))
+                # Opened and switched to, as a cloning product is: the
+                # band is the thing you came here for, and leaving it
+                # behind the window that found it means exporting it is
+                # a puzzle.
+                new_key = SESSION.set(fragment, fragment.seq.name or "fragment")
+                SESSION.bind(new_key)
+                return self._json(_opened(fragment, new_key))
+
+            if route == "/api/pcr/save":
+                try:
+                    product = api.pcr_product_record(
+                        _keyed(query),
+                        query.get("forward", [""])[0],
+                        query.get("reverse", [""])[0],
+                        int(query.get("product", ["0"])[0] or 0),
+                        api._conditions_from(query),
+                        forward_name=query.get("fname", [""])[0],
+                        reverse_name=query.get("rname", [""])[0],
+                    )
+                except ValueError as err:
+                    return self._error(str(err))
+                new_key = SESSION.set(product, product.seq.name or "amplicon")
+                SESSION.bind(new_key)
+                return self._json(_opened(product, new_key))
+
+            if route == "/api/digest/report":
+                return self._report(api.digest_report(
+                    _keyed(query), query.get("enzymes", []),
+                    _dna_source(query)))
+
+            if route == "/api/pcr/report":
+                return self._report(api.pcr_report(
+                    _keyed(query),
+                    query.get("forward", [""])[0],
+                    query.get("reverse", [""])[0],
+                    api._conditions_from(query),
+                    forward_name=query.get("fname", [""])[0],
+                    reverse_name=query.get("rname", [""])[0],
+                ))
+
+            if route == "/api/cloning/report":
+                def piece4(name):
+                    raw = query.get(name, [""])[0]
+                    return int(raw) if raw.lstrip("-").isdigit() else None
+
+                def molecule4(name):
+                    raw = query.get(name, [""])[0]
+                    return (SESSION.get(int(raw)) if raw.isdigit()
+                            else SESSION.require())
+
+                return self._report(api.cloning_report(
+                    molecule4("vector"), query.get("venz", []),
+                    piece4("vpiece"),
+                    molecule4("insert"), query.get("ienz", []),
+                    piece4("ipiece"),
+                    insert_type=query.get("itype", [""])[0],
+                    insert_label=query.get("ilabel", [""])[0],
+                    orientation=int(query.get("orient", ["0"])[0] or 0),
+                ))
 
             if route == "/api/inserttypes":
                 return self._json({"types": api.insert_types_json()})

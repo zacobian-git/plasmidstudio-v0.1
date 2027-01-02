@@ -3168,3 +3168,517 @@ def cloning_scheme_svg(query: dict[str, list[str]]) -> str:
                          one("ilover"), one("irover")))
     return cloning_scheme(backbone, insert, num("plen"),
                           dropped=num("dropped") or 0)
+
+# ---------------------------------------------------------------------------
+# Keeping a result
+# ---------------------------------------------------------------------------
+#
+# Every window here used to end at the screen.  A digest said which
+# bands would run, a PCR said which product the pair makes, and then
+# the only way to carry either into the next experiment was to copy
+# coordinates out by hand and cut the sequence again somewhere else.
+# That is where the mistakes are.  What these build is the thing the
+# window was about -- the fragment, the amplicon -- as a molecule of
+# its own, annotated, ready to be the next window's input.
+
+
+def digest_fragment_record(
+    record: Record, names: list[str], index: int,
+    dna_source: str | None = None,
+) -> Record:
+    """One band off the gel, as a molecule of its own.
+
+    ``index`` counts the fragments the way the window lists them, which
+    is the order :func:`plasmid.digest.digest` returns them in, so a row
+    and the molecule it opens cannot come apart.
+
+    The fragment is linear whatever the molecule was: cutting a circle
+    is what opened it.  Features a cut went through are left off rather
+    than trimmed to the fragment's edge -- half a CDS annotated as a
+    whole one is worse than no annotation at all.
+    """
+    from plasmid import methylation as meth
+    from plasmid.construct import carry
+
+    enzymes = _resolve(names)
+    src = meth.source(dna_source)
+    # With methylation applied, as everywhere else here: the fragment
+    # you can keep has to be one of the fragments the gel would show.
+    fragments = digest(record.seq, enzymes, src.key)
+    if not fragments:
+        raise ValueError(
+            f"{' + '.join(e.name for e in enzymes) or 'that'} does not cut "
+            f"this molecule, so there is no fragment to keep")
+    if not 0 <= index < len(fragments):
+        raise ValueError(f"no fragment {index + 1} in this digest")
+
+    frag = fragments[index]
+    n = len(record.seq)
+    # subseq(start, start) is the empty slice by design.  A circle cut
+    # once is opened rather than divided, so its one fragment runs the
+    # whole way round and has to be read the long way.
+    bases = (record.seq.rotated(frag.start).bases
+             if record.seq.circular and frag.length == n
+             else record.seq.subseq(frag.start, frag.end))
+
+    left = frag.left_enzyme or "end"
+    right = frag.right_enzyme or "end"
+    # A shared cut is named "BamHI/BglII"; a slash is a path separator
+    # on both platforms this runs on, and the name becomes a file name.
+    name = f"{record.name}-{left}-{right}-{frag.length}bp".replace("/", "+")
+
+    kept, _ = carry(record.seq, list(record.shown_features()),
+                    (frag.start, frag.end), 0, False, frag.length)
+    return Record(
+        DnaSeq(bases, circular=False, name=name),
+        features=kept,
+        description=(
+            f"{frag.length:,} bp {left} to {right} fragment of "
+            f"{record.name}, cut with "
+            f"{' + '.join(e.name for e in enzymes)}"
+        ),
+    )
+
+
+def pcr_product_record(
+    record: Record, forward: str, reverse: str, index: int = 0,
+    conditions: "primers.Conditions | None" = None,
+    forward_name: str = "", reverse_name: str = "",
+) -> Record:
+    """The amplicon as a molecule of its own.
+
+    ``index`` counts the products the way :func:`pcr_json` lists them,
+    so the band picked on screen is the band that opens.
+
+    The 5' tails are in it, because they end up in the amplicon -- that
+    is what a tail is for.  Both primers are annotated where they sit
+    on the product: a band on a gel does not say which end was which,
+    and a record that will be cut with the site in a tail should.
+    """
+    from plasmid import primers as primer_module
+    from plasmid.construct import carry
+
+    products = primer_module.pcr(record.seq, forward, reverse)
+    if not products:
+        raise ValueError("this pair makes no product on this molecule")
+    if not 0 <= index < len(products):
+        raise ValueError(f"no product {index + 1} in this reaction")
+
+    product = products[index]
+    f, r = product.forward, product.reverse
+    n = len(record.seq)
+    span = ((product.end - product.start) % n or n) if record.seq.circular \
+        else product.end - product.start
+    # The template's first base sits past the forward primer's tail,
+    # which is in the amplicon but nowhere on the molecule, so the tail
+    # is the offset every carried feature moves by.
+    kept, _ = carry(record.seq, list(record.shown_features()),
+                    (product.start, product.end), f.tail, False, span)
+
+    length = len(product.seq)
+    built = Record(
+        DnaSeq(product.seq, circular=False,
+               name=f"{record.name}-amplicon-{length}bp"),
+        features=kept,
+        description=(
+            f"{length:,} bp PCR product of {record.name}, "
+            f"{product.start + 1}..{product.end}"
+        ),
+    )
+    # The oligos themselves.  A tail is part of the primer and part of
+    # the product, so the feature covers the whole oligo; it is not
+    # part of the binding site, which is why the template's features
+    # were offset by it and these are not.
+    built.add(Feature(start=0, end=len(f.primer), strand=1,
+                      type="primer_bind",
+                      label=forward_name or "forward primer"))
+    built.add(Feature(start=length - len(r.primer), end=length, strand=-1,
+                      type="primer_bind",
+                      label=reverse_name or "reverse primer"))
+    return built
+
+# ---------------------------------------------------------------------------
+# A result as text
+# ---------------------------------------------------------------------------
+#
+# Plain text, not HTML or a spreadsheet: it has to paste into a lab
+# notebook, an email and a terminal without carrying a stylesheet with
+# it, and be readable in ten years by whatever opens a .txt.  Every
+# report is built from the same call the window draws itself from, so
+# the numbers in the file are the numbers that were on the screen and
+# the two cannot drift apart.
+
+
+#: Where a report's prose wraps.  Narrow enough to paste into a
+#: notebook, an email or a terminal without being re-flowed by any of
+#: them, which is the one thing that would scramble the tables.
+REPORT_WIDTH = 72
+
+
+def _table(rows: list[list[str]], right: "set[int] | frozenset[int]" = frozenset()
+           ) -> list[str]:
+    """Fixed-width columns, indented two spaces.
+
+    A column of lengths is only readable when the digits line up, which
+    is the whole reason this is not comma-separated.
+
+    Whatever prose a table carries is in its last column, and one long
+    value there would otherwise set the width of every row -- twenty
+    enzyme names on the Enzymes line pushed the whole report off the
+    page.  That column wraps under itself and the rest keep their
+    shape.  A value with nowhere to break, a sequence, is left
+    over-long rather than cut: a broken sequence is a wrong one.
+    """
+    import textwrap
+
+    if not rows:
+        return []
+    columns = len(rows[0])
+    width = [max(len(row[i]) for row in rows) for i in range(columns)]
+    room = max(24, REPORT_WIDTH - 2 - sum(width[:-1]) - 2 * (columns - 1))
+    width[-1] = min(width[-1], room)
+    out = []
+    for row in rows:
+        fixed = [cell.rjust(width[i]) if i in right else cell.ljust(width[i])
+                 for i, cell in enumerate(row[:-1])]
+        pieces = textwrap.wrap(row[-1], width=room) or [""]
+        tail = (pieces[0].rjust(width[-1]) if columns - 1 in right
+                else pieces[0])
+        out.append(("  " + "  ".join([*fixed, tail])).rstrip())
+        pad = " " * (2 + sum(len(cell) + 2 for cell in fixed))
+        for piece in pieces[1:]:
+            out.append((pad + piece).rstrip())
+    return out
+
+
+def _heading(text: str, rule: str = "-") -> list[str]:
+    return ["", text, rule * len(text)]
+
+
+def _wrap(prose: str, indent: str = "  ") -> list[str]:
+    """Prose at a fixed width.  Tables are never sent through this:
+    their alignment is the information."""
+    import textwrap
+
+    return textwrap.wrap(prose, width=REPORT_WIDTH,
+                         initial_indent=indent,
+                         subsequent_indent=indent) or [""]
+
+
+def _report(title: str, body: list[str], note: str = "") -> str:
+    """Wrap a report in what says where it came from.
+
+    Dated, because a digest of a plasmid that has since been edited is
+    a different digest, and a page in a notebook with no date on it
+    cannot be placed.  Named, because a file found later should say
+    which program's arithmetic it is.
+    """
+    import datetime
+
+    today = datetime.date.today().strftime("%d %B %Y").lstrip("0")
+    lines = [title, "=" * len(title), ""]
+    lines += body
+    lines += ["", "-" * REPORT_WIDTH,
+              f"PlasmidStudio {__version__} \u00b7 {today}"]
+    if note:
+        lines += _wrap(note, indent="")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+#: Where the numbers in these reports come from, said once per file.
+#: A report quoting buffer percentages without saying whose they are
+#: invites them being taken for measurements made here.
+ENZYME_CREDIT = ("Recognition sites from REBASE; buffer and incubation "
+                 "data from New England Biolabs.")
+
+
+def digest_report(record: Record, names: list[str],
+                  dna_source: str | None = None) -> str:
+    """The digest as text for a notebook.
+
+    Built from :func:`workbench_json`, so the fragment lengths, the
+    bands and the buffer advice are the same ones the window showed.
+    """
+    d = workbench_json(record, names, dna_source)
+    mol = d["molecule"]
+    meth = d["methylation"] or {}
+    enzymes = " + ".join(d["enzymes"]) or "none chosen"
+
+    head = [
+        ["Molecule", f"{mol['name'] or 'unnamed'}"],
+        ["", f"{mol['length']:,} bp, "
+             f"{'circular' if mol['circular'] else 'linear'}"],
+        ["Enzymes", enzymes],
+        ["DNA from", meth.get("source_label", "")],
+    ]
+
+    if d["uncut"]:
+        body = _table(head)
+        body += [""] + _wrap(
+            f"{enzymes} does not cut this molecule, so there is nothing "
+            f"to run.")
+        if meth.get("site_count") and not meth.get("cutting"):
+            body += _wrap(
+                f"There {'is' if meth['site_count'] == 1 else 'are'} "
+                f"{meth['site_count']} "
+                f"site{'' if meth['site_count'] == 1 else 's'} in the "
+                f"sequence, but methylation in "
+                f"{meth.get('source_label', 'this host')} blocks "
+                f"{'it' if meth['site_count'] == 1 else 'every one'}. "
+                f"Grown in a strain without it, the digest works.")
+        return _report(f"Restriction digest \u2014 {mol['name'] or 'molecule'}",
+                       body, ENZYME_CREDIT)
+
+    fragments = d["fragments"]
+    body = _table(head + [
+        ["Cuts", f"{d['cuts']}"],
+        ["Fragments", f"{len(fragments)}"],
+        ["Bands on a gel", f"{len(d['gel'])}"],
+    ])
+    if d["linearised"]:
+        body += [""] + _wrap(
+            "One cut in a circle: this opens the molecule rather than "
+            "dividing it.")
+
+    body += _heading("Fragments")
+    rows = [["", "Length", "Left end", "Right end"]]
+    for i, f in enumerate(fragments, 1):
+        rows.append([f"{i}", f"{f['length']:,}",
+                     f["left_enzyme"] or "molecule end",
+                     f["right_enzyme"] or "molecule end"])
+    rows.append(["", f"{sum(f['length'] for f in fragments):,}", "total", ""])
+    body += _table(rows, right={1})
+
+    body += _heading("Gel")
+    body += [f"  Ladder: {d['ladder']['name']}"]
+    if d["ladder"]["why"]:
+        body += _wrap(d["ladder"]["why"])
+    band_rows = []
+    for band in d["gel"]:
+        # A co-migrating pair runs as one brighter band, and saying
+        # "two bands" for it promises a gel nobody will see.
+        band_rows.append([
+            f"{band['size']:,} bp",
+            "" if band["fragments"] == 1
+            else f"{band['fragments']} fragments together "
+                 f"({', '.join(f'{x:,}' for x in band['lengths'])})"])
+    body += _table(band_rows, right={0})
+
+    conditions = d["conditions"]
+    if conditions and conditions.get("answerable"):
+        body += _heading("Reaction")
+        body += _wrap(conditions["verdict"])
+        if conditions["kind"] == "single":
+            temp = conditions["temperature"]
+            body += _wrap(f"Incubate at {temp['incubation']}.")
+            if temp["note"]:
+                body += _wrap(temp["note"])
+            body += _wrap(
+                f"Heat inactivation: {conditions['heat_inactivation']}.")
+            for note in conditions["notes"]:
+                body += _wrap(note)
+        else:
+            temp = conditions["temperature"]
+            body += (_wrap(f"Both at {temp['first']}.") if temp["agree"]
+                     else _wrap(temp["note"]))
+            heat = conditions["heat_inactivation"]
+            body += _wrap(
+                f"Heat inactivation: {conditions['first']} {heat['first']}, "
+                f"{conditions['second']} {heat['second']}.")
+            starred = [o["buffer"] for o in conditions["options"]
+                       if o["both_work"] and o["warning"]]
+            if starred:
+                body += _wrap(
+                    f"Star activity is reported in {', '.join(starred)}.")
+        body += _wrap(conditions["approximate"])
+    elif conditions:
+        body += _heading("Reaction")
+        body += _wrap(conditions["why"])
+
+    if meth.get("notes"):
+        body += _heading("Methylation")
+        for note in meth["notes"]:
+            body += _wrap(note)
+
+    return _report(f"Restriction digest \u2014 {mol['name'] or 'molecule'}",
+                   body, ENZYME_CREDIT)
+
+
+def pcr_report(record: Record, forward: str, reverse: str,
+               conditions: "primers.Conditions | None" = None,
+               forward_name: str = "", reverse_name: str = "") -> str:
+    """The reaction as text for a notebook.
+
+    Every product, not just the intended one: a second band is usually
+    the thing worth writing down, and a report that quietly listed the
+    first would read as a clean reaction.
+    """
+    d = pcr_json(record, forward, reverse, conditions)
+    fname = forward_name or "Forward"
+    rname = reverse_name or "Reverse"
+
+    body = _table([
+        ["Template", f"{record.name}"],
+        ["", f"{len(record.seq):,} bp, "
+             f"{'circular' if record.seq.circular else 'linear'}"],
+        ["Products", f"{d['count']}"],
+    ])
+    body += [""] + _wrap(f"Melting temperatures at {d['conditions']}.")
+
+    body += _heading("Primers")
+    rows = [["", "Name", "Length", "GC", "Sequence (5'\u21923')"]]
+    for label, name, oligo in (("Forward", fname, d["forward_oligo"]),
+                               ("Reverse", rname, d["reverse_oligo"])):
+        rows.append([label, name, f"{oligo['length']} nt",
+                     f"{round(oligo['gc'] * 100)}%", oligo["seq"]])
+    body += _table(rows, right={2, 3})
+
+    if not d["products"]:
+        body += [""] + _wrap("This pair makes no product on this template.")
+        return _report(f"PCR \u2014 {record.name}", body)
+
+    body += _heading("Products")
+    rows = [["", "Length", "On the template", "Tm forward", "Tm reverse",
+             "Mismatches"]]
+    for i, p in enumerate(d["products"], 1):
+        mism = p["forward_mismatches"] + p["reverse_mismatches"]
+        rows.append([f"{i}", f"{p['length']:,} bp",
+                     f"{p['display_start']:,}\u2026{p['end']:,}",
+                     f"{p['forward_tm']} \u00b0C",
+                     f"{p['reverse_tm']} \u00b0C",
+                     "none" if not mism else f"{mism}"])
+    body += _table(rows, right={1, 3, 4, 5})
+
+    if d["count"] > 1:
+        body += [""] + _wrap(
+            f"{d['count']} products: this pair is not specific to one site "
+            f"on this template, and the gel will show more than one band.")
+
+    # The annealing temperature is a property of the intended product,
+    # so it is quoted under it rather than beside the oligos, where a
+    # tailed primer's full-length Tm would be the wrong number.
+    for i, p in enumerate(d["products"], 1):
+        head = f"Product {i} \u2014 {p['length']:,} bp"
+        body += _heading(head, "\u00b7")
+        lower = min(p["forward_tm"], p["reverse_tm"])
+        rows = [["GC", f"{round(p['gc'] * 100)}%"],
+                ["Anneal", f"{lower} \u00b0C"]]
+        if p["forward_tail"] or p["reverse_tail"]:
+            rows.append(["5' tails",
+                         f"{p['forward_tail']} nt on {fname}, "
+                         f"{p['reverse_tail']} nt on {rname}"])
+        body += _table(rows)
+        body += [""] + _wrap(
+            f"{lower} \u00b0C is the lower of the two primers, so it sets "
+            f"the annealing step; the usual start is a few degrees below "
+            f"it.")
+        if p["forward_tail"] or p["reverse_tail"]:
+            body += _wrap(
+                "A 5' tail is in the oligo and in this product but nowhere "
+                "on the template, so it is not counted as a mismatch and "
+                "not included in the melting temperature above.")
+        if p["features"]:
+            body += ["", "  Carried into the product:"]
+            body += _table([["", g["label"] or g["type"], g["type"],
+                             f"{g['display_start']:,}\u2026{g['end']:,}"]
+                            for g in p["features"]])
+        if p["broken"]:
+            body += [""] + _wrap(
+                f"A primer lands inside these, so the product holds only "
+                f"part of {'it' if len(p['broken']) == 1 else 'them'}: "
+                f"{', '.join(p['broken'])}.")
+
+    body += _heading("Gel")
+    body += [f"  Ladder: {d['ladder']['name']}"]
+    if d["ladder"]["why"]:
+        body += _wrap(d["ladder"]["why"])
+    body += _table([[f"{band['size']:,} bp",
+                     "" if band["products"] == 1
+                     else f"{band['products']} products together"]
+                    for band in d["gel"]], right={0})
+
+    return _report(f"PCR \u2014 {record.name}", body)
+
+
+def cloning_report(
+    vector: Record, vector_names: list[str], vector_piece: int | None,
+    insert: Record, insert_names: list[str], insert_piece: int | None,
+    insert_type: str = "", insert_label: str = "",
+    orientation: int = 0,
+) -> str:
+    """The cloning as text for a notebook: the design and the bench steps.
+
+    The warnings come out with it.  They are the part that decides
+    whether the reaction works, and a protocol printed without them is
+    the protocol somebody follows.
+    """
+    d = restriction_cloning_json(
+        vector, vector_names, vector_piece, insert, insert_names,
+        insert_piece, insert_type=insert_type, insert_label=insert_label,
+        orientation=orientation)
+
+    head = [
+        ["Vector", f"{d['vector']['name'] or 'unnamed'}, cut with "
+                   f"{' + '.join(d['vector']['enzymes']) or 'nothing yet'}"],
+        ["Insert", f"{d['insert']['name'] or 'unnamed'}, cut with "
+                   f"{' + '.join(d['insert']['enzymes']) or 'nothing yet'}"],
+    ]
+
+    if not d["ready"]:
+        body = _table(head)
+        body += [""] + _wrap(d["why"] or "The design is not finished.")
+        return _report("Restriction cloning", body, ENZYME_CREDIT)
+
+    product = d["product"]
+    # One table, so the labels read as one column. Which way round the
+    # insert goes in is here rather than in the warnings: it is a fact
+    # about the design, and it is the one that decides how many
+    # colonies have to be checked.
+    body = _table(head + [
+        ["Product", f"{product['name']}"],
+        ["", f"{product['length']:,} bp, "
+             f"{'circular' if product['circular'] else 'linear'}"],
+        ["Grew by", f"{product['grew_by']:+,} bp on the "
+                    f"{product['vector_length']:,} bp vector"],
+        ["Orientation", "directional \u2014 one way round only"
+                        if d["directional"] else
+                        "either way round"],
+    ])
+
+    body += _heading("The join")
+    for join in d["junctions"]:
+        body += _wrap(
+            f"{join['title']}: {join['left']['label']} to "
+            f"{join['right']['label']} \u2014 "
+            f"{'anneals' if join['anneals'] else 'does not anneal'}.")
+
+    if d["warnings"]:
+        body += _heading("Before you start")
+        for w in d["warnings"]:
+            body += _wrap(w["text"])
+            body += [""]
+        body.pop()
+
+    if d["protocol"]:
+        body += _heading("Protocol")
+        for i, step in enumerate(d["protocol"], 1):
+            body += [f"  {i}. {step['title']}"]
+            body += _wrap(step["text"], indent="     ")
+        body += [""] + _wrap(
+            "These are standard recipes, not findings about these "
+            "molecules. Check them against your own.")
+
+    if product.get("features"):
+        body += _heading("Features on the product")
+        body += _table([["", f["label"] or f["type"], f["type"],
+                         f"{f['start'] + 1:,}\u2026{f['end']:,}"]
+                        for f in product["features"]])
+    if product.get("broken"):
+        body += [""] + _wrap(
+            "A cut went through these, so the product holds only part of "
+            "them: " + ", ".join(f["label"] or f["type"]
+                                 for f in product["broken"]) + ".")
+
+    return _report("Restriction cloning", body, ENZYME_CREDIT)
+
+

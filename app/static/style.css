@@ -1679,8 +1679,9 @@ body.in-workspace { overflow: hidden; }
   flex: 0 0 auto;
 }
 .ws-bar h1 { margin: 0; font-size: 15px; font-weight: 600; }
-/* Last in the bar, so the title and the molecule read as one line
-   and the way out of the window is at the far edge. */
+/* Pushed to the far end, so the title and the molecule read as one
+   line; Save follows it, and the way out of the window stays alone at
+   the other edge. */
 .ws-jump {
   margin-left: auto; display: flex; align-items: center; gap: 7px;
   font-size: 11px; text-transform: uppercase; letter-spacing: .6px;
@@ -1693,6 +1694,44 @@ body.in-workspace { overflow: hidden; }
   border: 1px solid var(--border); border-radius: 6px;
   background: var(--surface);
 }
+
+/* The window's own Save menu, last in the bar so the way out is at
+   one end and the way to keep something is at the other. It reuses
+   the menu bar's classes rather than restyling the same thing twice;
+   only the drop has to open leftwards, because it sits at the right
+   edge and would otherwise run off it. */
+.ws-menubar { display: flex; margin-left: 12px; }
+.ws-menubar .menu-list.menu-right { left: auto; right: 0; }
+
+/* Where a window keeps what it worked out. Flat against the bottom of
+   the panel it belongs to, so it reads as that panel's result and not
+   as a row of controls of its own. */
+.ws-keep {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.ws-keep .hint { flex-basis: 100%; margin: 2px 0 0; }
+
+/* The Open button at the end of a fragment row. Quiet until the row
+   is under the pointer: eleven bright buttons down a table is a
+   column of noise, and the row itself is the thing being read. */
+.ws-frags .frag-keep {
+  font: inherit; font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid var(--border); border-radius: 5px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.ws-frags .frag-row:hover .frag-keep,
+.ws-frags .frag-row.picked .frag-keep,
+.ws-frags .frag-keep:focus-visible { opacity: 1; }
+.ws-frags .frag-keep:hover {
+  border-color: var(--accent); color: var(--accent);
+}
+
 .ws-jump select:hover { border-color: var(--accent); }
 
 .ws-body {

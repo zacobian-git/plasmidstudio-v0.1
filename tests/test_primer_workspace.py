@@ -130,10 +130,20 @@ class TestTheConditionsPanel(unittest.TestCase):
         self.assertIn('<details id="pd-conditions"', HTML)
 
     def test_they_ride_along_on_every_call_that_quotes_a_tm(self):
+        """Named rather than counted.  A count says nothing about
+        which caller was forgotten, and it fails every time a new
+        route is added whether or not that route got it right --
+        which is the opposite of what this is here to catch."""
         self.assertIn("function conditionsQuery(", JS)
-        # The PCR window quotes two melting temperatures and screens
-        # each oligo, so it is three more callers than the tab was.
-        self.assertEqual(JS.count("conditionsQuery()"), 5)   # 4 calls + 1 def
+        for route in ("/api/primers/design", "/api/primers/inspect",
+                      "/api/pcr?", "/api/pcr/save", "/api/pcr/report"):
+            at = JS.index(route)
+            # The query is assembled over several lines from the route
+            # onwards; the conditions are the last thing appended.
+            tail = JS[at:at + 700]
+            self.assertIn("conditionsQuery()", tail,
+                          f"{route} quotes a melting temperature but does "
+                          f"not say which reaction it is for")
 
     def test_the_panel_shows_its_own_arithmetic(self):
         """Magnesium stabilises a duplex far more than sodium, and

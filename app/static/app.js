@@ -677,6 +677,174 @@ function openInTab(fetchRecord, fallback) {
   });
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   Keeping what a window worked out
+   ═══════════════════════════════════════════════════════════════════
+
+   Every tool window is fixed over the whole page, the menu bar
+   included, so while one was open the File menu could not be reached
+   and nothing any of them produced could be kept. Three different
+   things were missing, and they stay three different things here:
+
+     the molecule the window is about  -- Export GenBank / FASTA
+     the result it worked out          -- Save this result as text
+     a result that is itself a molecule -- Open as a new molecule
+
+   The first two are on the window's own Save menu. The third is not:
+   it belongs beside the fragment or the band it opens, because which
+   one is meant is a choice made there and nowhere else. */
+
+/** Read a route that answers with a file's worth of text. */
+async function fetchText(route) {
+  const response = await fetch(route);
+  const text = await response.text();
+  if (!response.ok) {
+    let message = response.statusText;
+    try { message = JSON.parse(text).error || message; } catch (err) { /* text */ }
+    throw new Error(message || 'could not read it');
+  }
+  return text;
+}
+
+/** Write one molecule out, by key. The local server renders it, so
+    the file never leaves this machine. */
+async function exportMolecule(key, name, extension) {
+  const route = extension === 'gb'
+    ? '/api/export/genbank' : '/api/export/fasta';
+  const mol = (key === null || key === undefined || key === '')
+    ? '' : `?mol=${encodeURIComponent(key)}`;
+  const called = name || 'sequence';
+  if (bridge()) {
+    try {
+      /* GenBank holds the whole record, so writing one is the save
+         this app has and has to be reported back as such. FASTA keeps
+         the bases and drops every annotation, so it leaves the
+         molecule exactly as unsaved as it was. */
+      const saved = extension === 'gb'
+        ? await saveGenbankHere(key === '' ? null : key ?? null, called)
+        : await saveThroughDialog(called, await fetchText(route + mol),
+                                  extension);
+      if (saved) toast(`Saved ${saved}.`);
+    } catch (err) {
+      toast(`Could not save: ${err.message}`);
+    }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = route + mol;
+  a.download = `${called}.${extension}`;
+  a.click();
+}
+
+/** Write a report out. Nothing is marked saved and no tab changes: a
+    report is about a molecule, not a copy of one, and calling it a
+    save would make an edited molecule look written to disk. */
+async function saveReport(route, name) {
+  try {
+    const text = await fetchText(route);
+    if (bridge()) {
+      const saved = await saveThroughDialog(name, text, 'txt');
+      if (saved) toast(`Saved ${saved}.`);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    link.download = `${name}.txt`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    toast(`Saved ${link.download} to your downloads.`);
+  } catch (err) {
+    toast(`Could not save: ${err.message}`);
+  }
+}
+
+/** Which molecule the open window is working on: its own picker where
+    it has one, and the tab in front otherwise. The bar names it in
+    ws-sub right beside the menu, so the entries do not have to. */
+function wsMolecule() {
+  const picker = { dd: 'ws-molecule', pcr: 'pcr-molecule',
+                   pd: 'pd-molecule', cc: 'cc-molecule' }[openWorkspaceName];
+  const select = picker ? $(picker) : null;
+  if (select && select.value) {
+    const known = workspaceMolecules.get(String(select.value));
+    if (known) return { key: select.value, name: known.name };
+  }
+  if (state.record) return { key: state.key, name: state.record.name };
+  return null;
+}
+
+/** The report the open window can write, or null. Built from the same
+    query the window drew itself from, so the file says what was on
+    the screen. */
+function wsReport() {
+  if (openWorkspaceName === 'dd') {
+    const names = workbenchEnzymes();
+    const chosen = wsMolecule();
+    if (!workbenchData || !names.length || !chosen) return null;
+    return {
+      name: `${chosen.name} ${names.join(' + ')} digest`,
+      route: `/api/digest/report?key=${encodeURIComponent(chosen.key)}`
+        + names.map(n => `&enzymes=${encodeURIComponent(n)}`).join('')
+        + (state.dnaSource
+           ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''),
+    };
+  }
+  if (openWorkspaceName === 'pcr') {
+    const forward = pcrOligo('pcr-fwd'), reverse = pcrOligo('pcr-rev');
+    const chosen = wsMolecule();
+    if (!pcrData || !forward || !reverse || !chosen) return null;
+    return {
+      name: `${chosen.name} PCR`,
+      route: `/api/pcr/report?forward=${encodeURIComponent(forward)}`
+        + `&reverse=${encodeURIComponent(reverse)}`
+        + `&key=${encodeURIComponent(chosen.key)}`
+        + `&fname=${encodeURIComponent(pcrName('fwd'))}`
+        + `&rname=${encodeURIComponent(pcrName('rev'))}`
+        + `&${conditionsQuery()}`,
+    };
+  }
+  if (openWorkspaceName === 'rc' && RC.product) {
+    return {
+      name: `${RC.lastProduct && RC.lastProduct.name
+        ? RC.lastProduct.name : 'cloning'} protocol`,
+      route: RC.product.replace('/api/cloning?', '/api/cloning/report?'),
+    };
+  }
+  return null;
+}
+
+/** Enable only what the window in front can actually save. */
+function syncWorkspaceSave() {
+  const chosen = openWorkspaceName ? wsMolecule() : null;
+  const report = openWorkspaceName ? wsReport() : null;
+  for (const [id, on] of [['ws-export', !!chosen],
+                          ['ws-export-fasta', !!chosen],
+                          ['ws-report', !!report]]) {
+    const button = $(id);
+    if (button) button.disabled = !on;
+  }
+}
+
+function wireWorkspaceSave() {
+  const act = (id, run) => {
+    const button = $(id);
+    if (button) button.addEventListener('click', run);
+  };
+  act('ws-export', () => {
+    const chosen = wsMolecule();
+    if (chosen) exportMolecule(chosen.key, chosen.name, 'gb');
+  });
+  act('ws-export-fasta', () => {
+    const chosen = wsMolecule();
+    if (chosen) exportMolecule(chosen.key, chosen.name, 'fasta');
+  });
+  act('ws-report', () => {
+    const report = wsReport();
+    if (report) saveReport(report.route, report.name);
+  });
+}
+
 function switchTab(key) {
   if (key === state.key) {
     // The tab is already the current one, but the open or paste screen
@@ -3316,8 +3484,12 @@ function closeMenus() {
   }
 }
 
-function wireMenus() {
-  const bar = $('menubar');
+/* Both menu bars: the page's own, and the one a tool window carries
+   because it is fixed over the page's. One function rather than two,
+   so a menu cannot come to behave differently depending on which bar
+   it is in. */
+function wireMenus(bar) {
+  if (!bar) return;
   for (const menu of bar.querySelectorAll('.menu')) {
     const title = menu.querySelector('.menu-title');
     title.addEventListener('click', (event) => {
@@ -4274,36 +4446,10 @@ function init() {
   $('btn-demo').addEventListener('click',
     () => openInTab(() => getJSON('/api/demo')));
 
-  // Downloading from the local server keeps the file on this machine.
-  async function download(route, extension) {
-    if (bridge()) {
-      try {
-        const { name } = state.record;
-        let saved;
-        if (extension === 'gb') {
-          saved = await saveGenbankHere(state.key, name);
-        } else {
-          const response = await fetch(scoped(route));
-          const text = await response.text();
-          if (!response.ok) throw new Error(response.statusText);
-          saved = await saveThroughDialog(name, text, extension);
-        }
-        if (saved) toast(`Saved ${saved}.`);
-      } catch (err) {
-        toast(`Could not save: ${err.message}`);
-      }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = scoped(route);
-    a.download = `${state.record.name}.${extension}`;
-    a.click();
-  }
-
   $('btn-export').addEventListener('click',
-    () => download('/api/export/genbank', 'gb'));
+    () => exportMolecule(state.key, state.record.name, 'gb'));
   $('btn-export-fasta').addEventListener('click',
-    () => download('/api/export/fasta', 'fasta'));
+    () => exportMolecule(state.key, state.record.name, 'fasta'));
 
   $('btn-annotate').addEventListener('click', () => queueEdit(autoAnnotate));
   $('btn-design').addEventListener('click', designPrimers);
@@ -4427,7 +4573,8 @@ function init() {
   }
   $('mi-rotate-reset').addEventListener('click', () => setRotation(0));
 
-  wireMenus();
+  wireMenus($('menubar'));
+  wireMenus($('ws-menubar'));
   syncEditForm();   // the form starts on Insert, which has no "to"
   syncMutagenesisForm();
   wireShortcuts();
@@ -4463,7 +4610,14 @@ function wireShortcuts() {
     if (event.altKey || event.shiftKey) return;
     const actions = {
       o: () => $('btn-open').click(),
-      s: () => { if (state.record) $('btn-export').click(); },
+      // Inside a window the File menu is behind it, and its Export
+      // would be about whichever tab happens to be in front rather
+      // than the molecule the window is working on.
+      s: () => {
+        if (openWorkspaceName && $('ws-export')
+            && !$('ws-export').disabled) { $('ws-export').click(); return; }
+        if (state.record) $('btn-export').click();
+      },
       1: () => setView('circular'),
       2: () => setView('linear'),
       3: () => setView('sequence'),
@@ -5170,6 +5324,8 @@ function pcrIdle(message) {
   }
   const verdict = $('pcr-verdict');
   if (verdict) { verdict.hidden = true; verdict.textContent = ''; }
+  syncPcrKeep();
+  syncWorkspaceSave();
 }
 
 function pcrSay(tone, text) {
@@ -5207,6 +5363,8 @@ function renderPcr() {
   renderPcrRibbon(shown);
   renderPcrAnneal(shown);
   syncPcrFocus();
+  syncPcrKeep();
+  syncWorkspaceSave();
   drawPcrMap(shown);
 }
 
@@ -5350,6 +5508,44 @@ function syncPcrFocus() {
   for (const button of row.querySelectorAll('[data-pcrfocus]')) {
     button.classList.toggle('active', button.dataset.pcrfocus === pcrFocus);
   }
+}
+
+/* The band picked above, as a molecule. Everything this window knows
+   about the product -- the tails, the primers, the features that came
+   along -- is in the record, so the next window starts where this one
+   finished rather than from a pasted string. */
+async function keepAmplicon(thenExport) {
+  const chosen = wsMolecule();
+  const forward = pcrOligo('pcr-fwd'), reverse = pcrOligo('pcr-rev');
+  const note = $('pcr-keep-note');
+  if (!pcrData || !pcrData.products.length || !chosen
+      || !forward || !reverse) return;
+  const route = `/api/pcr/save?forward=${encodeURIComponent(forward)}`
+    + `&reverse=${encodeURIComponent(reverse)}`
+    + `&key=${encodeURIComponent(chosen.key)}`
+    + `&product=${pcrShown}`
+    + `&fname=${encodeURIComponent(pcrName('fwd'))}`
+    + `&rname=${encodeURIComponent(pcrName('rev'))}`
+    + `&${conditionsQuery()}`;
+  const opened = await openInTab(() => getJSON(route));
+  if (!opened) return;
+  await refreshWorkspaceMolecules();
+  if (note) {
+    note.textContent = `Opened as "${opened.name}" in a tab of its own. `
+      + 'Close this window to see it.';
+  }
+  if (thenExport) await exportMolecule(opened.key, opened.name, 'gb');
+}
+
+function syncPcrKeep() {
+  const ready = !!(pcrData && pcrData.products
+                   && pcrData.products.length > pcrShown);
+  for (const id of ['pcr-open', 'pcr-download']) {
+    const button = $(id);
+    if (button) button.disabled = !ready;
+  }
+  const note = $('pcr-keep-note');
+  if (note && !ready) note.textContent = '';
 }
 
 function renderPcrProducts(products) {
@@ -6357,6 +6553,7 @@ async function openWorkspace(which) {
   fillWorkspaceJump(which);
   $('workspace').hidden = false;
   document.body.classList.add('in-workspace');
+  syncWorkspaceSave();
   await refreshWorkspaceMolecules();
   // The cloning window now opens with nothing chosen, so both piece
   // columns are empty. Empty under a heading reads as a result, and
@@ -7002,6 +7199,12 @@ function openToolWorkspace(name) {
 
 /* ── molecule and enzyme pickers ─────────────────────────────────── */
 
+/* What is open, by key. The pickers hold the same list, but an
+   <option>'s text is a label -- "name — 5,500 bp circular" -- and
+   taking a molecule's name back out of one means guessing where the
+   label ends, which fails on the first name with a dash in it. */
+const workspaceMolecules = new Map();
+
 async function refreshWorkspaceMolecules() {
   let molecules = [];
   try {
@@ -7009,6 +7212,8 @@ async function refreshWorkspaceMolecules() {
   } catch (err) {
     molecules = [];
   }
+  workspaceMolecules.clear();
+  for (const m of molecules) workspaceMolecules.set(String(m.key), m);
 
   const fill = (id, { blank = false } = {}) => {
     const sel = $(id);
@@ -7056,6 +7261,7 @@ async function refreshWorkspaceMolecules() {
   // molecules are open, and two writers would fight over it.
 
   fillWorkspaceEnzymes();
+  syncWorkspaceSave();
   if (!enough) return;
   if (openWorkspaceName === 'dd') runWorkbench();
   // The wizard starts at its first step rather than running the
@@ -7434,6 +7640,7 @@ async function runWorkbench() {
     if (row) row.hidden = true;
     const ladder = $('ws-ladder');
     if (ladder) ladder.innerHTML = '';
+    syncWorkspaceSave();
     return;
   }
   const row = document.querySelector('.ws-ladder');
@@ -7461,6 +7668,25 @@ async function runWorkbench() {
   fillLadderPicker(data);
   renderWorkbenchGel(data, data.ladder.name);
   renderWorkbenchConditions(data);
+  syncWorkspaceSave();
+}
+
+/* One band off the gel, as a molecule. It arrives as a tab of its
+   own and is switched to, the way a cloning product is: leaving it
+   behind the window that found it means exporting it is a puzzle. */
+async function keepFragment(index) {
+  const chosen = wsMolecule();
+  const names = workbenchEnzymes();
+  if (index < 0 || !chosen || !names.length) return;
+  const route = `/api/digest/save?key=${encodeURIComponent(chosen.key)}`
+    + `&piece=${index}`
+    + names.map(n => `&enzymes=${encodeURIComponent(n)}`).join('')
+    + (state.dnaSource ? `&dna=${encodeURIComponent(state.dnaSource)}` : '');
+  const opened = await openInTab(() => getJSON(route));
+  if (!opened) return;
+  await refreshWorkspaceMolecules();
+  toast(`${opened.name} is open in a tab of its own. `
+        + 'Close this window to see it.');
 }
 
 async function drawWorkbenchMap(key, names, selection) {
@@ -7553,7 +7779,7 @@ function renderWorkbenchFragments(d) {
   const table = document.createElement('table');
   table.className = 'dd-table ws-frags';
   const head = document.createElement('tr');
-  for (const h of ['Size', 'Share', 'From', 'To', 'Cut by', '']) {
+  for (const h of ['Size', 'Share', 'From', 'To', 'Cut by', '', '']) {
     const th = document.createElement('th');
     th.textContent = h;
     head.append(th);
@@ -7595,6 +7821,26 @@ function renderWorkbenchFragments(d) {
       td.textContent = text;
       tr.append(td);
     }
+    /* And it can be taken out of the gel. The band is what the next
+       step uses -- it gets ligated, sequenced or run again -- and up
+       to now the only way to have it was to read two coordinates off
+       this row and cut the sequence out again by hand somewhere else.
+       The row is numbered by the digest, not by this table, which is
+       sorted the way the gel runs. */
+    const keep = document.createElement('td');
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'frag-keep';
+    open.textContent = 'Open';
+    open.title = `Open this ${f.length.toLocaleString()} bp fragment as a `
+      + 'molecule of its own';
+    open.addEventListener('click', (event) => {
+      event.stopPropagation();       // not also "show it on the map"
+      keepFragment(d.fragments.indexOf(f));
+    });
+    keep.append(open);
+    tr.append(keep);
+
     /* Clicking a fragment shows it apart on the map. This is the
        "dikhao us part ko alag" part: the size alone does not tell
        you which piece of the plasmid you are looking at. */
@@ -8455,9 +8701,10 @@ async function runCloning() {
   rcProtocol(d);
   rcScheme();
   await drawProductMap(url.replace('/api/cloning?', '/api/cloningmap?'), d);
-  for (const id of ['rc-save', 'rc-export']) {
+  for (const id of ['rc-save', 'rc-export', 'rc-report']) {
     if ($(id)) $(id).disabled = !d.ready;
   }
+  syncWorkspaceSave();
 }
 
 function renderCloningResult(d) {
@@ -8861,12 +9108,24 @@ function wireCloning() {
     });
   }
 
+  const open = $('pcr-open');
+  if (open) open.addEventListener('click', () => keepAmplicon(false));
+  const grab = $('pcr-download');
+  if (grab) grab.addEventListener('click', () => keepAmplicon(true));
+
   const go = $('rc-paste-go');
   if (go) go.addEventListener('click', rcPasteInsert);
   const save = $('rc-save');
   if (save) save.addEventListener('click', rcSave);
   const exp = $('rc-export');
   if (exp) exp.addEventListener('click', rcExport);
+  const rep = $('rc-report');
+  if (rep) {
+    rep.addEventListener('click', () => {
+      const report = wsReport();
+      if (report) saveReport(report.route, report.name);
+    });
+  }
 
   const back = $('rc-back'), next = $('rc-next');
   if (back) back.addEventListener('click', () => rcGoto(RC.step - 1));
@@ -8885,3 +9144,4 @@ wireCloning();
 wirePrimerDesign();
 wireCloneCheck();
 wireWorkspaceJump();
+wireWorkspaceSave();

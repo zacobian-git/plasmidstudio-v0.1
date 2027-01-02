@@ -30,7 +30,13 @@ def menu(title: str) -> str:
 class TestTheMenuBar(unittest.TestCase):
 
     def test_the_bar_reads_left_to_right_as_expected(self):
-        titles = re.findall(r'class="menu-title"[^>]*>([^<]+)</button>', HTML)
+        """The page's bar, not every bar on the page: a tool window
+        carries a Save menu of its own, because it is drawn over this
+        one."""
+        bar = re.search(r'<nav id="menubar".*?</nav>', HTML, re.S)
+        assert bar, "no menu bar"
+        titles = re.findall(
+            r'class="menu-title"[^>]*>([^<]+)</button>', bar[0])
         self.assertEqual(
             titles,
             ["File", "Edit", "View", "Action", "Tools", "Help", "About"])
