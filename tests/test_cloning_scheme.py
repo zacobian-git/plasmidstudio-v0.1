@@ -178,5 +178,75 @@ class TestTheRouteTakesNumbersNotMolecules(unittest.TestCase):
             self.assertIn("<svg", self.svg(bad))
 
 
+class TestTheBasesAtACutAreReadable(unittest.TestCase):
+    """The overhang was written centred on the tooth, and the leader
+    carrying the enzyme's name comes straight down onto that same
+    point: the name's line was drawn through the bases."""
+
+    CUT = Piece(5269, "EcoRI", "BamHI", "pKSAS-IgG1-HC",
+                left_strand="top", right_strand="top",
+                left_over="AATT", right_over="GATC")
+
+    def labels(self, svg):
+        """Every bit of text, with where it sits and which way it
+        runs from there."""
+        return [(float(x), anchor, body) for x, anchor, body in re.findall(
+            r'<text x="([-\d.]+)"[^>]*text-anchor="(\w+)"[^>]*>([^<]*)</text>',
+            svg)]
+
+    def leaders(self, svg):
+        """Where each vertical leader line stands."""
+        return [float(x) for x in re.findall(
+            r'<line x1="([-\d.]+)" y1="[\d.]+" x2="\1" ', svg)]
+
+    def test_no_overhang_is_written_under_a_leader(self):
+        svg = cloning_scheme(self.CUT, None)
+        stems = self.leaders(svg)
+        self.assertTrue(stems)
+        for x, anchor, body in self.labels(svg):
+            if body not in ("AATT", "GATC"):
+                continue
+            with self.subTest(bases=body):
+                self.assertNotEqual(anchor, "middle")
+                self.assertTrue(
+                    all(abs(x - stem) >= 2.0 for stem in stems),
+                    f"{body} sits on a leader at {x}")
+
+    def test_the_two_overhangs_are_written_away_from_each_other(self):
+        """Set between the cuts they can print one over the other:
+        the gap a double digest leaves is only a few pixels wide."""
+        svg = cloning_scheme(self.CUT, None)
+        written = {body: (x, anchor)
+                   for x, anchor, body in self.labels(svg)
+                   if body in ("AATT", "GATC")}
+        self.assertEqual(len(written), 2)
+        anchors = {anchor for _, anchor in written.values()}
+        self.assertEqual(anchors, {"start", "end"})
+        # The one anchored "end" runs leftwards, so it must be the
+        # one standing to the left.
+        left = next(x for x, a in written.values() if a == "end")
+        right = next(x for x, a in written.values() if a == "start")
+        self.assertLess(left, right)
+
+    def test_the_insert_keeps_its_bases_off_its_own_leaders(self):
+        insert = Piece(294, "EcoRI", "BamHI", "GFP",
+                       left_strand="top", right_strand="top",
+                       left_over="AATT", right_over="GATC")
+        svg = cloning_scheme(self.CUT, insert)
+        stems = self.leaders(svg)
+        for x, _, body in self.labels(svg):
+            if body in ("AATT", "GATC"):
+                self.assertTrue(
+                    all(abs(x - stem) >= 2.0 for stem in stems))
+
+    def test_a_tooth_on_its_own_still_centres_its_bases(self):
+        """Nothing asked it to lean, so nothing moves: the default
+        is the picture as it was."""
+        from plasmid.scheme import _tooth
+
+        svg = _tooth(100.0, 50.0, "top", "AATT", +1, "#000")
+        self.assertIn('text-anchor="middle"', svg)
+
+
 if __name__ == "__main__":
     unittest.main()

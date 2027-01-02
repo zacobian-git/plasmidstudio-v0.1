@@ -809,5 +809,93 @@ class TestTheProductSaysWhatIsOnIt(unittest.TestCase):
                 self.assertEqual(after.strand, -before.strand)
 
 
+class TestThePanelsFillAsSoonAsAMoleculeIsPicked(unittest.TestCase):
+    """Choosing a vector from the list changed nothing you could see:
+    the map waited for an enzyme as well.  An empty panel beside a
+    chosen plasmid reads as "no molecule", not "no enzymes yet"."""
+
+    def setUp(self):
+        import pathlib as _p
+
+        static = (_p.Path(__file__).resolve().parent.parent
+                  / "app" / "static")
+        self.js = (static / "app.js").read_text(encoding="utf-8")
+
+    def cut_body(self):
+        body = self.js[self.js.index("async function rcCut(side) {"):]
+        return body[:body.index("\n}\n")]
+
+    def test_the_map_is_drawn_before_any_enzyme_is_chosen(self):
+        body = self.cut_body()
+        before = body[:body.index("let d;")]
+        self.assertIn("rcDrawMap(side, key, [])", before)
+
+    def test_letting_go_of_the_molecule_takes_the_map_away(self):
+        """Left standing it would be a map of something no longer
+        chosen, which is worse than none."""
+        body = self.cut_body()
+        empty = body[body.index("if (!key) {"):body.index("if (!names.length)")]
+        self.assertIn("mapBox.innerHTML = ''", empty)
+
+    def test_a_circular_insert_is_told_to_cut_itself_out(self):
+        note = self.js[self.js.index("function rcUncutNote(side, known) {"):]
+        note = note[:note.index("\n}\n")]
+        self.assertIn("circular", note)
+        self.assertIn("cut out", note)
+
+    def test_a_linear_insert_is_told_it_is_already_linear(self):
+        note = self.js[self.js.index("function rcUncutNote(side, known) {"):]
+        note = note[:note.index("\n}\n")]
+        self.assertIn("already linear", note)
+
+    def test_the_note_knows_which_of_the_two_it_has(self):
+        """Saying "choose an enzyme" under both told you nothing
+        about the molecule you had just chosen."""
+        note = self.js[self.js.index("function rcUncutNote(side, known) {"):]
+        note = note[:note.index("\n}\n")]
+        self.assertIn("known.circular", note)
+
+
+class TestEachEndSaysWhoCutIt(unittest.TestCase):
+    """The two ends of a piece were two blocks of bases set side by
+    side, with the enzymes named together on a line underneath."""
+
+    def setUp(self):
+        import pathlib as _p
+
+        static = (_p.Path(__file__).resolve().parent.parent
+                  / "app" / "static")
+        self.js = (static / "app.js").read_text(encoding="utf-8")
+        self.css = (static / "style.css").read_text(encoding="utf-8")
+
+    def test_the_caption_names_the_enzyme_and_the_end(self):
+        body = self.js[self.js.index("function endCaption(end) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("end.enzyme", body)
+        self.assertIn("end.kind", body)
+        self.assertIn("blunt", body)
+        self.assertIn("-base", body)
+
+    def test_an_end_nothing_cut_is_called_an_end(self):
+        body = self.js[self.js.index("function endCaption(end) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("'end'", body)
+
+    def test_the_pieces_pass_a_caption_for_each_end(self):
+        self.assertIn("endCaption(f.left)", self.js)
+        self.assertIn("endCaption(f.right)", self.js)
+
+    def test_the_old_shared_line_is_gone(self):
+        """It said "EcoRI … BamHI" and left you to match each name to
+        the block above it."""
+        self.assertNotIn(
+            "`${f.left.enzyme || 'end'} … ${f.right.enzyme || 'end'}`",
+            self.js)
+
+    def test_the_two_ends_are_ruled_apart(self):
+        self.assertIn(".rc-piece-ends > .sticky + .sticky", self.css)
+        self.assertIn(".sticky-cap", self.css)
+
+
 if __name__ == "__main__":
     unittest.main()

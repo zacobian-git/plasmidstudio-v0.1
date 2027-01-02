@@ -136,8 +136,6 @@
         <li><button id="mi-help-about" role="menuitem">About PlasmidStudio…</button></li>
       </ul>
     </div>
-
-    <button id="btn-about" class="menu-title">About</button>
   </nav>
 
   <input type="file" id="file-input" multiple
@@ -841,10 +839,13 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
         <button class="menu-title" aria-haspopup="true"
                 aria-expanded="false">Save</button>
         <ul class="menu-list menu-right" role="menu">
-          <li><button id="ws-export" role="menuitem" disabled>Export
-              GenBank…<kbd>Ctrl S</kbd></button></li>
-          <li><button id="ws-export-fasta" role="menuitem" disabled>Export
-              FASTA…</button></li>
+          <li><button id="ws-export" role="menuitem" disabled>Export the
+              whole molecule (GenBank)…<kbd>Ctrl S</kbd></button></li>
+          <li><button id="ws-export-fasta" role="menuitem" disabled>Export the
+              whole molecule (FASTA)…</button></li>
+          <li class="sep" role="separator"></li>
+          <li><button id="ws-pieces" role="menuitem" disabled>Export the
+              pieces (FASTA)…</button></li>
           <li class="sep" role="separator"></li>
           <li><button id="ws-report" role="menuitem" disabled>Save this
               result as text…</button></li>
@@ -1243,8 +1244,14 @@ verified where nobody looked.</p>
         <h2>Saving and exporting</h2>
 <p>Inside a tool window — digest, PCR, cloning — the same two exports
 are on the window’s own <strong>Save</strong> menu, because the window
-covers the menu bar. Beside them is <strong>Save this result as
-text</strong>, which writes what the window worked out: fragment
+covers the menu bar. They say <strong>the whole molecule</strong>
+because that is what they write: the molecule the window is pointed
+at, uncut. What the window <em>made</em> is the entry below —
+<strong>Export the fragments</strong> in the digest window,
+<strong>Export the products</strong> in the PCR window — which writes
+every piece into one FASTA file, each named for the enzymes that cut
+it. Opening that file again gives a tab per piece. Beside them is
+<strong>Save this result as text</strong>, which writes what the window worked out: fragment
 lengths, bands and the buffer to cut in; every product a primer pair
 makes, with its annealing temperature; or the cloning design with its
 protocol and its warnings. Plain text, to paste into a notebook.</p>

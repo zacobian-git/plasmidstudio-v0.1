@@ -39,7 +39,7 @@ class TestTheMenuBar(unittest.TestCase):
             r'class="menu-title"[^>]*>([^<]+)</button>', bar[0])
         self.assertEqual(
             titles,
-            ["File", "Edit", "View", "Action", "Tools", "Help", "About"])
+            ["File", "Edit", "View", "Action", "Tools", "Help"])
 
     def test_every_tool_pane_can_be_reached(self):
         """A pane whose way in moved out of a menu is a pane nobody
@@ -194,6 +194,21 @@ class TestTheGuide(unittest.TestCase):
         body = re.search(r"const actions = \{(.*?)\n    \};", JS, re.S)[1]
         wired = set(re.findall(r"^\s*(\w):", body, re.M))
         self.assertEqual({k.lower() for k in taught}, wired)
+
+
+class TestAboutHasOneDoor(unittest.TestCase):
+    """It had a title of its own at the end of the bar as well as an
+    entry in Help, a thumb's width apart, both opening the same
+    dialog."""
+
+    def test_the_bar_has_no_about_of_its_own(self):
+        self.assertNotIn('id="btn-about"', HTML)
+        self.assertNotIn("btn-about", JS)
+
+    def test_help_still_opens_it(self):
+        self.assertIn('id="mi-help-about"', HTML)
+        self.assertIn("$('mi-help-about').addEventListener('click', showAbout)",
+                      JS)
 
 
 if __name__ == "__main__":

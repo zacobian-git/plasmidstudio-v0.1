@@ -374,6 +374,40 @@ class TestServerRoutes(unittest.TestCase):
         finally:
             SESSION.set(build_demo.build(), "test")
 
+    def test_open_takes_every_sequence_in_a_multi_fasta(self):
+        """A digest writes its fragments as one FASTA holding several
+        records.  Refusing it would mean this program could not open
+        what this program had just written."""
+        text = (">piece-one 1\nACGTACGTAC\n"
+                ">piece-two 2\nTTTTGGGGCC\n"
+                ">piece-three 3\nAAAACCCCGG\n")
+        try:
+            before = len(json.loads(self.get("/api/molecules")[1])["molecules"])
+            status, body = self.post("/api/open", {
+                "text": text, "name": "pieces.fasta"})
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["name"], "piece-one")
+            after = json.loads(self.get("/api/molecules")[1])["molecules"]
+            self.assertEqual(len(after) - before, 3)
+            self.assertEqual([m["name"] for m in after[-3:]],
+                             ["piece-one", "piece-two", "piece-three"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
+    def test_open_still_puts_the_first_of_them_in_front(self):
+        """Several tabs, one of them looked at: opening a file and
+        being shown none of it would read as nothing having happened."""
+        try:
+            status, body = self.post("/api/open", {
+                "text": ">first\nACGTACGTAC\n>second\nTTTTGGGGCC\n",
+                "name": "two.fasta"})
+            self.assertEqual(status, 200)
+            key = json.loads(body)["key"]
+            shown = json.loads(self.get(f"/api/record?key={key}")[1])
+            self.assertEqual(shown["name"], "first")
+        finally:
+            SESSION.set(build_demo.build(), "test")
+
     def test_open_reports_what_a_dna_file_lost(self):
         """Nothing is dropped quietly -- including over HTTP."""
         from tests.test_dna import build
@@ -457,17 +491,21 @@ class TestServerRoutes(unittest.TestCase):
         finally:
             SESSION.set(build_demo.build(), "test")
 
-    def test_a_multi_fasta_is_refused_with_a_usable_message(self):
-        text = ">a\nACGTACGT\n>b\nACGTACGT\n"
-        payload = json.dumps({"text": text, "name": "pool.fasta"}).encode()
-        request = urllib.request.Request(
-            self.url("/api/open"), data=payload,
-            headers={"Content-Type": "application/json"},
-        )
-        with self.assertRaises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(request, timeout=10)
-        self.assertEqual(caught.exception.code, 400)
-        self.assertIn("2 sequences", json.loads(caught.exception.read())["error"])
+    def test_a_multi_fasta_opens_one_tab_for_each_sequence(self):
+        """It used to be refused -- "open one at a time" -- which was
+        tenable while nothing here wrote one.  The tool windows now
+        write their fragments and products out this way."""
+        try:
+            status, body = self.post("/api/open", {
+                "text": ">a\nACGTACGT\n>b\nACGTACGT\n",
+                "name": "pool.fasta"})
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["name"], "a")
+            names = [m["name"] for m in
+                     json.loads(self.get("/api/molecules")[1])["molecules"]]
+            self.assertEqual(names[-2:], ["a", "b"])
+        finally:
+            SESSION.set(build_demo.build(), "test")
 
     def test_mutagenesis_route_designs_and_previews(self):
         status, body = self.get(

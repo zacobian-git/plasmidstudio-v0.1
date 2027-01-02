@@ -519,6 +519,16 @@ class TestThePageSaysSo(unittest.TestCase):
     def test_it_starts_hidden(self):
         self.assertRegex(HTML, r'<div id="update-bar"[^>]*\shidden')
 
+    def test_the_check_says_it_is_checking_the_source(self):
+        """Where the question goes is in the guide, under a heading
+        about what leaves the machine.  As the word for "working on
+        it" it is noise: nobody waiting on a version number needs the
+        host named at them."""
+        body = JS[JS.index("async function askAboutRelease("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("Checking source", body)
+        self.assertNotIn("GitHub", body)
+
     def test_what_changed_can_be_read_before_downloading(self):
         self.assertIn('id="update-dialog"', HTML)
         self.assertIn('id="up-notes"', HTML)

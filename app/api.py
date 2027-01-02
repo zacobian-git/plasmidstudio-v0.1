@@ -3303,6 +3303,59 @@ def pcr_product_record(
     return built
 
 # ---------------------------------------------------------------------------
+def digest_fragments_fasta(
+    record: Record, names: list[str], dna_source: str | None = None,
+) -> str:
+    """Every band off the gel, in one FASTA file.
+
+    Exporting from a tool window used to hand back the molecule the
+    window was pointed at, which after a digest is the one thing the
+    person did not ask for: they cut it, and got the uncut circle back.
+    This writes what the digest actually made.  FASTA because a digest
+    usually makes several pieces and one GenBank file holds one record;
+    a single piece worth annotating is better kept with Open, which
+    gives it a tab of its own.
+    """
+    from plasmid import methylation as meth
+    from plasmid.io_fasta import write_fasta
+
+    enzymes = _resolve(names)
+    src = meth.source(dna_source)
+    pieces = digest(record.seq, enzymes, src.key)
+    if not pieces:
+        raise ValueError(
+            f"{' + '.join(e.name for e in enzymes) or 'that'} does not cut "
+            f"this molecule, so there is nothing to export")
+    return write_fasta([
+        digest_fragment_record(record, names, i, dna_source)
+        for i in range(len(pieces))
+    ])
+
+
+def pcr_products_fasta(
+    record: Record, forward: str, reverse: str,
+    forward_name: str = "", reverse_name: str = "",
+) -> str:
+    """Every product of the reaction, in one FASTA file.
+
+    The same reasoning as :func:`digest_fragments_fasta`: a pair that
+    primes in more than one place makes more than one band, and the
+    person who wants them wants all of them.
+    """
+    from plasmid import primers as primer_module
+    from plasmid.io_fasta import write_fasta
+
+    products = primer_module.pcr(record.seq, forward, reverse)
+    if not products:
+        raise ValueError("this pair makes no product on this molecule")
+    return write_fasta([
+        pcr_product_record(record, forward, reverse, i,
+                           forward_name=forward_name,
+                           reverse_name=reverse_name)
+        for i in range(len(products))
+    ])
+
+
 # A result as text
 # ---------------------------------------------------------------------------
 #

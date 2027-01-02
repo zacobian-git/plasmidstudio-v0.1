@@ -274,6 +274,16 @@ def read_genbank(text: str) -> Record:
     accession = _header_value(lines, "ACCESSION").split()[:1]
     description = _header_value(lines, "DEFINITION").rstrip(".")
 
+    # LOCUS gives a name only sixteen characters wide, so a longer one is
+    # cut short when the file is written.  Whoever wrote it had to put the
+    # whole name somewhere, and ACCESSION is where it goes.  If what we
+    # find there begins with the short name, the short name is the same
+    # name with its tail missing, and the long one is the one to keep.
+    # "pKSAS-IgG1-HC-EcoRI-BamHI-231bp" is worth more to the person who
+    # cut it than "pKSAS-IgG1-HC-Ec".
+    if accession and accession[0] != name and accession[0].startswith(name):
+        name = accession[0]
+
     metadata: dict[str, str] = {}
     for keyword in ("VERSION", "KEYWORDS", "SOURCE"):
         value = _header_value(lines, keyword)

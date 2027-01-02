@@ -739,18 +739,17 @@ async function exportMolecule(key, name, extension) {
 /** Write a report out. Nothing is marked saved and no tab changes: a
     report is about a molecule, not a copy of one, and calling it a
     save would make an edited molecule look written to disk. */
-async function saveReport(route, name) {
+async function saveFetched(route, name, extension, mime) {
   try {
     const text = await fetchText(route);
     if (bridge()) {
-      const saved = await saveThroughDialog(name, text, 'txt');
+      const saved = await saveThroughDialog(name, text, extension);
       if (saved) toast(`Saved ${saved}.`);
       return;
     }
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(
-      new Blob([text], { type: 'text/plain;charset=utf-8' }));
-    link.download = `${name}.txt`;
+    link.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    link.download = `${name}.${extension}`;
     link.click();
     URL.revokeObjectURL(link.href);
     toast(`Saved ${link.download} to your downloads.`);
@@ -758,6 +757,15 @@ async function saveReport(route, name) {
     toast(`Could not save: ${err.message}`);
   }
 }
+
+const saveReport = (route, name) =>
+  saveFetched(route, name, 'txt', 'text/plain;charset=utf-8');
+
+// Fragments and products, as a file of their own.  Same path as the
+// report: the window asks the server for the text and hands it to
+// whichever save the shell has.
+const saveFasta = (route, name) =>
+  saveFetched(route, name, 'fasta', 'text/plain;charset=utf-8');
 
 /** Which molecule the open window is working on: its own picker where
     it has one, and the tab in front otherwise. The bar names it in
@@ -815,15 +823,58 @@ function wsReport() {
 }
 
 /** Enable only what the window in front can actually save. */
+// What the window made, as opposed to what it was pointed at.  A
+// digest makes fragments and a PCR makes products; the cloning window
+// makes one construct, and that already has its own Export on the last
+// step, so this stays out of its way.
+function wsPieces() {
+  const chosen = openWorkspaceName ? wsMolecule() : null;
+  if (!chosen) return null;
+  if (openWorkspaceName === 'dd') {
+    const names = workbenchEnzymes();
+    if (!workbenchData || !names.length) return null;
+    if (!(workbenchData.fragments || []).length) return null;
+    return {
+      label: 'Export the fragments (FASTA)…',
+      name: `${chosen.name} ${names.join(' + ')} fragments`,
+      route: `/api/digest/fragments.fasta?key=${encodeURIComponent(chosen.key)}`
+        + names.map(n => `&enzymes=${encodeURIComponent(n)}`).join('')
+        + (state.dnaSource
+           ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''),
+    };
+  }
+  if (openWorkspaceName === 'pcr') {
+    const forward = pcrOligo('pcr-fwd'), reverse = pcrOligo('pcr-rev');
+    if (!pcrData || !forward || !reverse) return null;
+    if (!(pcrData.products || []).length) return null;
+    return {
+      label: 'Export the products (FASTA)…',
+      name: `${chosen.name} PCR products`,
+      route: `/api/pcr/products.fasta?forward=${encodeURIComponent(forward)}`
+        + `&reverse=${encodeURIComponent(reverse)}`
+        + `&key=${encodeURIComponent(chosen.key)}`
+        + `&fname=${encodeURIComponent(pcrName('fwd'))}`
+        + `&rname=${encodeURIComponent(pcrName('rev'))}`,
+    };
+  }
+  return null;
+}
+
 function syncWorkspaceSave() {
   const chosen = openWorkspaceName ? wsMolecule() : null;
   const report = openWorkspaceName ? wsReport() : null;
+  const pieces = wsPieces();
   for (const [id, on] of [['ws-export', !!chosen],
                           ['ws-export-fasta', !!chosen],
+                          ['ws-pieces', !!pieces],
                           ['ws-report', !!report]]) {
     const button = $(id);
     if (button) button.disabled = !on;
   }
+  // The entry says which pieces it means, so nobody has to remember
+  // which window they are in to know what the file will hold.
+  const button = $('ws-pieces');
+  if (button && pieces) button.textContent = pieces.label;
 }
 
 function wireWorkspaceSave() {
@@ -838,6 +889,10 @@ function wireWorkspaceSave() {
   act('ws-export-fasta', () => {
     const chosen = wsMolecule();
     if (chosen) exportMolecule(chosen.key, chosen.name, 'fasta');
+  });
+  act('ws-pieces', () => {
+    const pieces = wsPieces();
+    if (pieces) saveFasta(pieces.route, pieces.name);
   });
   act('ws-report', () => {
     const report = wsReport();
@@ -3920,7 +3975,7 @@ async function dismissRelease() {
 /** Help → Check for updates. The once-a-day interval is there so the
     program is not asking at every launch, not to stop anybody asking. */
 async function askAboutRelease() {
-  toast('Asking GitHub…');
+  toast('Checking source…');
   try {
     release = await postJSON('/api/update/check', {});
   } catch (err) {
@@ -4730,7 +4785,9 @@ function init() {
   }
 
   // -- About --------------------------------------------------------
-  $('btn-about').addEventListener('click', showAbout);
+  // Reached from Help, where the rest of the reading is.  It used to
+  // have a title of its own at the end of the bar as well, which meant
+  // the same dialog had two doors a thumb's width apart.
   $('ab-close').addEventListener('click', () => $('about-dialog').close());
   $('about-dialog').addEventListener('click', (event) => {
     if (event.target === $('about-dialog')) $('about-dialog').close();
@@ -8461,13 +8518,34 @@ const COMPLEMENT = { A: 'T', T: 'A', G: 'C', C: 'G', N: 'N' };
 const complement = (s) =>
   [...s].map((b) => COMPLEMENT[b.toUpperCase()] || b).join('');
 
+/* What to write over one end of a piece: who cut it, and what it
+   left behind. "end" where nothing cut it -- the molecule was
+   already linear and this is where it stopped. */
+function endCaption(end) {
+  if (!end) return '';
+  const who = end.enzyme || 'end';
+  const over = end.overhang || '';
+  if (!over) return `${who} · blunt`;
+  return `${who} · ${over.length}-base ${end.kind || ''} ${over}`
+    .replace(/\s+/g, ' ').trim();
+}
+
 /* A sticky end drawn as what it is: a stagger between two strands.
    Which strand sticks out is the whole point -- two 5' ends anneal,
    a 5' and a 3' do not, however alike the letters look written in
    one line. */
-function stickyHtml(sticky, side, { labels = true } = {}) {
+function stickyHtml(sticky, side, { labels = true, caption = '' } = {}) {
+  /* The enzyme and the kind of end, written over the strands they
+     belong to. The two ends of a piece used to be two blocks of
+     bases with the enzymes named together on a line below, which
+     left you to work out that the first name went with the first
+     block -- and the two blocks, side by side with no gap between
+     them, read as one sequence with a stray 5' in the middle. */
+  const cap = caption
+    ? `<div class="sticky-cap">${escapeHtml(caption)}</div>` : '';
   if (!sticky || !sticky.strand) {
-    return '<div class="sticky blunt"><span class="muted small">blunt</span></div>';
+    return `<div class="sticky blunt">${cap}`
+      + '<span class="muted small">blunt</span></div>';
   }
   const n = sticky.overhang.length;
   const pad = '\u00a0'.repeat(n);
@@ -8485,7 +8563,9 @@ function stickyHtml(sticky, side, { labels = true } = {}) {
   // the picture reads as two molecules rather than one join.
   const tag = (mark) => (labels ? `<i>${mark}</i>` : '');
   return `<div class="sticky ${side}" aria-label="${
+    escapeHtml(caption ? caption + ', ' : '')}${
     escapeHtml(sticky.kind)} overhang ${escapeHtml(sticky.overhang)}">`
+    + cap
     + `<div class="sticky-row">${tag("5'")}${run(topOver, topFlank, ell)}</div>`
     + `<div class="sticky-row">${tag("3'")}${run(botOver, botFlank, ell)}</div>`
     + `</div>`;
@@ -8502,6 +8582,35 @@ function rcWarnings(box, list) {
 }
 
 /** Cut one side's molecule and draw what came out. */
+/* What to say under a molecule that has been picked but not yet cut.
+   Circular and linear are different problems, and which one you have
+   decides what to do next, so the note says which it is rather than
+   asking for an enzyme and leaving you to work out why. */
+function rcUncutNote(side, known) {
+  const circular = known ? known.circular : null;
+  const size = known ? `${known.length.toLocaleString()} bp ` : '';
+  if (side === 'vector') {
+    if (circular === false) {
+      return `<p class="muted small">This vector is already linear `
+        + `(${size}long). Cut it if you want ends that match the `
+        + `insert; choose the enzymes above.</p>`;
+    }
+    return `<p class="muted small">A ${size}circle. Choose the enzymes `
+      + 'that open it, and the pieces appear here.</p>';
+  }
+  if (circular === false) {
+    return `<p class="muted small">This insert is already linear `
+      + `(${size}long) — a PCR product or a fragment. Cut it with the `
+      + 'enzymes whose ends match the vector, and the pieces appear '
+      + 'here.</p>';
+  }
+  return `<p class="muted small"><b>This insert is circular</b> `
+    + `(${size}long), so it cannot be ligated as it is: it has to be `
+    + 'cut out first. Choose the enzymes that flank the piece you '
+    + 'want — the same pair as the vector, where you can, so the ends '
+    + 'meet.</p>';
+}
+
 async function rcCut(side) {
   const key = $(side === 'vector' ? 'rc-vector' : 'rc-insert').value;
   const names = rcEnzymes(side);
@@ -8510,9 +8619,11 @@ async function rcCut(side) {
   // Nothing picked yet. Said, rather than left blank: an empty
   // column under a heading reads as a result, and the result it
   // reads as is "no pieces".
+  const mapBox = $(side === 'vector' ? 'rc-map' : 'rc-imap');
   if (!key) {
     RC.cut[side] = null;
     warnBox.innerHTML = '';
+    if (mapBox) mapBox.innerHTML = '';
     pieceBox.innerHTML =
       `<p class="muted small">Choose ${side === 'vector' ? 'a vector'
         : 'an insert'} and an enzyme, and the pieces appear here.</p>`;
@@ -8522,8 +8633,15 @@ async function rcCut(side) {
   if (!names.length) {
     RC.cut[side] = null;
     warnBox.innerHTML = '';
-    pieceBox.innerHTML =
-      '<p class="muted small">Choose an enzyme, and the pieces appear here.</p>';
+    /* The map goes up the moment a molecule is picked, with nothing
+       marked on it. Waiting for an enzyme as well meant picking a
+       vector from the list changed nothing you could see, and an
+       empty panel beside a chosen plasmid reads as "no molecule"
+       rather than "no enzymes yet". The PCR window already works
+       this way. */
+    await rcDrawMap(side, key, []);
+    const known = workspaceMolecules.get(String(key));
+    pieceBox.innerHTML = rcUncutNote(side, known);
     rcSyncNav();
     return;
   }
@@ -8619,13 +8737,9 @@ function rcRenderPieces(side, d) {
     const ends = document.createElement('div');
     ends.className = 'rc-piece-ends';
     ends.innerHTML =
-      stickyHtml(f.left.sticky, 'left') + stickyHtml(f.right.sticky, 'right');
+      stickyHtml(f.left.sticky, 'left', { caption: endCaption(f.left) })
+      + stickyHtml(f.right.sticky, 'right', { caption: endCaption(f.right) });
     body.append(ends);
-
-    const cut = document.createElement('p');
-    cut.className = 'muted small';
-    cut.textContent = `${f.left.enzyme || 'end'} … ${f.right.enzyme || 'end'}`;
-    body.append(cut);
 
     card.append(radio, body);
     box.append(card);

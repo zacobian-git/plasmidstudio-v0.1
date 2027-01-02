@@ -130,7 +130,7 @@ STRAND = 4.2
 
 
 def _tooth(x: float, y: float, strand: str, over: str, out: float,
-           ink: str) -> str:
+           ink: str, label_out: float = 0.0) -> str:
     """The stagger at a cut, drawn as the thing it is.
 
     A sticky end is one strand running on past the other, so the
@@ -141,6 +141,13 @@ def _tooth(x: float, y: float, strand: str, over: str, out: float,
 
     ``out`` is +1 where the strand runs to the right of ``x`` and -1
     where it runs to the left.
+
+    ``label_out`` is which way the bases are written. The leader
+    carrying the enzyme's name comes straight down onto ``x``, so a
+    label centred on the tooth is printed through that line -- and
+    the two teeth of a pair are close enough together that centring
+    both can also print one set of bases over the other. Sent away
+    from the cut and away from the partner, the label clears both.
     """
     if strand not in ("top", "bottom"):
         return ""
@@ -150,9 +157,15 @@ def _tooth(x: float, y: float, strand: str, over: str, out: float,
             f'height="{STRAND:.1f}" fill="{ink}" rx="1"/>']
     if over:
         ty = y - STRAND - 4 if strand == "top" else y + STRAND + 12
+        if label_out < 0:
+            tx, anchor = x - 3.0, "end"
+        elif label_out > 0:
+            tx, anchor = x + 3.0, "start"
+        else:
+            tx, anchor = x0 + TOOTH / 2, "middle"
         bits.append(
-            f'<text x="{x0 + TOOTH / 2:.1f}" y="{ty:.1f}" '
-            f'text-anchor="middle" font-size="9" letter-spacing="0.5" '
+            f'<text x="{tx:.1f}" y="{ty:.1f}" '
+            f'text-anchor="{anchor}" font-size="9" letter-spacing="0.5" '
             f'font-family="ui-monospace, SFMono-Regular, Menlo, monospace" '
             f'fill="{ink}">{_esc(over)}</text>')
     return "".join(bits)
@@ -207,9 +220,9 @@ def cloning_scheme(backbone: Piece | None, insert: Piece | None,
     # lip the left end: the circle was opened out, so the two ends
     # that face each other across the gap are its two extremes.
     body.append(_tooth(gap_at, bar_y, backbone.right_strand,
-                       backbone.right_over, +1, BACKBONE))
+                       backbone.right_over, +1, BACKBONE, -1))
     body.append(_tooth(gap_at + gap_w, bar_y, backbone.left_strand,
-                       backbone.left_over, -1, BACKBONE))
+                       backbone.left_over, -1, BACKBONE, +1))
     body.append(_pair(gap_at, gap_at + gap_w, label_y, lead_to,
                       backbone.right, backbone.left))
     body.append(_size(vec_x + vec_w / 2, bar_y + bar_h + 22,
@@ -234,9 +247,9 @@ def cloning_scheme(backbone: Piece | None, insert: Piece | None,
         f'y2="{mid:.1f}" stroke="{INSERT}" stroke-width="9" '
         f'stroke-linecap="butt"/>')
     body.append(_tooth(ins_x, mid - 4.5, insert.left_strand,
-                       insert.left_over, -1, INSERT))
+                       insert.left_over, -1, INSERT, -1))
     body.append(_tooth(ins_x + ins_w, mid - 4.5, insert.right_strand,
-                       insert.right_over, +1, INSERT))
+                       insert.right_over, +1, INSERT, +1))
     body.append(_pair(ins_x, ins_x + ins_w, label_y + 20, mid,
                       insert.left, insert.right))
     body.append(_size(ins_x + ins_w / 2, mid + 30, insert.length, INSERT))

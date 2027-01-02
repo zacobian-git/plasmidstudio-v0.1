@@ -40,7 +40,7 @@ from plasmid import (
     Trace,
     looks_like_fasta,
     looks_like_dna,
-    read_fasta,
+    read_fasta_records,
     read_genbank,
     read_dna,
     write_fasta,
@@ -860,6 +860,33 @@ class Handler(BaseHTTPRequestHandler):
                 SESSION.bind(new_key)
                 return self._json(_opened(product, new_key))
 
+            # What the window made, rather than what it was pointed
+            # at.  Sent as FASTA bytes, like /api/export/fasta, and
+            # like it these leave the open molecule as unsaved as it
+            # was: no annotation goes into a FASTA file.
+            if route == "/api/digest/fragments.fasta":
+                try:
+                    text = api.digest_fragments_fasta(
+                        _keyed(query), query.get("enzymes", []),
+                        _dna_source(query))
+                except ValueError as err:
+                    return self._error(str(err))
+                return self._send(HTTPStatus.OK, text.encode("utf-8"),
+                                  "chemical/seq-na-fasta")
+
+            if route == "/api/pcr/products.fasta":
+                try:
+                    text = api.pcr_products_fasta(
+                        _keyed(query),
+                        query.get("forward", [""])[0],
+                        query.get("reverse", [""])[0],
+                        forward_name=query.get("fname", [""])[0],
+                        reverse_name=query.get("rname", [""])[0])
+                except ValueError as err:
+                    return self._error(str(err))
+                return self._send(HTTPStatus.OK, text.encode("utf-8"),
+                                  "chemical/seq-na-fasta")
+
             if route == "/api/digest/report":
                 return self._report(api.digest_report(
                     _keyed(query), query.get("enzymes", []),
@@ -1052,19 +1079,33 @@ class Handler(BaseHTTPRequestHandler):
                 # The format is decided by what the file contains, not by its
                 # name: a GenBank record saved as .txt is ordinary, and so is
                 # a FASTA with no extension at all.
+                # A FASTA may hold more than one sequence, and since
+                # the tool windows began writing their fragments and
+                # products out that way, one often does.  Each gets a
+                # tab; the first is the one put in front.  Refusing the
+                # file would mean this program could not open what this
+                # program had just written.
+                rest: list[Record] = []
                 try:
                     if looks_like_dna(blob):
                         record = read_dna(blob, name=Path(name).stem)
                     else:
                         text = blob.decode("utf-8", errors="replace")
-                        reader = (read_fasta if looks_like_fasta(text)
-                                  else read_genbank)
-                        record = reader(text)
+                        if looks_like_fasta(text):
+                            record, *rest = read_fasta_records(text)
+                        else:
+                            record = read_genbank(text)
                 except ValueError as exc:
                     # GenBankError, FastaError and DnaFileError all subclass
                     # ValueError.
                     return self._error(f"could not read that file: {exc}")
                 key = SESSION.set(record, name)
+                for other in rest:
+                    SESSION.set(other, other.seq.name or other.name or name)
+                # set() makes each new molecule the active one, so after
+                # the loop the last piece is in front.  The first is the
+                # one the person asked for.
+                SESSION.switch(key)
                 SESSION.bind(key)
                 # A path only if the caller knew one. A browser does not
                 # tell a page where a file came from, so this is empty

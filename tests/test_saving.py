@@ -570,10 +570,13 @@ class TestTheWindowsOwnSaveMenu(unittest.TestCase):
         """It is about a molecule, not a copy of one.  Marking the
         molecule saved would make unsaved edits look written to
         disk."""
-        body = JS[JS.index("async function saveReport("):]
+        body = JS[JS.index("async function saveFetched("):]
         body = body[:body.index("\n}\n")]
         self.assertNotIn("api/saved", body)
         self.assertNotIn("saveGenbankHere", body)
+        # Both the report and the fragment FASTA go out through it.
+        self.assertIn("const saveReport =", JS)
+        self.assertIn("const saveFasta =", JS)
 
 
 class TestTheResultsThatAreMolecules(unittest.TestCase):
@@ -645,6 +648,131 @@ class TestTheGuideSaysSo(unittest.TestCase):
                           r'</section>', HTML, re.S)[0]
         self.assertIn("Open", topic)
         self.assertIn("fragment", topic)
+
+
+class TestWhatTheWindowMadeComesOutWhole(unittest.TestCase):
+    """Exporting from a tool window used to hand back the molecule the
+    window was pointed at.  After a digest that is the uncut circle --
+    the one thing the person had just finished not wanting."""
+
+    def setUp(self):
+        self.record = build_demo.build()
+
+    def test_every_fragment_is_in_the_file(self):
+        text = api.digest_fragments_fasta(
+            self.record, ["EcoRI", "BamHI"])
+        heads = [line for line in text.splitlines() if line.startswith(">")]
+        self.assertEqual(len(heads), 2)
+        self.assertTrue(all("fragment of" in h for h in heads))
+
+    def test_the_bases_add_up_to_the_molecule(self):
+        from plasmid.io_fasta import read_fasta_records
+
+        records = read_fasta_records(api.digest_fragments_fasta(
+            self.record, ["EcoRI", "BamHI"]))
+        self.assertEqual(sum(len(r.seq) for r in records),
+                         len(self.record.seq))
+
+    def test_one_cut_gives_the_molecule_opened_out(self):
+        from plasmid.io_fasta import read_fasta_records
+
+        records = read_fasta_records(api.digest_fragments_fasta(
+            self.record, ["EcoRI"]))
+        self.assertEqual(len(records), 1)
+        self.assertEqual(len(records[0].seq), len(self.record.seq))
+        self.assertFalse(records[0].seq.circular)
+
+    def test_an_enzyme_that_does_not_cut_says_so(self):
+        with self.assertRaises(ValueError) as caught:
+            api.digest_fragments_fasta(self.record, ["AbsI"])
+        self.assertIn("does not cut", str(caught.exception))
+
+    def test_every_product_is_in_the_file(self):
+        forward, reverse = an_amplicon(self.record)
+        text = api.pcr_products_fasta(self.record, forward, reverse)
+        heads = [line for line in text.splitlines() if line.startswith(">")]
+        self.assertEqual(len(heads), 1)
+        self.assertIn("PCR product of", heads[0])
+
+    def test_a_pair_that_makes_nothing_says_so(self):
+        with self.assertRaises(ValueError) as caught:
+            api.pcr_products_fasta(self.record, "ACGTACGTACGTACGTACGT",
+                                   "TTTTTTTTTTTTTTTTTTTT")
+        self.assertIn("no product", str(caught.exception))
+
+    def test_the_menu_has_an_entry_for_it(self):
+        self.assertIn('id="ws-pieces"', HTML)
+        self.assertIn("function wsPieces(", JS)
+
+    def test_the_entry_names_which_pieces_it_means(self):
+        body = JS[JS.index("function wsPieces("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("Export the fragments (FASTA)", body)
+        self.assertIn("Export the products (FASTA)", body)
+
+    def test_the_molecule_entries_say_they_are_the_whole_molecule(self):
+        """Side by side with the pieces, "Export GenBank" gave no
+        hint which of the two it was."""
+        menu = re.search(r'<nav id="ws-menubar".*?</nav>', HTML, re.S)[0]
+        self.assertIn("whole molecule (GenBank)", menu)
+        self.assertIn("whole molecule (FASTA)", menu)
+
+
+class TestAFragmentIsStillAFragmentWhenItComesBack(unittest.TestCase):
+    """Written out and opened again is the round trip that matters:
+    it is how a piece gets from this window into the next session."""
+
+    def setUp(self):
+        self.record = build_demo.build()
+
+    def written(self, **kwargs):
+        from plasmid.io_genbank import read_genbank, write_genbank
+
+        frag = api.digest_fragment_record(
+            self.record, ["EcoRI", "BamHI"], 0, **kwargs)
+        return frag, read_genbank(write_genbank(frag))
+
+    def test_it_comes_back_linear(self):
+        frag, back = self.written()
+        self.assertFalse(back.seq.circular)
+        self.assertEqual(back.seq.bases, frag.seq.bases)
+
+    def test_it_keeps_the_whole_name(self):
+        """LOCUS holds sixteen characters, and the name of a piece is
+        longer than that by the time it says what cut it.  The name
+        written in full to ACCESSION is the one to read back."""
+        frag, back = self.written()
+        self.assertEqual(back.name, frag.name)
+        self.assertIn("EcoRI", back.name)
+        self.assertIn("bp", back.name)
+
+    def test_it_still_says_what_made_it(self):
+        _, back = self.written()
+        self.assertIn("fragment of", back.description)
+        self.assertIn("cut with", back.description)
+
+    def test_the_file_of_pieces_opens_again(self):
+        """A program that cannot open what it just wrote has not
+        finished writing it."""
+        from plasmid.io_fasta import read_fasta_records
+
+        text = api.digest_fragments_fasta(
+            self.record, ["EcoRI", "BamHI"])
+        back = read_fasta_records(text)
+        self.assertEqual(len(back), 2)
+        self.assertTrue(all(not r.seq.circular for r in back))
+
+    def test_an_ordinary_name_is_left_alone(self):
+        """The rule only lengthens a name that was cut short.  A
+        record whose ACCESSION is something else keeps its LOCUS."""
+        from plasmid.io_genbank import read_genbank
+
+        text = read_genbank.__doc__ and ""
+        text = ("LOCUS       pUC19               50 bp    DNA     circular\n"
+                "ACCESSION   L09137\n"
+                "ORIGIN\n"
+                "        1 " + "a" * 50 + "\n//\n")
+        self.assertEqual(read_genbank(text).name, "pUC19")
 
 
 if __name__ == "__main__":

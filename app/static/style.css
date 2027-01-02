@@ -2484,11 +2484,20 @@ body.in-workspace { overflow: hidden; }
 .rc-piece-body { flex: 1; min-width: 0; }
 .rc-piece-head { margin: 0 0 2px; font-size: 13px; }
 .rc-piece-what { margin: 0 0 6px; }
-.rc-piece-ends { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 4px; }
+/* The two ends of one piece. Wide apart, and the second one ruled
+   off, because set close they read as a single run of sequence. */
+.rc-piece-ends { display: flex; gap: 28px; flex-wrap: wrap;
+                 margin: 8px 0 4px; }
+.rc-piece-ends > .sticky + .sticky { padding-left: 28px;
+                                     border-left: 1px solid var(--border); }
 
 /* ── a sticky end ──────────────────────────────────────────────── */
 
 .sticky { font: 11.5px/1.35 var(--mono); white-space: pre; }
+/* Who cut this end and what it left, over the strands themselves. */
+.sticky-cap { font: 500 10.5px/1.4 var(--sans, inherit);
+              color: var(--muted); white-space: normal;
+              margin-bottom: 3px; letter-spacing: 0.01em; }
 .sticky-row { display: flex; gap: 4px; align-items: baseline; }
 .sticky-row i { font-style: normal; color: var(--muted); font-size: 9.5px; }
 /* The protruding bases, which are the whole point of the picture. */
