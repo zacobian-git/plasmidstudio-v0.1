@@ -83,7 +83,7 @@ from .primers import (
 )
 from .seq import DnaSeq, reverse_complement, translate
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 
 __all__ = [
     "Ab1Error",

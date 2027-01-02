@@ -9,23 +9,22 @@
   draws them, and a bullet that only makes sense with its link reads
   as a half sentence there.
 
+  The dialog shows at most fourteen lines, the standing section
+  below counted in, and says "and N more" for the rest.
+
   Rewrite this file for each release.  The workflow puts it at the top
   of the release it drafts; the standing notes about signing and
   licence are added under it.
 -->
 
+## New
+
+- **Done**, at the end of a tool window's bar, is the way out with the result in hand: it asks which piece you came for, opens it as a tab and closes the window behind you.
+- **Save one fragment**, in the same window's Save menu, asks which piece you mean and writes that one as a GenBank file. It opens no tab.
+- Every tool window now has a close box at the end of its bar, beside Done.
+
 ## Fixed
 
-- Exporting from a tool window gave you the molecule the window was pointed at, so exporting after a digest handed back the uncut plasmid. The Save menu now says "the whole molecule" where that is what it writes, and has an entry below it for what the window made.
-- The digest window can write every fragment, and the PCR window every product, into one FASTA file. Each piece is named for the enzymes that cut it.
-- A FASTA holding more than one sequence was refused with "open one at a time". It now opens a tab for each sequence.
-- A fragment lost the tail of its name when it was written to GenBank and opened again, because the LOCUS line holds only sixteen characters. The full name is kept.
-- In restriction cloning, choosing a vector or an insert drew no map until an enzyme was chosen as well, so picking a plasmid appeared to do nothing. The map is drawn as soon as you pick one.
-- The cloning window now says whether the molecule you picked is circular or linear, and a circular insert is told that it has to be cut out before it can be ligated.
-- Each end of a cut piece now carries the enzyme that made it and the kind of end it is, instead of the two enzymes being named together on a line below the bases.
-- In the cloning diagram, the bases of an overhang were printed underneath the line pointing at the enzyme's name. They are set to one side now.
-
-## Changed
-
-- Checking for a new version says "Checking source" rather than naming the host it asks.
-- About has been taken off the menu bar. Help still opens it.
+- Cloning an insert that carried its own annotation drew the gene twice: once under its own name, and once under the name of the molecule the insert was cut from, printed across it.
+- The restriction cloning window kept three buttons of its own beside a Save menu that already held the same three things. They are in the menu now, said once.
+- Closing a tab holding something this program worked out — a fragment, a product, a construct — asks before losing it. It used to go without a word, because nothing had been edited since it was read, and nothing had been read.
