@@ -91,6 +91,13 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
+      # For packaging/release-notes.md, which says what changed. The
+      # program reads the release body back off GitHub for its What's
+      # new dialog, so this is user-facing copy and lives in the
+      # repository where it can be reviewed with the change it
+      # describes.
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
@@ -103,6 +110,29 @@ jobs:
       # gh rather than a third-party action: it is already on the
       # runner, and a release workflow is a bad place to trust code
       # from outside the repository.
+      # What changed, then the things that are true of every release.
+      # The HTML comment at the top of the notes file is for whoever
+      # edits it and not for the release page, so it is dropped.
+      #
+      # The standing part is a heading and bullets like the rest, not
+      # prose under a rule: the What's new dialog reads this body back
+      # and files every line under the heading above it, so loose
+      # paragraphs at the end arrive looking like more of whatever the
+      # last heading was.
+      - name: Gather the notes
+        run: |
+          sed '/^<!--/,/-->/d' packaging/release-notes.md \
+            | sed '/./,$!d' > notes.md
+          cat >> notes.md <<'STANDING'
+
+          ## About these builds
+
+          - Free software under GPLv3, for research use only.
+          - The builds are unsigned. Windows warns through SmartScreen: choose More info, then Run anyway. macOS refuses the first launch: allow it in System Settings, under Privacy & Security.
+          - Your sequence stays on your machine. Nothing is uploaded.
+          STANDING
+          cat notes.md
+
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,9 +141,5 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --title "PlasmidStudio ${{ needs.version.outputs.version }}" \
             --draft \
-            --notes "Free software under GPLv3, for research use only.
-
-          The builds are unsigned. Windows warns through SmartScreen: choose More info, then Run anyway. macOS refuses the first launch: allow it in System Settings, under Privacy & Security.
-
-          Your sequence stays on your machine." \
+            --notes-file notes.md \
             PlasmidStudio-* SHA256SUMS.txt

@@ -328,6 +328,12 @@ git tag v1.0.0 && git push origin v1.0.0
 has GitHub build each on its own platform and attach them to a *draft*
 release. The tag has to agree with `plasmid/__version__`.
 
+Write `packaging/release-notes.md` before tagging. It becomes the top of
+the release body, and the program reads that body back off GitHub for
+its **What's new** dialog, so it is copy people read rather than a
+changelog kept for tidiness: headings and one-line bullets, nothing
+else. The suite checks that what it will say fits in the dialog.
+
 The script starts what it built and checks that it serves the page and
 has the whole enzyme table before packaging it, because a build that
 cannot find its own interface looks fine until someone opens it. The

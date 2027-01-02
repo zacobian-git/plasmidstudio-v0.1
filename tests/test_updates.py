@@ -557,6 +557,60 @@ class TestThePageSaysSo(unittest.TestCase):
         self.assertIn("release.dismissed !== release.latest", body)
 
 
+class TestTheNotesThisReleaseWillCarry(unittest.TestCase):
+    """The release body is not a changelog kept for tidiness: the
+    program downloads it and draws it in the What's new dialog.  A
+    release whose notes do not survive that trip ships a blank
+    dialog to everyone who is offered it."""
+
+    NOTES = ROOT / "packaging" / "release-notes.md"
+    WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+
+    def body(self):
+        """What the release page will hold: the notes file without
+        its editing comment, plus the standing part the workflow
+        appends."""
+        text = self.NOTES.read_text(encoding="utf-8")
+        if text.lstrip().startswith("<!--"):
+            text = text[text.index("-->") + 3:]
+        run = self.WORKFLOW.read_text(encoding="utf-8")
+        standing = run[run.index("<<'STANDING'") + len("<<'STANDING'"):]
+        standing = standing[:standing.index("STANDING\n")]
+        standing = "\n".join(line[10:] for line in standing.splitlines())
+        return text.strip() + "\n" + standing
+
+    def test_there_are_notes_for_this_release(self):
+        self.assertTrue(self.NOTES.exists())
+        self.assertIn("##", self.NOTES.read_text(encoding="utf-8"))
+
+    def test_the_dialog_can_draw_every_line_of_them(self):
+        notes = uc.release_notes(self.body())
+        self.assertEqual(notes["more"], 0,
+                         "the dialog shows at most "
+                         f"{uc.NOTE_LIMIT} lines; the rest are a "
+                         "count on the release page")
+        self.assertTrue(notes["sections"])
+
+    def test_every_line_sits_under_a_heading(self):
+        """Lines are filed under the heading above them, so a loose
+        paragraph at the end arrives as more of whatever came last."""
+        for section in uc.release_notes(self.body())["sections"]:
+            self.assertTrue(section["heading"], section["items"][:1])
+
+    def test_the_standing_part_is_its_own_section(self):
+        headings = [s["heading"]
+                    for s in uc.release_notes(self.body())["sections"]]
+        self.assertIn("About these builds", headings)
+
+    def test_the_workflow_reads_the_file_rather_than_holding_the_text(self):
+        run = self.WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("packaging/release-notes.md", run)
+        self.assertIn("--notes-file notes.md", run)
+        # It cannot read a file it has not checked out.
+        release = run[run.index("  release:"):]
+        self.assertIn("actions/checkout", release[:release.index("Checksums")])
+
+
 class TestTheCommandLine(unittest.TestCase):
 
     def test_it_can_be_turned_off(self):
