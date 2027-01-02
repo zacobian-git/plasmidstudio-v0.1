@@ -226,6 +226,25 @@ def transcribed_by(record: Record, target: Feature,
     return best
 
 
+#: How much of a piece an annotation has to cover before a second
+#: feature over the whole piece stops telling anyone anything. Not
+#: 1.0: a piece carries its overhangs, so the gene inside it is a
+#: few bases shorter than the piece itself and never an exact match.
+COVERED = 0.9
+
+
+def _covers(carried: list[Feature], span: int, whole: int) -> bool:
+    """Whether one of these already spans most of a piece ``span``
+    bases long, on a molecule ``whole`` bases round."""
+    if span <= 0:
+        return False
+    for f in carried:
+        length = (f.end - f.start) % whole if whole else f.end - f.start
+        if length >= span * COVERED:
+            return True
+    return False
+
+
 def build(assembly: Assembly, sources: dict[str, tuple[Record, Fragment]],
           name: str = "construct",
           insert_from: str = "", insert_type: str = "",
@@ -257,13 +276,27 @@ def build(assembly: Assembly, sources: dict[str, tuple[Record, Fragment]],
         broken.extend((source_record.seq.name or "molecule", f) for f in lost)
 
         if insert_type and p.fragment.name == insert_from:
-            record.features.append(Feature(
-                start=p.offset,
-                end=p.offset + len(p.fragment.seq),
-                strand=-1 if p.flipped else 1,
-                type=insert_type,
-                label=insert_label or source_record.seq.name or "insert",
-            ))
+            # One feature over the whole piece, saying "this came in
+            # as the insert".  Worth drawing for a bare synthesised
+            # fragment, which arrives with nothing on it.
+            #
+            # Not worth drawing over a piece that brought its own
+            # annotation across: the two then sit on the same bases,
+            # and the map draws the gene twice -- once under its own
+            # name and once under the name of the molecule it was cut
+            # from, which for a piece this program made is a line of
+            # its own history ("...-XbaI-XhoI-515bp-amplicon-533bp").
+            # An explicit label is a deliberate instruction and is
+            # always honoured.
+            span = len(p.fragment.seq)
+            if insert_label or not _covers(kept, span, len(assembly.seq)):
+                record.features.append(Feature(
+                    start=p.offset,
+                    end=p.offset + span,
+                    strand=-1 if p.flipped else 1,
+                    type=insert_type,
+                    label=insert_label or source_record.seq.name or "insert",
+                ))
 
     # What the vector lost by being cut. A feature is only "removed"
     # if it was neither carried nor cut through: it sat whole on a

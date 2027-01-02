@@ -172,3 +172,82 @@ class TestBuildingTheProduct(unittest.TestCase):
         keys = {k for k, _ in construct.INSERT_TYPES}
         for expected in ("CDS", "promoter", "terminator", "misc_feature"):
             self.assertIn(expected, keys)
+
+
+class TestTheInsertIsNotDrawnTwice(unittest.TestCase):
+    """One feature goes over the whole inserted piece, to say that
+    this is what came in.  Over a piece that brought its own
+    annotation across it says the same thing a second time, in the
+    same place -- and under the name of the molecule the piece was
+    cut from, which for a piece this program made is a line of its
+    own history: "...-XbaI-XhoI-515bp-amplicon-533bp" printed across
+    the gene it contains.
+    """
+
+    CORE = "ATG" + "GCT" * 160 + "TAA"
+
+    def setUp(self):
+        self.vector = build_demo.build()
+
+    def insert(self, name, annotated):
+        bases = "CCCC" + "GAATTC" + self.CORE + "GGATCC" + "CCCC"
+        record = Record(DnaSeq(bases, circular=False, name=name))
+        if annotated:
+            record.add(Feature(start=10, end=10 + len(self.CORE), strand=1,
+                               type="CDS", label="TNF-A2.1"))
+        return record
+
+    def built(self, record, label=""):
+        from app import api
+
+        return api.cloning_product_record(
+            self.vector, ["EcoRI", "BamHI"], None,
+            record, ["EcoRI", "BamHI"], None, insert_label=label)
+
+    def added(self, product):
+        """Whatever the construct gained over the vector's own."""
+        had = {(f.type, f.display_label)
+               for f in self.vector.shown_features()}
+        return [f for f in product.shown_features()
+                if (f.type, f.display_label) not in had]
+
+    def test_an_annotated_piece_is_marked_once(self):
+        product = self.built(self.insert("a-b-c-amplicon-533bp", True))
+        new = self.added(product)
+        self.assertEqual([f.display_label for f in new], ["TNF-A2.1"])
+
+    def test_the_long_name_is_nowhere_on_the_map(self):
+        name = "pET-28a(+)-TNF-A2.1-XbaI-XhoI-515bp-amplicon-533bp"
+        product = self.built(self.insert(name, True))
+        self.assertNotIn(name, [f.display_label
+                                for f in product.shown_features()])
+
+    def test_a_bare_piece_still_gets_its_one_feature(self):
+        """Nothing came across with it, so without this the insert
+        is a stretch of the map with nothing said about it."""
+        product = self.built(self.insert("synthesised fragment", False))
+        new = self.added(product)
+        self.assertEqual([f.display_label for f in new],
+                         ["synthesised fragment"])
+        self.assertEqual(new[0].type, "misc_feature")
+
+    def test_a_label_somebody_typed_is_always_honoured(self):
+        """They asked for it by name; this is not the program
+        guessing."""
+        product = self.built(self.insert("a-b-c", True), label="my insert")
+        labels = [f.display_label for f in self.added(product)]
+        self.assertIn("my insert", labels)
+        self.assertIn("TNF-A2.1", labels)
+
+    def test_a_small_annotation_does_not_count_as_covering_it(self):
+        """A primer site at one end says nothing about the rest of
+        the piece, so the piece still wants marking."""
+        record = self.insert("carrier", False)
+        record.add(Feature(start=12, end=40, strand=1,
+                           type="primer_bind", label="fwd"))
+        labels = [f.display_label for f in self.added(self.built(record))]
+        self.assertIn("carrier", labels)
+
+    def test_what_counts_as_covered_is_written_down(self):
+        self.assertGreater(construct.COVERED, 0.5)
+        self.assertLess(construct.COVERED, 1.0)
