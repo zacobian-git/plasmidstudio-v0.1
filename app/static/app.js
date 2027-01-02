@@ -823,6 +823,181 @@ function wsReport() {
 }
 
 /** Enable only what the window in front can actually save. */
+/* Which piece.  A digest makes several and only the person looking
+   at them knows which one they came for; the window used to answer
+   that question by handing over the uncut molecule.  Resolves to the
+   chosen index, or null if they backed out. */
+function pickPiece(title, sub, items, okLabel = 'Done') {
+  const dialog = $('piece-dialog');
+  if (!dialog || !items.length) return Promise.resolve(null);
+  $('pk-title').textContent = title;
+  $('pk-sub').textContent = sub || '';
+  $('pk-ok').textContent = okLabel;
+
+  const list = $('pk-list');
+  list.innerHTML = '';
+  items.forEach((item, index) => {
+    const row = document.createElement('label');
+    row.className = 'pk-row';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'pk-piece';
+    radio.value = String(index);
+    if (!index) radio.checked = true;
+    const body = document.createElement('div');
+    const head = document.createElement('p');
+    head.className = 'pk-head';
+    head.textContent = item.head;
+    body.append(head);
+    if (item.note) {
+      const note = document.createElement('p');
+      note.className = 'muted small';
+      note.textContent = item.note;
+      body.append(note);
+    }
+    row.append(radio, body);
+    list.append(row);
+  });
+
+  return new Promise((resolve) => {
+    const chosen = () => {
+      const on = list.querySelector('input:checked');
+      return on ? Number(on.value) : null;
+    };
+    const ok = () => { dialog.close(String(chosen())); };
+    const no = () => { dialog.close(''); };
+    $('pk-ok').addEventListener('click', ok);
+    $('pk-cancel').addEventListener('click', no);
+    dialog.addEventListener('close', () => {
+      $('pk-ok').removeEventListener('click', ok);
+      $('pk-cancel').removeEventListener('click', no);
+      // Escape closes with no value, and that means they did not
+      // choose: nothing is saved and nothing is opened.
+      const value = dialog.returnValue;
+      resolve(value === '' || value === 'null' ? null : Number(value));
+    }, { once: true });
+    dialog.returnValue = '';
+    dialog.showModal();
+  });
+}
+
+/* The pieces the open window is offering, as rows for that dialog,
+   with what it takes to ask the server for any one of them. */
+function wsPieceList() {
+  const chosen = openWorkspaceName ? wsMolecule() : null;
+  if (!chosen) return null;
+  if (openWorkspaceName === 'dd') {
+    const names = workbenchEnzymes();
+    const pieces = (workbenchData && workbenchData.fragments) || [];
+    if (!names.length || !pieces.length) return null;
+    return {
+      what: 'fragment',
+      items: pieces.map((f) => ({
+        head: `${f.length.toLocaleString()} bp`,
+        note: [f.left_enzyme || 'end', f.right_enzyme || 'end'].join(' … '),
+      })),
+      route: (i) => `/api/digest/piece.gb?key=${encodeURIComponent(chosen.key)}`
+        + `&piece=${i}`
+        + names.map((n) => `&enzymes=${encodeURIComponent(n)}`).join('')
+        + (state.dnaSource
+           ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''),
+      open: (i) => `/api/digest/save?key=${encodeURIComponent(chosen.key)}`
+        + `&piece=${i}`
+        + names.map((n) => `&enzymes=${encodeURIComponent(n)}`).join('')
+        + (state.dnaSource
+           ? `&dna=${encodeURIComponent(state.dnaSource)}` : ''),
+    };
+  }
+  if (openWorkspaceName === 'rc') {
+    if (!RC.product) return null;
+    return {
+      what: 'construct',
+      items: [{ head: 'the construct', note: '' }],
+      route: () => RC.product.replace('/api/cloning?', '/api/cloning/piece.gb?'),
+      open: () => RC.product.replace('/api/cloning?', '/api/cloningsave?'),
+    };
+  }
+  if (openWorkspaceName === 'pcr') {
+    const forward = pcrOligo('pcr-fwd'), reverse = pcrOligo('pcr-rev');
+    const products = (pcrData && pcrData.products) || [];
+    if (!forward || !reverse || !products.length) return null;
+    const tail = `&forward=${encodeURIComponent(forward)}`
+      + `&reverse=${encodeURIComponent(reverse)}`
+      + `&key=${encodeURIComponent(chosen.key)}`
+      + `&fname=${encodeURIComponent(pcrName('fwd'))}`
+      + `&rname=${encodeURIComponent(pcrName('rev'))}`
+      // The salt and the oligo concentration decide the annealing
+      // temperature printed on the product, so they ride along here
+      // as they do on every other call that quotes one.
+      + `&${conditionsQuery()}`;
+    return {
+      what: 'product',
+      items: products.map((p) => ({
+        head: `${(p.length || 0).toLocaleString()} bp`,
+        note: p.start != null ? `${(p.start + 1).toLocaleString()}`
+          + `–${(p.end || 0).toLocaleString()}` : '',
+      })),
+      route: (i) => `/api/pcr/piece.gb?product=${i}${tail}`,
+      open: (i) => `/api/pcr/save?product=${i}${tail}`,
+    };
+  }
+  return null;
+}
+
+/* Save one of them as a file.  The piece is written straight out:
+   asking for a file is not asking for a tab, and going through the
+   route that opens one would leave a tab behind every time. */
+async function savePiece() {
+  const list = wsPieceList();
+  if (!list) return;
+  const index = list.items.length === 1 ? 0 : await pickPiece(
+    `Which ${list.what} do you want to save?`,
+    'It is written as a GenBank file, with the features it carries.',
+    list.items, 'Save…');
+  if (index === null) return;
+  try {
+    const text = await fetchText(list.route(index));
+    const name = (/LOCUS\s+(\S+)/.exec(text) || [])[1] || list.what;
+    if (bridge()) {
+      const saved = await saveThroughDialog(name, text, 'gb');
+      if (saved) toast(`Saved ${saved}.`);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([text], { type: 'chemical/seq-na-genbank' }));
+    link.download = `${name}.gb`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    toast(`Saved ${link.download} to your downloads.`);
+  } catch (err) {
+    toast(`Could not save: ${err.message}`);
+  }
+}
+
+/* Take the result and leave: the window closes behind you and the
+   thing you came for is the tab in front. */
+async function finishWithResult() {
+  if (openWorkspaceName === 'rc') {
+    if (!RC.product) return;
+    await rcSave();
+    if (!RC.saved) return;
+    return closeWorkspace();
+  }
+  const list = wsPieceList();
+  if (!list) return;
+  const index = list.items.length === 1 ? 0 : await pickPiece(
+    `Which ${list.what} do you want to open?`,
+    'It opens as a tab of its own, and this window closes.',
+    list.items, 'Done');
+  if (index === null) return;
+  const opened = await openInTab(() => getJSON(list.open(index)));
+  if (!opened) return;
+  await refreshWorkspaceMolecules();
+  closeWorkspace();
+  toast(`${opened.name} is open in a tab of its own.`);
+}
+
 // What the window made, as opposed to what it was pointed at.  A
 // digest makes fragments and a PCR makes products; the cloning window
 // makes one construct, and that already has its own Export on the last
@@ -864,17 +1039,36 @@ function syncWorkspaceSave() {
   const chosen = openWorkspaceName ? wsMolecule() : null;
   const report = openWorkspaceName ? wsReport() : null;
   const pieces = wsPieces();
+  const list = wsPieceList();
+  // The cloning window makes one thing, not a choice of several, so
+  // it has a product where the other two have pieces.
+  const product = openWorkspaceName === 'rc' ? !!RC.product : !!list;
   for (const [id, on] of [['ws-export', !!chosen],
                           ['ws-export-fasta', !!chosen],
+                          ['ws-piece', !!list],
                           ['ws-pieces', !!pieces],
-                          ['ws-report', !!report]]) {
+                          ['ws-product', product],
+                          ['ws-report', !!report],
+                          ['ws-done', product]]) {
     const button = $(id);
     if (button) button.disabled = !on;
   }
-  // The entry says which pieces it means, so nobody has to remember
+  // Each entry says which pieces it means, so nobody has to remember
   // which window they are in to know what the file will hold.
   const button = $('ws-pieces');
   if (button && pieces) button.textContent = pieces.label;
+  const one = $('ws-piece');
+  if (one && list) {
+    one.textContent = list.items.length === 1
+      ? `Save the ${list.what} (GenBank)…`
+      : `Save one ${list.what} (GenBank)…`;
+  }
+  const take = $('ws-product');
+  if (take) {
+    take.textContent = openWorkspaceName === 'rc'
+      ? 'Open the construct as a new molecule'
+      : `Open ${list ? 'a ' + list.what : 'the result'} as a new molecule`;
+  }
 }
 
 function wireWorkspaceSave() {
@@ -894,6 +1088,9 @@ function wireWorkspaceSave() {
     const pieces = wsPieces();
     if (pieces) saveFasta(pieces.route, pieces.name);
   });
+  act('ws-piece', savePiece);
+  act('ws-product', finishWithResult);
+  act('ws-done', finishWithResult);
   act('ws-report', () => {
     const report = wsReport();
     if (report) saveReport(report.route, report.name);
@@ -8445,6 +8642,11 @@ function wireWorkspaces() {
   const back = $('ws-back');
   if (!back) return;
   back.addEventListener('click', closeWorkspace);
+  // The same door, at the end of the bar where a window's close box
+  // is. Back reads as "up one level", which is not what a box over
+  // the whole page looks like it needs.
+  const shut = $('ws-close');
+  if (shut) shut.addEventListener('click', closeWorkspace);
   for (const id of ['open-dd']) {
     const button = $(id);
     if (button) button.addEventListener('click', () => openWorkspace('dd'));
@@ -8989,9 +9191,8 @@ async function runCloning() {
   rcProtocol(d);
   rcScheme();
   await drawProductMap(url.replace('/api/cloning?', '/api/cloningmap?'), d);
-  for (const id of ['rc-save', 'rc-export', 'rc-report']) {
-    if ($(id)) $(id).disabled = !d.ready;
-  }
+  // What used to be three buttons here is the window's Save menu and
+  // its Done button now, and syncWorkspaceSave reads RC.product.
   syncWorkspaceSave();
 }
 
@@ -9164,31 +9365,7 @@ async function rcSave() {
     RC.saved = d;
     await refreshWorkspaceMolecules();
     $('rc-save-note').textContent =
-      `Saved as "${d.name}" and opened in a tab of its own. `
-      + 'Close this window to see it.';
-  } catch (err) {
-    $('rc-save-note').textContent = String(err.message || err);
-  }
-}
-
-async function rcExport() {
-  if (!RC.saved) await rcSave();
-  if (!RC.saved) return;
-  try {
-    if (bridge()) {
-      const saved = await saveGenbankHere(RC.saved.key ?? null, RC.saved.name);
-      if (saved) $('rc-save-note').textContent = `Saved ${saved}.`;
-      return;
-    }
-    const res = await fetch('/api/export/genbank');
-    const text = await res.text();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(
-      new Blob([text], { type: 'chemical/seq-na-genbank' }));
-    link.download = `${RC.saved.name || 'product'}.gb`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-    $('rc-save-note').textContent = `Saved ${link.download} to your downloads.`;
+      `Opened as "${d.name}", in a tab of its own.`;
   } catch (err) {
     $('rc-save-note').textContent = String(err.message || err);
   }
@@ -9403,18 +9580,6 @@ function wireCloning() {
 
   const go = $('rc-paste-go');
   if (go) go.addEventListener('click', rcPasteInsert);
-  const save = $('rc-save');
-  if (save) save.addEventListener('click', rcSave);
-  const exp = $('rc-export');
-  if (exp) exp.addEventListener('click', rcExport);
-  const rep = $('rc-report');
-  if (rep) {
-    rep.addEventListener('click', () => {
-      const report = wsReport();
-      if (report) saveReport(report.route, report.name);
-    });
-  }
-
   const back = $('rc-back'), next = $('rc-next');
   if (back) back.addEventListener('click', () => rcGoto(RC.step - 1));
   if (next) next.addEventListener('click', () => rcGoto(RC.step + 1));

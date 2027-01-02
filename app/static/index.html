@@ -646,6 +646,28 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
 
 <!-- Asked before an edited molecule is closed. Three answers, because
      "are you sure?" throws away the work of whoever meant to keep it. -->
+<!-- Which piece.  A digest makes several and the window cannot
+     guess which one you mean; it used to hand over the uncut
+     molecule rather than ask.  The same dialog asks for the one to
+     save and the one to open: the question differs, the list does
+     not. -->
+<dialog id="piece-dialog" class="feature-dialog ask-dialog">
+  <header class="fd-head">
+    <div>
+      <h2 id="pk-title">Which piece?</h2>
+      <p id="pk-sub" class="muted"></p>
+    </div>
+  </header>
+  <div class="fd-section">
+    <div id="pk-list" class="pk-list" role="radiogroup"
+         aria-labelledby="pk-title"></div>
+  </div>
+  <div class="ask-actions">
+    <button id="pk-cancel" class="btn ghost" type="button">Cancel</button>
+    <button id="pk-ok" class="btn" type="button">Done</button>
+  </div>
+</dialog>
+
 <dialog id="save-dialog" class="feature-dialog ask-dialog">
   <header class="fd-head">
     <div>
@@ -844,14 +866,27 @@ this molecule that is the difference between 13 single cutters and 91.">Scan all
           <li><button id="ws-export-fasta" role="menuitem" disabled>Export the
               whole molecule (FASTA)…</button></li>
           <li class="sep" role="separator"></li>
+          <li><button id="ws-piece" role="menuitem" disabled>Save one
+              piece (GenBank)…</button></li>
           <li><button id="ws-pieces" role="menuitem" disabled>Export the
               pieces (FASTA)…</button></li>
+          <li class="sep" role="separator"></li>
+          <li><button id="ws-product" role="menuitem" disabled>Open the
+              result as a new molecule</button></li>
           <li class="sep" role="separator"></li>
           <li><button id="ws-report" role="menuitem" disabled>Save this
               result as text…</button></li>
         </ul>
       </div>
     </nav>
+    <!-- Finish here: pick the piece you came for, and leave with it
+         open. Back leaves empty-handed, which is the other thing
+         people want and not this one. -->
+    <button id="ws-done" class="btn ws-finish" disabled>Done</button>
+    <!-- Back reads as "up one level" and was the only way out. A
+         window with no close box on it does not look like a window. -->
+    <button id="ws-close" class="ws-close" type="button"
+            title="Close this window" aria-label="Close this window">&times;</button>
   </header>
 
   <!-- Every other tool. Its own pane is moved in here rather than
@@ -1255,12 +1290,26 @@ it. Opening that file again gives a tab per piece. Beside them is
 lengths, bands and the buffer to cut in; every product a primer pair
 makes, with its annealing temperature; or the cloning design with its
 protocol and its warnings. Plain text, to paste into a notebook.</p>
+<p>To keep one piece rather than all of them, <strong>Save one
+fragment</strong> — or one product, or the construct — asks which,
+then asks where to write it. It writes a GenBank file and opens no
+tab: asking for a file is not asking for a tab.</p>
 <p>A result that is a molecule opens as one. In the digest window each
 fragment row has <strong>Open</strong> at the end of it; in the PCR
 window <strong>Open as a new molecule</strong> takes the band you have
 picked, with the primers annotated on it and the template’s features
 carried across. Either one arrives as a tab of its own, and is then
 saved like any other molecule.</p>
+<p><strong>Done</strong>, at the end of the window’s bar, is the way
+out with the result in hand: it asks which piece you came for, opens
+it as a tab and closes the window behind you. The cross beside it
+leaves without taking anything, which is what <strong>Back</strong>
+has always done.</p>
+<p>A molecule this program worked out — a fragment, a product, a
+construct — exists nowhere but in its tab until you write it
+somewhere, so closing that tab asks first, and <strong>Discard</strong>
+means it is gone. A molecule you opened from a file does not ask:
+closing it loses nothing.</p>
 <p><strong>File → Export GenBank</strong> writes the whole record —
 sequence, features, notes — and counts as saving it. <strong>Export
 FASTA</strong> writes the bases and drops every annotation, so it leaves
@@ -1827,13 +1876,13 @@ sequence, and <code>--rebase-offline</code> turns it off.</p>
         <h3>Sizes</h3>
         <dl id="rc-sizes" class="rc-sizes"></dl>
         <div id="rc-protocol" class="rc-protocol" hidden></div>
+        <!-- These were three buttons here: Open as a new molecule,
+             Download GenBank, Download the protocol. Every one of
+             them is a save, and the window already has a Save menu
+             holding the same three for the other windows, so they
+             said the same thing twice in two places. They live in
+             the menu now; this says where they went. -->
         <div class="rc-save">
-          <button id="rc-save" class="btn btn-primary" type="button"
-                  disabled>Open as a new molecule</button>
-          <button id="rc-export" class="btn" type="button" disabled>
-            Download GenBank</button>
-          <button id="rc-report" class="btn" type="button" disabled>
-            Download the protocol</button>
           <p id="rc-save-note" class="hint muted"></p>
         </div>
       </div>

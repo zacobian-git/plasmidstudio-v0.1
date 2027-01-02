@@ -507,6 +507,74 @@ class TestTheRoutes(unittest.TestCase):
         self.assertEqual(len(again.seq), saved["length"])
 
 
+class TestOnePieceAsAFile(unittest.TestCase):
+    """Over HTTP, and checking the side effect that is the point:
+    none.  Asking for a file must not open a tab."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever,
+                                      daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.thread.join(timeout=5)
+
+    def setUp(self):
+        self.key = SESSION.set(build_demo.build(), "test")
+        SESSION.bind(self.key)
+
+    def get(self, path):
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{self.port}{path}", timeout=10) as reply:
+            return reply.status, reply.read().decode("utf-8"), reply.headers
+
+    def tabs(self):
+        return len(json.loads(self.get("/api/molecules")[1])["molecules"])
+
+    def test_a_fragment_comes_back_as_genbank(self):
+        status, body, headers = self.get(
+            f"/api/digest/piece.gb?key={self.key}"
+            "&enzymes=EcoRI&enzymes=BamHI&piece=0")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "chemical/seq-na-genbank")
+        self.assertTrue(body.startswith("LOCUS"))
+        self.assertIn(" linear ", body)
+
+    def test_asking_for_the_file_opens_no_tab(self):
+        before = self.tabs()
+        self.get(f"/api/digest/piece.gb?key={self.key}"
+                 "&enzymes=EcoRI&enzymes=BamHI&piece=1")
+        self.assertEqual(self.tabs(), before)
+
+    def test_a_piece_that_is_not_there_is_refused(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get(f"/api/digest/piece.gb?key={self.key}"
+                     "&enzymes=EcoRI&piece=9")
+        self.assertEqual(caught.exception.code, 400)
+
+    def test_a_product_comes_back_as_genbank(self):
+        forward, reverse = an_amplicon(build_demo.build())
+        status, body, _ = self.get(
+            f"/api/pcr/piece.gb?key={self.key}&product=0"
+            f"&forward={forward}&reverse={reverse}")
+        self.assertEqual(status, 200)
+        self.assertTrue(body.startswith("LOCUS"))
+        self.assertIn("primer_bind", body)
+
+    def test_asking_for_a_product_opens_no_tab_either(self):
+        forward, reverse = an_amplicon(build_demo.build())
+        before = self.tabs()
+        self.get(f"/api/pcr/piece.gb?key={self.key}&product=0"
+                 f"&forward={forward}&reverse={reverse}")
+        self.assertEqual(self.tabs(), before)
+
+
 class TestTheWindowsOwnSaveMenu(unittest.TestCase):
     """A window is fixed over the whole page, menu bar included."""
 
@@ -628,10 +696,11 @@ class TestTheResultsThatAreMolecules(unittest.TestCase):
 
     def test_the_cloning_window_can_keep_its_protocol_too(self):
         """It could already keep the product.  What it could not keep
-        was the design and the warnings printed beside it."""
-        self.assertIn('id="rc-report"', HTML)
-        self.assertIn("'rc-report'", JS)
+        was the design and the warnings printed beside it.  Both are
+        in the window's Save menu now, with its own buttons gone."""
+        self.assertIn('id="ws-report"', HTML)
         self.assertIn("/api/cloning/report", JS)
+        self.assertNotIn('id="rc-report"', HTML)
 
 
 class TestTheGuideSaysSo(unittest.TestCase):
@@ -773,6 +842,128 @@ class TestAFragmentIsStillAFragmentWhenItComesBack(unittest.TestCase):
                 "ORIGIN\n"
                 "        1 " + "a" * 50 + "\n//\n")
         self.assertEqual(read_genbank(text).name, "pUC19")
+
+
+class TestLeavingAWindowWithWhatYouCameFor(unittest.TestCase):
+    """A digest makes several pieces and the window cannot guess
+    which one is wanted.  It used to answer by handing over the
+    uncut molecule."""
+
+    def test_there_is_a_way_to_ask_which_piece(self):
+        self.assertIn('id="piece-dialog"', HTML)
+        self.assertIn("function pickPiece(", JS)
+
+    def test_the_question_is_asked_before_saving_one(self):
+        body = JS[JS.index("async function savePiece("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("pickPiece(", body)
+        self.assertIn("do you want to save", body)
+
+    def test_saving_one_piece_opens_no_tab_for_it(self):
+        """Asking for a file is not asking for a tab.  Going through
+        the route that opens one would leave a tab behind every
+        time somebody only wanted the file."""
+        body = JS[JS.index("async function savePiece("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("list.route(index)", body)
+        self.assertNotIn("openInTab", body)
+
+    def test_one_piece_is_not_worth_a_question(self):
+        """A PCR with a single product, or a construct: asking
+        which of one is a click that decides nothing."""
+        for name in ("async function savePiece(",
+                     "async function finishWithResult("):
+            body = JS[JS.index(name):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("list.items.length === 1 ? 0", body)
+
+    def test_done_opens_the_piece_and_shuts_the_window(self):
+        self.assertIn('id="ws-done"', HTML)
+        body = JS[JS.index("async function finishWithResult("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("do you want to open", body)
+        self.assertIn("openInTab(", body)
+        self.assertIn("closeWorkspace()", body)
+
+    def test_every_window_has_a_close_box(self):
+        """One bar, so one cross, and all three windows wear it."""
+        self.assertIn('id="ws-close"', HTML)
+        self.assertIn("$('ws-close')", JS)
+        self.assertIn("closeWorkspace", JS[JS.index("$('ws-close')"):][:200])
+
+    def test_save_and_done_are_drawn_to_one_size(self):
+        """They stand next to each other and do different things.
+        A size difference would read as one of them mattering more,
+        which is not the distinction."""
+        shared = CSS[CSS.index(".ws-menubar .menu-title,\n.ws-finish {"):]
+        shared = shared[:shared.index("}")]
+        for measure in ("font-size", "padding", "height", "border-radius"):
+            self.assertIn(measure, shared,
+                          f"{measure} is not settled for both at once")
+
+    def test_they_are_not_the_same_colour(self):
+        """One keeps a copy, the other finishes and leaves."""
+        save = CSS[CSS.index(".ws-menubar .menu-title {"):]
+        save = save[:save.index("}")]
+        # The second ".ws-finish {" is its own rule; the first shares
+        # one with the menu title, where the measurements live.
+        done = CSS[CSS.index(".ws-finish {",
+                             CSS.index(".ws-finish {") + 1):]
+        done = done[:done.index("}")]
+        self.assertIn("var(--keep)", save)
+        self.assertIn("var(--accent)", done)
+        self.assertNotIn("var(--accent)", save)
+        self.assertNotIn("var(--keep)", done)
+
+    def test_the_colour_save_wears_is_defined_once(self):
+        self.assertIn("--keep:", CSS)
+        self.assertIn("--keep-soft:", CSS)
+
+
+class TestAMoleculeThisProgramMadeIsNotOnDisk(unittest.TestCase):
+    """A fragment opened from the digest window exists nowhere but
+    in its tab.  Closing it used to lose it without a word, because
+    nothing had been edited since it was read -- and nothing had
+    been read."""
+
+    def setUp(self):
+        self.record = build_demo.build()
+
+    def test_a_derived_molecule_starts_unsaved(self):
+        key = SESSION.set(self.record, "made here", derived=True)
+        try:
+            at = next(m for m in SESSION.listing() if m["key"] == key)
+            self.assertTrue(at["edited"])
+        finally:
+            SESSION.close(key)
+
+    def test_one_read_from_a_file_does_not(self):
+        key = SESSION.set(self.record, "opened.gb")
+        try:
+            at = next(m for m in SESSION.listing() if m["key"] == key)
+            self.assertFalse(at["edited"])
+        finally:
+            SESSION.close(key)
+
+    def test_the_routes_that_make_one_say_so(self):
+        source = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
+        for route in ("/api/digest/save", "/api/pcr/save",
+                      "/api/cloningsave"):
+            at = source.index(f'"{route}"')
+            block = source[at:at + 2600]
+            self.assertIn("derived=True", block,
+                          f"{route} makes a molecule that is on no disk")
+        self.assertIn("derived: bool = False", source)
+
+    def test_closing_a_tab_still_asks_before_losing_it(self):
+        body = JS[JS.index("function closeTab("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("settleEdits(", body)
+        asks = JS[JS.index("async function settleEdits("):]
+        asks = asks[:asks.index("\n}\n")]
+        self.assertIn("askToSave(", asks)
+        self.assertIn("'cancel'", asks)
+        self.assertIn("'discard'", asks)
 
 
 if __name__ == "__main__":

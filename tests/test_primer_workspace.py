@@ -135,15 +135,22 @@ class TestTheConditionsPanel(unittest.TestCase):
         route is added whether or not that route got it right --
         which is the opposite of what this is here to catch."""
         self.assertIn("function conditionsQuery(", JS)
-        for route in ("/api/primers/design", "/api/primers/inspect",
-                      "/api/pcr?", "/api/pcr/save", "/api/pcr/report"):
-            at = JS.index(route)
-            # The query is assembled over several lines from the route
-            # onwards; the conditions are the last thing appended.
-            tail = JS[at:at + 700]
-            self.assertIn("conditionsQuery()", tail,
-                          f"{route} quotes a melting temperature but does "
-                          f"not say which reaction it is for")
+        routes = ("/api/primers/design", "/api/primers/inspect",
+                  "/api/pcr?", "/api/pcr/save", "/api/pcr/piece.gb",
+                  "/api/pcr/report")
+        for route in routes:
+            found = [i for i in range(len(JS))
+                     if JS.startswith(route, i)]
+            self.assertTrue(found, f"{route} is not called at all")
+            for at in found:
+                # Either side of the route, not only after it: where
+                # two routes share one query they build it once, above
+                # them both, so the conditions can be appended before
+                # the route that carries them is written down.
+                near = JS[max(0, at - 500):at + 700]
+                self.assertIn("conditionsQuery()", near,
+                              f"{route} quotes a melting temperature but "
+                              f"does not say which reaction it is for")
 
     def test_the_panel_shows_its_own_arithmetic(self):
         """Magnesium stabilises a duplex far more than sodium, and

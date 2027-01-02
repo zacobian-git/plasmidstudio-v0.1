@@ -462,8 +462,22 @@ class TestTheWizardIsThreeSteps(unittest.TestCase):
         self.assertIn("openInTab(", self.js)
 
     def test_the_product_can_be_opened_and_exported(self):
-        for ident in ('id="rc-save"', 'id="rc-export"'):
+        """Through the window's Save menu, which every window has.
+        They were three buttons of this window's own -- Open as a new
+        molecule, Download GenBank, Download the protocol -- beside a
+        menu already holding the same three things for the other two
+        windows."""
+        for ident in ('id="ws-product"', 'id="ws-piece"', 'id="ws-report"'):
             self.assertIn(ident, self.html)
+        for gone in ('id="rc-save"', 'id="rc-export"', 'id="rc-report"'):
+            self.assertNotIn(gone, self.html)
+
+    def test_the_menu_knows_what_this_window_makes(self):
+        body = self.js[self.js.index("function wsPieceList("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("'construct'", body)
+        self.assertIn("/api/cloning/piece.gb", body)
+        self.assertIn("/api/cloningsave", body)
 
     def test_the_sizes_are_given_rather_than_left_to_be_subtracted(self):
         self.assertIn("function rcSizes(", self.js)

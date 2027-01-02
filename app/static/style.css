@@ -12,6 +12,10 @@
   --muted:       #6b7280;
   --accent:      #2f6f4f;
   --accent-soft: #e4efe8;
+  /* Slate, for Save beside Done in a tool window's bar: the two sit
+     together and must not read as one control. Nothing else uses it. */
+  --keep:        #3c5a82;
+  --keep-soft:   #e7edf5;
   /* What is selected, in all three views. Darker than the accent it
      used to borrow: as a wash over a busy map the accent was a tint
      you had to look for, and a selection you look for is one you stop
@@ -1735,6 +1739,65 @@ body.in-workspace { overflow: hidden; }
    edge and would otherwise run off it. */
 .ws-menubar { display: flex; margin-left: 12px; }
 .ws-menubar .menu-list.menu-right { left: auto; right: 0; }
+/* Save and Done stand next to each other at the end of the bar and
+   do different things -- one keeps a copy, the other finishes and
+   leaves -- so they are drawn the same size and in different
+   colours. Same box, different paint: a size difference would read
+   as one of them mattering more, which is not the distinction.
+   The measurements are written out on both rather than inherited,
+   because one is a menu title and the other a button, and the two
+   have their own padding otherwise. */
+.ws-menubar .menu-title,
+.ws-finish {
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.25;
+  padding: 6px 14px; border-radius: 6px; border: 1px solid transparent;
+  height: 30px; display: inline-flex; align-items: center;
+  cursor: pointer;
+}
+/* Save: slate. The one hue in here that is not the accent, used
+   only for this pair, so that neither is mistaken for the other. */
+.ws-menubar .menu-title {
+  color: var(--keep); background: var(--keep-soft);
+  border-color: var(--keep-soft);
+}
+.ws-menubar .menu-title:hover,
+.ws-menubar .menu.open > .menu-title {
+  color: #fff; background: var(--keep); border-color: var(--keep);
+}
+/* Done: the accent, as every finishing button in the app is. */
+.ws-finish {
+  color: #fff; background: var(--accent); border-color: var(--accent);
+}
+.ws-finish:hover:not(:disabled) { filter: brightness(1.08); }
+
+/* The close box is the way out without the result, and stays at the
+   very edge, where a window's close box is. */
+#ws-done { margin-left: 10px; }
+.ws-close {
+  margin-left: 6px; width: 28px; height: 28px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 19px; line-height: 1; color: var(--muted);
+  border: 1px solid transparent; border-radius: 6px;
+  background: none; cursor: pointer;
+}
+.ws-close:hover { background: var(--surface-2); color: var(--text); }
+.ws-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Choosing which piece to save or to open. One row a piece, the size
+   first: that is what people read a gel by. */
+.pk-list { display: flex; flex-direction: column; gap: 6px;
+           max-height: 320px; overflow-y: auto; }
+.pk-row {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 9px 11px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.pk-row:hover { border-color: var(--accent); }
+.pk-row:has(input:checked) {
+  border-color: var(--accent); background: var(--accent-soft);
+}
+.pk-row input { margin-top: 2px; }
+.pk-head { margin: 0; font-weight: 600; font-size: 13px; }
 
 /* Where a window keeps what it worked out. Flat against the bottom of
    the panel it belongs to, so it reads as that panel's result and not
